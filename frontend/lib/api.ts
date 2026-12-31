@@ -1440,6 +1440,7 @@ export type NewsSearchQuery = {
   q?: string;
   category?: string;
   author_id?: string;
+  author_slug?: string;
   tag?: string;
   content_type?: string;
   from_date?: string;
@@ -1476,6 +1477,10 @@ export async function getPublicNewsTags(): Promise<NewsTag[]> {
   return request<NewsTag[]>("/api/news/tags");
 }
 
+export async function getPublicReporterDirectory(): Promise<ReporterPublicListItem[]> {
+  return request<ReporterPublicListItem[]>("/api/reporters");
+}
+
 export async function getPublicNewsArchive(year?: number): Promise<NewsArchiveBucket[]> {
   const suffix = year === undefined ? "" : "?year=" + encodeURIComponent(String(year));
   return request<NewsArchiveBucket[]>("/api/news/archive" + suffix);
@@ -1486,6 +1491,7 @@ export async function searchPublishedNews(query: NewsSearchQuery = {}): Promise<
   if (query.q?.trim()) params.set("q", query.q.trim());
   if (query.category) params.set("category", query.category);
   if (query.author_id) params.set("author_id", query.author_id.trim());
+  if (query.author_slug) params.set("author_slug", query.author_slug);
   if (query.tag) params.set("tag", query.tag);
   if (query.content_type) params.set("content_type", query.content_type);
   if (query.from_date) params.set("from_date", query.from_date);
