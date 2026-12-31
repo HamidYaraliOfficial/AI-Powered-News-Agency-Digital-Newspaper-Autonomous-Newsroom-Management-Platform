@@ -41,10 +41,9 @@ def test_local_role_assignment_updates_existing_users_only():
             )
             assert event is not None
             assert event.actor_type == "system"
-            assert event.metadata_json == {
-                "previous_role": "reader",
-                "new_role": "reporter",
-            }
+            assert event.metadata_json["previous_role"] == "reader"
+            assert event.metadata_json["new_role"] == "reporter"
+            assert event.metadata_json["role_id"] is not None
 
             with pytest.raises(ValueError, match="super_admin role cannot be changed"):
                 assign_staff_role(db, "root@example.com", "reader")
