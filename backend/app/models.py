@@ -185,6 +185,7 @@ class NewsTip(Base):
     event_location: Mapped[str | None] = mapped_column(String(250), nullable=True)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     confidentiality: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="received", index=True, nullable=False)
     public_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
