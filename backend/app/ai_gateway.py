@@ -16,7 +16,7 @@ from app.ai_security import (
 from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import require_roles
-from app.models import AIModel, AIProvider, AIGatewayPolicy, AIUsageRecord, User, utc_now
+from app.models import AIModel, AIProvider, AIGatewayPolicy, AIUsageRecord, AIAgentTask, User, utc_now
 from app.schemas import (
     AIModelCreate,
     AIModelResponse,
@@ -27,6 +27,10 @@ from app.schemas import (
     AIGatewayPolicyResponse,
     AIGatewayPolicyUpdate,
     AIUsageSummaryResponse,
+    EmergencyStopRequest,
+    EmergencyStopResponse,
+    EmergencyRecoveryRequest,
+    EmergencyRecoveryResponse,
 )
 
 
@@ -82,6 +86,12 @@ def _policy_record(db: Session) -> AIGatewayPolicy:
 def _policy_response(policy: AIGatewayPolicy) -> AIGatewayPolicyResponse:
     return AIGatewayPolicyResponse(
         ai_enabled=policy.ai_enabled,
+        emergency_kill_switch=policy.emergency_kill_switch,
+        emergency_kill_reason=policy.emergency_kill_reason,
+        emergency_kill_triggered_at=policy.emergency_kill_triggered_at,
+        emergency_kill_triggered_by_user_id=policy.emergency_kill_triggered_by_user_id,
+        emergency_kill_recovered_at=policy.emergency_kill_recovered_at,
+        emergency_kill_recovered_by_user_id=policy.emergency_kill_recovered_by_user_id,
         autonomy_level=policy.autonomy_level,
         allow_paid_models=policy.allow_paid_models,
         daily_request_limit=policy.daily_request_limit,
@@ -390,9 +400,8 @@ def update_ai_gateway_policy(
     user: User = Depends(ADMIN),
 ) -> AIGatewayPolicyResponse:
     policy = _policy_record(db)
-    if payload.ai_enabled and payload.autonomy_level == 0:
-        # Level 0 is an explicit kill switch, not a workflow execution mode.
-        pass
+    if policy.emergency_kill_switch and (payload.ai_enabled or payload.autonomy_level > 0):
+        raise HTTPException(status_code=409, detail="Emergency AI kill switch is active; use the audited recovery procedure first")
     if payload.ai_enabled and payload.autonomy_level == 0:
         raise HTTPException(status_code=422, detail="AI cannot be enabled while autonomy level is 0")
     if payload.default_model_id:
@@ -441,6 +450,129 @@ def update_ai_gateway_policy(
     return _policy_response(policy)
 
 
+@router.post("/emergency-stop", response_model=EmergencyStopResponse)
+def activate_emergency_ai_stop(
+    payload: EmergencyStopRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(ADMIN),
+) -> EmergencyStopResponse:
+    policy = db.scalar(
+        select(AIGatewayPolicy)
+        .where(AIGatewayPolicy.id == "default")
+        .with_for_update()
+    )
+    if policy is None:
+        policy = AIGatewayPolicy(id="default")
+        db.add(policy)
+        db.flush()
+
+    now = utc_now()
+    reason = payload.reason.strip()
+    policy.emergency_kill_switch = True
+    policy.emergency_kill_reason = reason
+    policy.emergency_kill_triggered_at = now
+    policy.emergency_kill_triggered_by_user_id = user.id
+    policy.emergency_kill_recovered_at = None
+    policy.emergency_kill_recovered_by_user_id = None
+    policy.updated_by_user_id = user.id
+    policy.updated_at = now
+
+    queued = db.scalars(
+        select(AIAgentTask)
+        .where(AIAgentTask.status == "queued")
+        .with_for_update()
+    ).all()
+    for task in queued:
+        task.status = "cancelled"
+        task.stop_requested_at = now
+        task.stop_reason = reason[:500]
+        task.error_code = "emergency_kill_switch"
+        task.lease_expires_at = None
+        task.completed_at = now
+        task.updated_at = now
+
+    running = db.scalars(
+        select(AIAgentTask)
+        .where(AIAgentTask.status == "running")
+        .with_for_update()
+    ).all()
+    for task in running:
+        task.stop_requested_at = now
+        task.stop_reason = reason[:500]
+        task.updated_at = now
+
+    add_audit_event(
+        db,
+        action="ai.emergency_kill_switch_activated",
+        resource_type="ai_gateway_policy",
+        resource_id=policy.id,
+        actor_user_id=user.id,
+        metadata={
+            "reason": reason,
+            "queued_cancelled": len(queued),
+            "running_stop_requested": len(running),
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(policy)
+    return EmergencyStopResponse(
+        emergency_kill_switch=True,
+        reason=reason,
+        triggered_at=now,
+        queued_cancelled=len(queued),
+        running_stop_requested=len(running),
+    )
+
+
+@router.post("/emergency-stop/recover", response_model=EmergencyRecoveryResponse)
+def recover_from_emergency_ai_stop(
+    payload: EmergencyRecoveryRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(ADMIN),
+) -> EmergencyRecoveryResponse:
+    policy = db.scalar(
+        select(AIGatewayPolicy)
+        .where(AIGatewayPolicy.id == "default")
+        .with_for_update()
+    )
+    if policy is None or not policy.emergency_kill_switch:
+        raise HTTPException(status_code=409, detail="The emergency AI kill switch is not active")
+
+    now = utc_now()
+    policy.emergency_kill_switch = False
+    # Recovery clears the latch but deliberately does not re-enable AI.
+    policy.ai_enabled = False
+    policy.autonomy_level = 0
+    policy.emergency_kill_recovered_at = now
+    policy.emergency_kill_recovered_by_user_id = user.id
+    policy.updated_by_user_id = user.id
+    policy.updated_at = now
+    add_audit_event(
+        db,
+        action="ai.emergency_kill_switch_recovered",
+        resource_type="ai_gateway_policy",
+        resource_id=policy.id,
+        actor_user_id=user.id,
+        metadata={
+            "reason": payload.reason.strip(),
+            "ai_remains_disabled": True,
+            "autonomy_level": 0,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return EmergencyRecoveryResponse(
+        emergency_kill_switch=False,
+        ai_enabled=False,
+        autonomy_level=0,
+        recovered_at=now,
+        message="Emergency latch cleared. AI remains disabled at autonomy level 0; a separate policy change is required before reactivation.",
+    )
+
+
 @router.get("/resolve-model")
 def resolve_ai_model_for_task(
     task_type: str = Query(min_length=1, max_length=80),
@@ -448,7 +580,7 @@ def resolve_ai_model_for_task(
     user: User = Depends(ADMIN),
 ) -> dict:
     policy = _policy_record(db)
-    if not policy.ai_enabled or policy.autonomy_level == 0:
+    if policy.emergency_kill_switch or not policy.ai_enabled or policy.autonomy_level == 0:
         raise HTTPException(status_code=409, detail="AI execution is disabled by the global safety policy")
     model_id = (policy.task_routes or {}).get(task_type) or policy.default_model_id
     if not model_id:

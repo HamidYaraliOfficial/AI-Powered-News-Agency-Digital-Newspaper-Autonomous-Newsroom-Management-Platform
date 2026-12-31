@@ -207,6 +207,8 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
         input_digest=task.input_digest,
         output_digest=task.output_digest,
         error_code=task.error_code,
+        stop_requested_at=task.stop_requested_at,
+        stop_reason=task.stop_reason,
         created_at=task.created_at,
         updated_at=task.updated_at,
         completed_at=task.completed_at,
@@ -276,8 +278,8 @@ def _reserve_attempt(
         .where(AIGatewayPolicy.id == "default")
         .with_for_update()
     )
-    if policy is None or not policy.ai_enabled or policy.autonomy_level < 1:
-        raise HTTPException(status_code=409, detail="AI execution has been disabled by policy")
+    if policy is None or policy.emergency_kill_switch or not policy.ai_enabled or policy.autonomy_level < 1:
+        raise HTTPException(status_code=409, detail="AI execution has been disabled by policy or emergency stop")
 
     now = _task_now()
     today_start = datetime.combine(now.date(), datetime_time.min, tzinfo=timezone.utc)
@@ -339,6 +341,68 @@ def _reserve_attempt(
     db.refresh(run)
     db.refresh(task)
     return usage, run
+
+
+def _finalize_task_after_emergency_stop(
+    db: Session,
+    task: AIAgentTask,
+    user: User,
+    request: Request,
+    *,
+    run: AIAgentRun | None = None,
+    usage: AIUsageRecord | None = None,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    estimated_cost: float = 0.0,
+    latency_ms: int | None = None,
+) -> bool:
+    db.refresh(task)
+    policy = db.scalar(
+        select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default")
+    )
+    if not task.stop_requested_at and not (policy and policy.emergency_kill_switch):
+        return False
+
+    now = _task_now()
+    reason = task.stop_reason or (policy.emergency_kill_reason if policy else None) or "Emergency AI stop requested"
+    if run is not None and run.status == "running":
+        run.status = "failed"
+        run.error_code = "emergency_kill_switch"
+        run.input_tokens = max(run.input_tokens, input_tokens)
+        run.output_tokens = output_tokens
+        run.latency_ms = latency_ms
+        run.completed_at = now
+    if usage is not None and usage.status in {"reserved", "succeeded"}:
+        # Keep actual billable tokens/cost when a provider call already completed,
+        # while discarding its content from the task result.
+        usage.status = "failed"
+        usage.error_code = "emergency_kill_switch"
+        usage.input_tokens = max(usage.input_tokens, input_tokens)
+        usage.output_tokens = output_tokens
+        usage.estimated_cost_usd = estimated_cost
+        usage.latency_ms = latency_ms
+    task.status = "cancelled"
+    task.stop_requested_at = task.stop_requested_at or now
+    task.stop_reason = reason[:500]
+    task.error_code = "emergency_kill_switch"
+    task.output_ciphertext = None
+    task.output_digest = None
+    task.lease_expires_at = None
+    task.completed_at = now
+    task.updated_at = now
+    add_audit_event(
+        db,
+        action="ai.task_stopped_by_emergency_kill_switch",
+        resource_type="ai_agent_task",
+        resource_id=task.id,
+        actor_user_id=user.id,
+        outcome="denied",
+        metadata={"reason": reason[:500], "provider_output_discarded": bool(run)},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(task)
+    return True
 
 
 def _task_prompt(task: AIAgentTask, input_payload: dict) -> str:
@@ -424,8 +488,8 @@ def create_ai_agent_task(
 ) -> AIAgentTaskCreateResponse:
     _default_agents(db)
     policy = db.get(AIGatewayPolicy, "default")
-    if policy is None or not policy.ai_enabled or policy.autonomy_level < 1:
-        raise HTTPException(status_code=409, detail="AI tasks are disabled by the global safety policy")
+    if policy is None or policy.emergency_kill_switch or not policy.ai_enabled or policy.autonomy_level < 1:
+        raise HTTPException(status_code=409, detail="AI tasks are disabled by the global safety policy or emergency stop")
     agent = db.scalar(
         select(AIAgentDefinition).where(AIAgentDefinition.slug == payload.agent_slug)
     )
@@ -553,8 +617,8 @@ async def execute_ai_agent_task(
         raise HTTPException(status_code=403, detail="This role cannot execute the selected AI agent")
 
     policy = db.scalar(select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default"))
-    if policy is None or not policy.ai_enabled or policy.autonomy_level < 1:
-        raise HTTPException(status_code=409, detail="AI execution is disabled by the global safety policy")
+    if policy is None or policy.emergency_kill_switch or not policy.ai_enabled or policy.autonomy_level < 1:
+        raise HTTPException(status_code=409, detail="AI execution is disabled by the global safety policy or emergency stop")
     try:
         input_payload = json.loads(decrypt_ai_task_data(task.input_ciphertext))
         system_prompt = decrypt_ai_task_data(agent.system_prompt_ciphertext)
@@ -588,6 +652,8 @@ async def execute_ai_agent_task(
 
     last_error = "provider_unavailable"
     for index, model in enumerate(model_candidates, start=1):
+        if _finalize_task_after_emergency_stop(db, task, user, request):
+            return _task_detail(db, task)
         provider = db.get(AIProvider, model.provider_id)
         if provider is None or not provider.enabled:
             last_error = "provider_disabled"
@@ -613,6 +679,8 @@ async def execute_ai_agent_task(
                 request_id=getattr(request.state, "request_id", None),
             )
         except HTTPException as exc:
+            if _finalize_task_after_emergency_stop(db, task, user, request):
+                return _task_detail(db, task)
             last_error = "ai_budget_or_policy_blocked"
             task.status = "failed"
             task.lease_expires_at = None
@@ -648,6 +716,14 @@ async def execute_ai_agent_task(
             actual_input = completion.input_tokens or estimated_input_tokens
             actual_output = completion.output_tokens or max(1, math.ceil(len(completion.content) / 4))
             actual_cost = _model_cost(model, actual_input, actual_output)
+
+            if _finalize_task_after_emergency_stop(
+                db, task, user, request,
+                run=run, usage=usage, input_tokens=actual_input,
+                output_tokens=actual_output, estimated_cost=actual_cost,
+                latency_ms=latency_ms,
+            ):
+                return _task_detail(db, task)
 
             run.status = "succeeded"
             run.input_tokens = actual_input
@@ -735,6 +811,9 @@ async def execute_ai_agent_task(
             usage.error_code = last_error
             task.error_code = last_error
             db.commit()
+
+        if _finalize_task_after_emergency_stop(db, task, user, request, run=run, usage=usage):
+            return _task_detail(db, task)
 
     task.status = "failed"
     task.lease_expires_at = None

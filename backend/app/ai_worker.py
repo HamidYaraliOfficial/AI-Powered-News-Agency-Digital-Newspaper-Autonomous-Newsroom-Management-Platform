@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.ai_tasks import execute_ai_agent_task
 from app.config import settings
 from app.database import SessionLocal
-from app.models import AIAgentRun, AIAgentTask, AIUsageRecord, User, utc_now
+from app.models import AIAgentRun, AIAgentTask, AIGatewayPolicy, AIUsageRecord, User, utc_now
 from app.audit_service import add_audit_event
 
 
@@ -106,6 +106,9 @@ def _fail_expired_lease(db: Session) -> bool:
 def run_one_task(session_factory=SessionLocal) -> bool:
     """Claim and execute at most one queued task; return whether work was processed."""
     with session_factory() as db:
+        policy = db.get(AIGatewayPolicy, "default")
+        if policy is not None and policy.emergency_kill_switch:
+            return False
         if _fail_expired_lease(db):
             return True
 
