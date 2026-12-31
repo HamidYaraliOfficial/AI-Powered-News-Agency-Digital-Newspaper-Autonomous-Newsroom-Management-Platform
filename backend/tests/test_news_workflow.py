@@ -228,7 +228,7 @@ def test_news_is_private_until_independently_approved_and_published():
 def test_revision_creates_new_version_and_approval_is_independent():
     client, engine, session_factory = setup_client()
     try:
-        author_headers, reviewer_headers, publisher_headers = create_workflow_users(client, session_factory)
+        author_headers, reviewer_headers, publisher_headers, fact_checker_headers, legal_reviewer_headers = create_workflow_users(client, session_factory)
         created = client.post(
             "/api/news/drafts",
             headers=author_headers,
@@ -328,7 +328,7 @@ def test_reader_cannot_create_editorial_drafts():
 def test_editorial_detail_exposes_version_and_source_history_only_to_editors():
     client, engine, session_factory = setup_client()
     try:
-        author_headers, reviewer_headers, publisher_headers = create_workflow_users(client, session_factory)
+        author_headers, reviewer_headers, publisher_headers, fact_checker_headers, legal_reviewer_headers = create_workflow_users(client, session_factory)
         created = client.post(
             "/api/news/drafts",
             headers=author_headers,
