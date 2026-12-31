@@ -149,8 +149,8 @@ def test_assign_user_roles_revokes_removed_roles_and_records_grants():
             roles = seed_roles(db)
             admin = make_user(db, "rbac-admin@example.com", "super_admin")
             target = make_user(db, "rbac-target@example.com", "reader")
-            db.add(UserRole(user_id=admin.id, role_id=role_ids["super_admin"]))
-            db.add(UserRole(user_id=target.id, role_id=role_ids["reader"]))
+            db.add(UserRole(user_id=admin.id, role_id=roles["super_admin"].id))
+            db.add(UserRole(user_id=target.id, role_id=roles["reader"].id))
             db.commit()
 
             expiry = datetime.now(timezone.utc) + timedelta(days=14)
@@ -228,8 +228,8 @@ def test_rbac_admin_api_assigns_multiple_roles_and_rejects_last_super_admin_remo
             admin = db.get(User, admin_id)
             target = db.get(User, target_id)
             assert admin is not None and target is not None
-            db.add(UserRole(user_id=admin.id, role_id=roles["super_admin"].id))
-            db.add(UserRole(user_id=target.id, role_id=roles["reader"].id))
+            db.add(UserRole(user_id=admin.id, role_id=role_ids["super_admin"]))
+            # Registration already created the target's normalized reader role.
             db.commit()
 
         role_catalog = client.get("/api/admin/rbac/roles", headers=admin_headers)
