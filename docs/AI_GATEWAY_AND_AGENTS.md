@@ -120,6 +120,12 @@ See [AI_AGENT_WORKFLOWS.md](AI_AGENT_WORKFLOWS.md) for the DAG schema, cycle det
 
 The orchestrator uses the existing gateway and task worker and blocks agents with unreviewed tools. A completed node requiring approval cannot satisfy downstream dependencies until an independent reviewer approves the exact output digest. Workflow approval is not article approval and never publishes content.
 
+## Manual retry of failed tasks
+
+A failed standalone task can be retried through `POST /api/ai/tasks/{task_id}/retry`. Retry creates a new task row linked to the root task using `retry_of_task_id`; it never overwrites the failed task, output, error, or run history. The original owner remains the execution identity, while the retrying actor is recorded in the audit event.
+
+The endpoint rechecks task ownership, the original owner's active status and role eligibility, agent enablement/task support, the global AI policy/emergency stop, the stored encrypted-input digest and current model route. It rejects workflow-node tasks because their lifecycle belongs to the workflow-run coordinator. A maximum of three manual retries is enforced per root task, with an additional per-user/client request limit. Every new task still requires human review and cannot publish automatically. Provider budget is checked again by the normal execution reservation path before any provider call.
+
 ## API surface
 
 | Method | Path | Purpose |
@@ -138,6 +144,7 @@ The orchestrator uses the existing gateway and task worker and blocks agents wit
 | POST | /api/ai/tasks | Create a queued task |
 | GET | /api/ai/tasks | List the caller's tasks (super_admin can list all) |
 | GET | /api/ai/tasks/{id} | Inspect an owned task |
+| POST | /api/ai/tasks/{id}/retry | Create a bounded retry task from a failed standalone task |
 | POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
 | POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
 
