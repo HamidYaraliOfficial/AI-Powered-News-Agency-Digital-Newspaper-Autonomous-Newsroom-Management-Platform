@@ -618,6 +618,56 @@ class NewsLifecycleEvent(Base):
 
 
 
+class NewsAssignment(Base):
+    __tablename__ = "news_assignments"
+    __table_args__ = (
+        CheckConstraint(
+            "assignment_type IN ('reporting', 'editing', 'copy_edit', 'fact_check', 'legal_review', 'publication')",
+            name="ck_news_assignment_type",
+        ),
+        CheckConstraint(
+            "status IN ('assigned', 'accepted', 'in_progress', 'blocked', 'completed', 'cancelled')",
+            name="ck_news_assignment_status",
+        ),
+        CheckConstraint(
+            "priority IN ('low', 'normal', 'high', 'urgent')",
+            name="ck_news_assignment_priority",
+        ),
+        Index("ix_news_assignments_assignee_status_due", "assigned_to_user_id", "status", "due_at"),
+        Index("ix_news_assignments_article_status", "article_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    assigned_to_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    assigned_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    assignment_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="assigned", nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), default="normal", nullable=False)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NewsAssignmentEvent(Base):
+    __tablename__ = "news_assignment_events"
+    __table_args__ = (
+        Index("ix_news_assignment_events_assignment_created", "assignment_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    assignment_id: Mapped[str] = mapped_column(ForeignKey("news_assignments.id", ondelete="CASCADE"), index=True, nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class UserSavedArticle(Base):
     __tablename__ = "user_saved_articles"
     __table_args__ = (
