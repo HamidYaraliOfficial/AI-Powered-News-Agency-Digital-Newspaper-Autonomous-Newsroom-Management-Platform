@@ -73,6 +73,10 @@ class NewsArticle(Base):
     __tablename__ = "news_articles"
     __table_args__ = (
         Index("ix_news_articles_status_created", "status", "created_at"),
+        CheckConstraint(
+            "risk_level IN ('routine', 'sensitive', 'high')",
+            name="ck_news_article_risk_level",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
