@@ -53,3 +53,26 @@ a { color: inherit; text-decoration: none; }
   .story-card { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
   .site-footer { align-items: flex-start; flex-direction: column; }
 }
+
+.account-link { color: var(--accent); font-weight: 700; }
+.auth-page { width: min(100% - 32px, 480px); min-height: 100vh; display: flex; flex-direction: column; justify-content: center; margin: auto; padding: 48px 0; }
+.auth-brand { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--ink); padding-bottom: 14px; }
+.auth-brand a { font: 700 42px Georgia, serif; }
+.auth-brand span, .auth-page-footer { color: var(--muted); font-size: 11px; }
+.auth-panel { padding: 30px; border: 1px solid var(--line); background: #fbfaf6; box-shadow: 0 18px 48px #171a1c0b; }
+.auth-panel h1 { margin: 10px 0; font: 700 32px/1.35 Georgia, serif; }
+.auth-description { color: var(--muted); font-size: 12px; line-height: 1.9; }
+.auth-back { display: inline-block; margin-bottom: 26px; color: var(--muted); font-size: 11px; }
+.auth-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 24px 0; background: #eeece5; }
+.auth-switch button { padding: 10px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+.auth-switch button.selected { background: white; color: var(--ink); box-shadow: 0 1px 5px #171a1c18; }
+.auth-panel form { display: flex; flex-direction: column; gap: 10px; }
+.auth-panel label { margin-top: 8px; font-size: 12px; font-weight: 700; }
+.auth-panel input { width: 100%; padding: 13px 12px; border: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); font: inherit; direction: ltr; text-align: left; }
+.auth-panel input:focus { outline: 2px solid #9c2f2855; border-color: var(--accent); }
+.auth-submit { width: 100%; margin-top: 16px; padding: 13px; border: 0; background: var(--ink); color: white; font: inherit; cursor: pointer; }
+.auth-submit:disabled { opacity: .6; cursor: wait; }
+.auth-message { margin: 14px 0 0; color: var(--accent); font-size: 12px; line-height: 1.8; }
+.auth-footnote { margin: 20px 0 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.auth-user-meta { display: flex; justify-content: space-between; padding: 12px 0; margin-top: 20px; border-top: 1px solid var(--line); font-size: 12px; }
+.auth-page-footer { margin-top: 24px; text-align: center; }
