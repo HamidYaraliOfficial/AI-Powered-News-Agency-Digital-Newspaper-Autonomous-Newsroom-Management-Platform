@@ -159,6 +159,25 @@ def create_category(
     )
 
 
+
+
+@router.get("/editorial/queue", response_model=list[NewsDraftResponse])
+def list_editorial_queue(
+    queue_status: str = Query(default="submitted", alias="status"),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*EDITOR_ROLES)),
+) -> list[NewsDraftResponse]:
+    if queue_status not in {"submitted", "approved"}:
+        raise HTTPException(status_code=422, detail="Queue status must be submitted or approved")
+    articles = db.scalars(
+        select(NewsArticle)
+        .where(NewsArticle.status == queue_status)
+        .order_by(desc(NewsArticle.updated_at))
+        .limit(100)
+    ).all()
+    return [_draft_response(article) for article in articles]
+
+
 @router.get("/drafts/mine", response_model=list[NewsDraftResponse])
 def list_my_drafts(
     db: Session = Depends(get_db),
