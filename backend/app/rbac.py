@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,33 @@ def list_rbac_roles(
     user: User = Depends(require_roles("super_admin")),
 ) -> list[dict]:
     return get_role_catalog(db)
+
+
+
+
+
+@router.get("/users")
+def search_rbac_users(
+    query: str = Query(min_length=3, max_length=254),
+    limit: int = Query(default=20, ge=1, le=50),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("super_admin")),
+) -> list[dict]:
+    matches = db.scalars(
+        select(User)
+        .where(User.email.ilike("%" + query.strip().lower() + "%"))
+        .order_by(User.email)
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": item.id,
+            "email": item.email,
+            "primary_role": item.role,
+            "is_active": item.is_active,
+        }
+        for item in matches
+    ]
 
 
 @router.get("/users/{target_user_id}/roles", response_model=list[RBACRoleAssignmentResponse])
