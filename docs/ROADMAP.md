@@ -54,7 +54,13 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add account MFA settings and MFA challenge form to the frontend.
 - [x] Add Redis-backed distributed rate limiting for registration, login, verification, password reset and public tip flows.
 - [ ] Add account lockout policy and abuse monitoring.
-- [ ] Replace the starter single-role field with full RBAC/permission and resource-level authorization.
+- [x] Add normalized role, permission, role-permission and user-role tables with migration backfill.
+- [x] Support multiple role assignments, primary-role compatibility, expiry and soft revocation.
+- [x] Add built-in role/permission catalog and database-backed role permission evaluation.
+- [x] Add administrator APIs and /admin/rbac UI for role assignment and expiry.
+- [x] Assign reader on public registration and synchronize trusted CLI/bootstrap role creation.
+- [x] Protect last active super administrator from removal.
+- [ ] Migrate every domain endpoint to fine-grained permission and object-level scope checks.
 - [x] Add audit events for key authentication, session, MFA, editorial and tip actions.
 - [ ] Expand audit coverage to every security-sensitive action and administrative role change.
 - [ ] Complete production secret management, key rotation and session concurrency tests on PostgreSQL.
