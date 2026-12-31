@@ -21,6 +21,7 @@ from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import get_current_user, require_roles
 from app.rbac_service import active_role_slugs
+from app.rate_limit import enforce_rate_limit
 from app.models import (
     AIModel,
     AIProvider,
@@ -28,6 +29,7 @@ from app.models import (
     AIAgentRun,
     AIAgentTask,
     AIAgentTaskReview,
+    AIAgentWorkflowNodeRun,
     AIGatewayPolicy,
     AIUsageRecord,
     User,
@@ -48,6 +50,7 @@ from app.schemas import (
 router = APIRouter(prefix="/api/ai", tags=["ai-agents"])
 TASK_ROLES = ("reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker")
 ADMIN = require_roles("super_admin")
+MAX_MANUAL_TASK_RETRIES = 3
 
 
 BUILTIN_AGENTS: dict[str, dict] = {
@@ -176,7 +179,8 @@ def _get_accessible_task(db: Session, task_id: str, user: User, *, for_update: b
     task = db.scalar(statement)
     if task is None:
         raise HTTPException(status_code=404, detail="AI task not found")
-    if task.requested_by_user_id != user.id and user.role != "super_admin":
+    caller_roles = active_role_slugs(db, user) | {user.role}
+    if task.requested_by_user_id != user.id and "super_admin" not in caller_roles:
         raise HTTPException(status_code=403, detail="You cannot access this AI task")
     return task
 
@@ -219,6 +223,7 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
         status=task.status,
         requires_human_review=task.requires_human_review,
         attempts=task.attempts,
+        retry_of_task_id=task.retry_of_task_id,
         input_digest=task.input_digest,
         output_digest=task.output_digest,
         error_code=task.error_code,
@@ -688,7 +693,8 @@ def list_my_ai_tasks(
     user: User = Depends(require_roles(*TASK_ROLES)),
 ) -> list[AIAgentTaskDetailResponse]:
     statement = select(AIAgentTask).order_by(AIAgentTask.created_at.desc()).limit(limit)
-    if user.role != "super_admin":
+    caller_roles = active_role_slugs(db, user) | {user.role}
+    if "super_admin" not in caller_roles:
         statement = statement.where(AIAgentTask.requested_by_user_id == user.id)
     tasks = db.scalars(statement).all()
     return [_task_detail(db, task) for task in tasks]
@@ -812,6 +818,120 @@ def cancel_ai_task(
     db.commit()
     db.refresh(task)
     return _task_detail(db, task)
+
+
+@router.post("/tasks/{task_id}/retry", response_model=AIAgentTaskDetailResponse, status_code=status.HTTP_201_CREATED)
+def retry_failed_ai_task(
+    task_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*TASK_ROLES)),
+) -> AIAgentTaskDetailResponse:
+    """Create a new linked task from a failed standalone task without rewriting history."""
+    source = _get_accessible_task(db, task_id, user, for_update=True)
+    if source.status != "failed":
+        raise HTTPException(status_code=409, detail="Only failed AI tasks can be retried")
+
+    linked_workflow_node = db.scalar(
+        select(AIAgentWorkflowNodeRun.id).where(AIAgentWorkflowNodeRun.task_id == source.id)
+    )
+    if linked_workflow_node is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Workflow-node tasks must be retried through their workflow run, not individually",
+        )
+
+    enforce_rate_limit(
+        request,
+        f"ai_task_retry:{user.id}",
+        limit=5,
+        window_seconds=900,
+    )
+
+    agent = db.get(AIAgentDefinition, source.agent_id)
+    if agent is None or not agent.enabled or source.task_type not in (agent.supported_tasks or []):
+        raise HTTPException(status_code=409, detail="The original AI agent or task type is no longer available")
+
+    owner = db.get(User, source.requested_by_user_id)
+    if owner is None or not owner.is_active:
+        raise HTTPException(status_code=409, detail="The original task owner is no longer active")
+    owner_roles = active_role_slugs(db, owner) | {owner.role}
+    if not owner_roles.intersection(agent.allowed_roles or []):
+        raise HTTPException(status_code=409, detail="The original task owner no longer has permission to run this agent")
+
+    policy = db.get(AIGatewayPolicy, "default")
+    if policy is None or policy.emergency_kill_switch or not policy.ai_enabled or policy.autonomy_level < 1:
+        raise HTTPException(status_code=409, detail="AI execution is disabled by the global safety policy or emergency stop")
+
+    # Verify original encrypted input before enqueuing a fresh task.
+    try:
+        encrypted_input = decrypt_ai_task_data(source.input_ciphertext)
+        input_payload = json.loads(encrypted_input)
+    except (AIProviderCredentialError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=503, detail="Encrypted AI task input is unavailable") from exc
+    actual_input_digest = hashlib.sha256(encrypted_input.encode("utf-8")).hexdigest()
+    if (
+        actual_input_digest != source.input_digest
+        or not isinstance(input_payload, dict)
+        or not isinstance(input_payload.get("content"), str)
+    ):
+        raise HTTPException(status_code=409, detail="Stored AI task input failed its integrity check")
+
+    selected_model = _select_task_model(db, policy, source.task_type)
+    root_task_id = source.retry_of_task_id or source.id
+    root_task = db.scalar(
+        select(AIAgentTask)
+        .where(AIAgentTask.id == root_task_id)
+        .with_for_update()
+    )
+    if root_task is None:
+        raise HTTPException(status_code=409, detail="The original task lineage is unavailable")
+
+    retry_count = db.scalar(
+        select(func.count(AIAgentTask.id)).where(AIAgentTask.retry_of_task_id == root_task_id)
+    ) or 0
+    if retry_count >= MAX_MANUAL_TASK_RETRIES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This task has reached the maximum of {MAX_MANUAL_TASK_RETRIES} manual retries",
+        )
+
+    retried = AIAgentTask(
+        retry_of_task_id=root_task_id,
+        agent_id=agent.id,
+        requested_by_user_id=owner.id,
+        task_type=source.task_type,
+        status="queued",
+        input_ciphertext=source.input_ciphertext,
+        input_digest=source.input_digest,
+        requires_human_review=True,
+        autonomy_level=policy.autonomy_level,
+        attempts=0,
+    )
+    db.add(retried)
+    db.flush()
+    add_audit_event(
+        db,
+        action="ai.task_retried",
+        resource_type="ai_agent_task",
+        resource_id=retried.id,
+        actor_user_id=user.id,
+        outcome="success",
+        metadata={
+            "source_task_id": source.id,
+            "root_task_id": root_task_id,
+            "retry_number": retry_count + 1,
+            "task_type": source.task_type,
+            "agent_slug": agent.slug,
+            "selected_model_id": selected_model.id,
+            "input_digest": source.input_digest,
+            "requires_human_review": True,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(retried)
+    return _task_detail(db, retried)
 
 
 @router.post("/tasks/{task_id}/execute", response_model=AIAgentTaskDetailResponse)
