@@ -613,8 +613,18 @@ def decide_news_draft(
         raise HTTPException(status_code=403, detail="Authors cannot make editorial decisions on their own articles")
     if payload.decision == "approved":
         fact_check = _require_verified_fact_check(db, article)
+        if fact_check.reviewer_user_id == user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Editorial approver must be independent from the fact-check reviewer",
+            )
         if article.risk_level in {"sensitive", "high"}:
-            _require_legal_clearance(db, article, fact_check)
+            legal_review = _require_legal_clearance(db, article, fact_check)
+            if legal_review.reviewer_user_id == user.id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Editorial approver must be independent from the legal reviewer",
+                )
 
     db.add(
         NewsApproval(
@@ -670,9 +680,24 @@ def publish_news_article(
         raise HTTPException(status_code=409, detail="The current version has no matching approval")
     if approval.approver_user_id == user.id:
         raise HTTPException(status_code=409, detail="Publisher must be independent from the editorial approver")
+    if user.id in {article.author_user_id, approval.approver_user_id}:
+        raise HTTPException(
+            status_code=403,
+            detail="Publisher must be independent from the author and editorial approver",
+        )
     fact_check = _require_verified_fact_check(db, article)
+    if fact_check.reviewer_user_id == user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Publisher must be independent from the fact-check reviewer",
+        )
     if article.risk_level in {"sensitive", "high"}:
-        _require_legal_clearance(db, article, fact_check)
+        legal_review = _require_legal_clearance(db, article, fact_check)
+        if legal_review.reviewer_user_id == user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Publisher must be independent from the legal reviewer",
+            )
 
     article.status = "published"
     article.published_version_number = article.current_version_number
