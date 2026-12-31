@@ -227,6 +227,8 @@ class NewsEditorialDetailResponse(BaseModel):
     versions: list[NewsVersionResponse]
     sources: list[NewsSourceResponse]
     approvals: list[NewsApprovalResponse]
+    fact_checks: list["NewsFactCheckResponse"] = Field(default_factory=list)
+    legal_reviews: list["NewsLegalReviewResponse"] = Field(default_factory=list)
 
 
 
