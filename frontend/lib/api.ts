@@ -1276,3 +1276,33 @@ export async function markAllNotificationsRead(): Promise<{ updated_count: numbe
     method: "POST",
   });
 }
+
+
+
+export type NewsletterMessage = {
+  message: string;
+};
+
+export async function subscribeNewsletter(
+  email: string,
+  consent: boolean,
+): Promise<NewsletterMessage> {
+  return request<NewsletterMessage>("/api/newsletter/subscribe", {
+    method: "POST",
+    body: JSON.stringify({ email, consent }),
+  });
+}
+
+export async function confirmNewsletter(token: string): Promise<NewsletterMessage> {
+  return request<NewsletterMessage>("/api/newsletter/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function unsubscribeNewsletter(token: string): Promise<NewsletterMessage> {
+  return request<NewsletterMessage>("/api/newsletter/unsubscribe", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
