@@ -135,6 +135,29 @@ def test_homepage_layout_is_configurable_and_public_only_returns_published_conte
         assert [story["id"] for story in lead["stories"]] == [published_id]
         category_section = next(section for section in data["sections"] if section["section_type"] == "category")
         assert [story["id"] for story in category_section["stories"]] == [published_id]
+        breaking = next(section for section in data["sections"] if section["section_type"] == "breaking")
+        assert [story["id"] for story in breaking["stories"]] == [published_id]
+
+        no_breaking_selection = client.put(
+            "/api/homepage/layout",
+            headers=admin,
+            json={
+                "theme": "editorial",
+                "sections": [{
+                    "section_key": "breaking-news",
+                    "title": "خبر فوری",
+                    "section_type": "breaking",
+                    "display_order": 0,
+                    "story_limit": 3,
+                    "is_visible": True,
+                    "breaking_priority": "critical",
+                }],
+            },
+        )
+        assert no_breaking_selection.status_code == 200, no_breaking_selection.text
+        empty_breaking = client.get("/api/homepage/public")
+        assert empty_breaking.status_code == 200
+        assert empty_breaking.json()["sections"][0]["stories"] == []
 
         invalid_story = client.put(
             "/api/homepage/layout", headers=admin,

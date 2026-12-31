@@ -1,23 +1,56 @@
 import { CategoryNavigation } from "@/components/category-navigation";
 import { NewsletterSignup } from "@/components/newsletter-signup";
-import { getServerNewsCategories, getServerNewsFeed } from "@/lib/public-server";
+import { getServerHomepage, getServerNewsCategories, getServerNewsFeed } from "@/lib/public-server";
+
+const breakingLabels: Record<string, string> = {
+  normal: "خبر فوری",
+  important: "خبر مهم",
+  urgent: "فوری",
+  critical: "بحرانی",
+};
 
 export default async function HomePage() {
-  const [articles, categories] = await Promise.all([
-    getServerNewsFeed(8).catch(() => []),
+  const [articles, categories, homepage] = await Promise.all([
+    getServerNewsFeed(100).catch(() => []),
     getServerNewsCategories().catch(() => []),
+    getServerHomepage().catch(() => null),
   ]);
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-  const lead = articles[0];
-  const sideStories = articles.slice(1, 4);
-  const remainingStories = articles.slice(4, 8);
+  const configuredSections = homepage?.sections ?? [];
+  const leadSection = configuredSections.find((section) => section.section_type === "lead");
+  const featuredSection = configuredSections.find((section) => section.section_type === "featured");
+  const breakingSection = configuredSections.find((section) => section.section_type === "breaking");
+  const lead = homepage ? leadSection?.stories[0] : articles[0];
+  const featuredStories = homepage
+    ? (featuredSection?.stories ?? []).filter((story) => story.id !== lead?.id).slice(0, 3)
+    : articles.slice(1, 4);
+
+  const usedStoryIds = new Set<string>();
+  if (lead) usedStoryIds.add(lead.id);
+  for (const story of featuredStories) usedStoryIds.add(story.id);
+  const contentSections = configuredSections
+    .filter((section) =>
+      section.section_type !== "breaking" &&
+      section.section_type !== "lead" &&
+      !(section.section_type === "featured" && lead)
+    )
+    .map((section) => ({
+      ...section,
+      stories: section.stories.filter((story) => {
+        if (usedStoryIds.has(story.id)) return false;
+        usedStoryIds.add(story.id);
+        return true;
+      }),
+    }));
+
+  const breakingStory = breakingSection?.stories[0];
   const today = new Intl.DateTimeFormat("fa-IR", {
     dateStyle: "full",
     timeZone: "Asia/Tehran",
   }).format(new Date());
 
   return (
-    <main className="site-shell">
+    <main className="site-shell" data-homepage-theme={homepage?.theme ?? "editorial"}>
       <div className="utility-bar">
         <span>خبرهای منتشرشده پس از عبور از فرایند تحریریه</span>
         <time>{today}</time>
@@ -33,16 +66,25 @@ export default async function HomePage() {
         <CategoryNavigation />
       </header>
 
-      {lead ? (
-        <div className="breaking-line">
-          <strong>آخرین خبر</strong>
-          <a href={"/news/" + lead.slug}>{lead.title}</a>
-        </div>
+      {homepage ? (
+        breakingStory ? (
+          <div className="breaking-line" data-priority={breakingSection?.breaking_priority ?? "normal"}>
+            <strong>{breakingLabels[breakingSection?.breaking_priority ?? "normal"]}</strong>
+            <a href={"/news/" + breakingStory.slug}>{breakingStory.title}</a>
+          </div>
+        ) : null
       ) : (
-        <div className="breaking-line">
-          <strong>تحریریهٔ دیدبان</strong>
-          <span>هنوز خبری منتشر نشده است؛ پس از تکمیل بررسی‌ها، خبرها در این صفحه نمایش داده می‌شوند.</span>
-        </div>
+        lead ? (
+          <div className="breaking-line">
+            <strong>آخرین خبر</strong>
+            <a href={"/news/" + lead.slug}>{lead.title}</a>
+          </div>
+        ) : (
+          <div className="breaking-line">
+            <strong>تحریریهٔ دیدبان</strong>
+            <span>هنوز خبری منتشر نشده است؛ پس از تکمیل بررسی‌ها، خبرها در این صفحه نمایش داده می‌شوند.</span>
+          </div>
+        )
       )}
 
       {lead ? (
@@ -70,12 +112,12 @@ export default async function HomePage() {
 
           <aside className="side-stories">
             <div className="side-heading">
-              <span>تازه‌های تحریریه</span>
-              <span>{articles.length.toLocaleString("fa-IR")}</span>
+              <span>{featuredSection?.title ?? "تازه‌های تحریریه"}</span>
+              <span>{featuredStories.length.toLocaleString("fa-IR")}</span>
             </div>
-            {sideStories.length === 0 ? (
+            {featuredStories.length === 0 ? (
               <p className="news-empty">خبر دیگری برای نمایش وجود ندارد.</p>
-            ) : sideStories.map((story, index) => (
+            ) : featuredStories.map((story, index) => (
               <article className="side-story" key={story.id}>
                 <span className="eyebrow">
                   {story.category_id ? categoryNames.get(story.category_id) ?? "خبر" : "منتشرشده"}
@@ -91,39 +133,72 @@ export default async function HomePage() {
         <section className="home-empty-state">
           <span className="eyebrow">دیدبان · روزنامهٔ دیجیتال</span>
           <h1>روزنامه برای خبر دقیق؛ تحریریه برای تصمیم مسئولانه</h1>
-          <p>در حال حاضر خبر منتشرشده‌ای وجود ندارد. پیش‌نویس‌ها، سوژه‌های دریافتی و مطالب در حال بررسی در صفحهٔ عمومی نمایش داده نمی‌شوند.</p>
+          <p>در حال حاضر خبر منتشرشده‌ای وجود ندارد یا سردبیر جایگاه خبر اصلی را غیرفعال کرده است. پیش‌نویس‌ها و مطالب در حال بررسی در صفحهٔ عمومی نمایش داده نمی‌شوند.</p>
           <a className="newsroom-primary-link" href="/search">جست‌وجو در آرشیو عمومی</a>
         </section>
       )}
 
-      <section className="latest-section">
-        <div className="section-heading">
-          <h2>از تحریریه</h2>
-          <a href="/search">همهٔ خبرها ←</a>
-        </div>
-        {remainingStories.length === 0 ? (
-          <p className="news-empty">
-            {articles.length > 1 ? "خبرهای تازه در بخش منتخب نمایش داده شده‌اند." : "خبرهای منتشرشدهٔ بعدی در این بخش قرار می‌گیرند."}
-          </p>
-        ) : (
-          <div className="live-news-grid">
-            {remainingStories.map((story) => (
-              <article className="live-news-card" key={story.id}>
-                <a className="story-card-link" href={"/news/" + story.slug}>
-                  <span className="eyebrow">
-                    {story.category_id ? categoryNames.get(story.category_id) ?? "خبر" : "منتشرشده"}
-                  </span>
-                  <h3>{story.title}</h3>
-                  <p>{story.summary}</p>
-                </a>
-                <time className="live-news-date" dateTime={story.published_at}>
-                  {new Date(story.published_at).toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran" })}
-                </time>
-              </article>
-            ))}
+      {contentSections.map((section) => (
+        <section
+          className={"latest-section homepage-dynamic-section homepage-section--" + section.theme}
+          key={section.id}
+          data-section-type={section.section_type}
+        >
+          <div className="section-heading">
+            <h2>{section.title}</h2>
+            <span className="homepage-section-count">{section.stories.length.toLocaleString("fa-IR")} خبر</span>
           </div>
-        )}
-      </section>
+          {section.stories.length === 0 ? (
+            <p className="news-empty">در بازهٔ زمانی تعیین‌شده خبری برای این بخش وجود ندارد.</p>
+          ) : (
+            <div className="live-news-grid">
+              {section.stories.map((story) => (
+                <article className="live-news-card" key={story.id}>
+                  <a className="story-card-link" href={"/news/" + story.slug}>
+                    <span className="eyebrow">
+                      {story.category_id ? categoryNames.get(story.category_id) ?? "خبر" : section.title}
+                    </span>
+                    <h3>{story.title}</h3>
+                    <p>{story.summary}</p>
+                  </a>
+                  <time className="live-news-date" dateTime={story.published_at}>
+                    {new Date(story.published_at).toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran" })}
+                  </time>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
+
+      {!homepage && (
+        <section className="latest-section">
+          <div className="section-heading">
+            <h2>از تحریریه</h2>
+            <a href="/search">همهٔ خبرها ←</a>
+          </div>
+          {articles.length <= 1 ? (
+            <p className="news-empty">خبرهای منتشرشدهٔ بعدی در این بخش قرار می‌گیرند.</p>
+          ) : (
+            <div className="live-news-grid">
+              {articles.slice(4, 8).map((story) => (
+                <article className="live-news-card" key={story.id}>
+                  <a className="story-card-link" href={"/news/" + story.slug}>
+                    <span className="eyebrow">
+                      {story.category_id ? categoryNames.get(story.category_id) ?? "خبر" : "منتشرشده"}
+                    </span>
+                    <h3>{story.title}</h3>
+                    <p>{story.summary}</p>
+                  </a>
+                  <time className="live-news-date" dateTime={story.published_at}>
+                    {new Date(story.published_at).toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran" })}
+                  </time>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <NewsletterSignup />
 

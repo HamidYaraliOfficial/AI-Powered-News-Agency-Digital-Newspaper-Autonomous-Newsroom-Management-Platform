@@ -1,4 +1,4 @@
-import type { NewsCategoryItem, NewsPublicItem } from "@/lib/api";
+import type { HomepagePublicData, NewsCategoryItem, NewsPublicItem } from "@/lib/api";
 
 const API_BASE =
   process.env.INTERNAL_API_BASE_URL ??
@@ -99,4 +99,9 @@ export async function getServerPublicNotice(slug: string): Promise<ServerPublicN
   } catch {
     return null;
   }
+}
+
+
+export async function getServerHomepage(): Promise<HomepagePublicData> {
+  return publicGet<HomepagePublicData>("/api/homepage/public");
 }

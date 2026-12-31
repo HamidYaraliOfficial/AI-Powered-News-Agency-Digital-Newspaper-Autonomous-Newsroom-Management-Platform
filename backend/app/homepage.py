@@ -98,6 +98,9 @@ def _story_response(article: NewsArticle, version: NewsVersion) -> HomepageStory
 
 
 def _section_stories(db: Session, section: HomepageSection) -> list[HomepageStoryResponse]:
+    # An enabled breaking-news strip must never label an ordinary latest story as breaking.
+    if section.section_type == "breaking" and not section.selected_article_ids:
+        return []
     base = _published_story_query()
     if section.selected_article_ids:
         rows = db.execute(base.where(NewsArticle.id.in_(section.selected_article_ids))).all()
