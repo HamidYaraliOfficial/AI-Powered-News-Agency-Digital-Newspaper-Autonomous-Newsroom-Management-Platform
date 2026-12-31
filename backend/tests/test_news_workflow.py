@@ -264,3 +264,39 @@ def test_reader_cannot_create_editorial_drafts():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_editorial_detail_exposes_version_and_source_history_only_to_editors():
+    client, engine, session_factory = setup_client()
+    try:
+        author_headers, reviewer_headers, publisher_headers = create_workflow_users(client, session_factory)
+        created = client.post(
+            "/api/news/drafts",
+            headers=author_headers,
+            json=draft_payload("editorial-detail-test"),
+        )
+        assert created.status_code == 201
+        article_id = created.json()["id"]
+
+        source = attach_source(client, article_id, author_headers, "editorial-review-evidence")
+        assert source.status_code == 201
+
+        denied = client.get(f"/api/news/{article_id}/editorial-detail", headers=author_headers)
+        assert denied.status_code == 403
+
+        details = client.get(
+            f"/api/news/{article_id}/editorial-detail",
+            headers=reviewer_headers,
+        )
+        assert details.status_code == 200
+        data = details.json()
+        assert data["article"]["id"] == article_id
+        assert data["versions"][0]["version_number"] == 1
+        assert data["sources"][0]["title"] == "Public test source"
+        assert data["sources"][0]["url"] == "https://example.com/editorial-review-evidence"
+        assert data["approvals"] == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()

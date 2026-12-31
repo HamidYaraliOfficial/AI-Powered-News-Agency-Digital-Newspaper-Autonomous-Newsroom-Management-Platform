@@ -197,3 +197,30 @@ class AuditEventResponse(BaseModel):
     metadata_json: dict
     request_id: str | None
     created_at: datetime
+
+
+
+class NewsSourceResponse(BaseModel):
+    id: str
+    title: str
+    url: HttpUrl
+    source_type: str
+    note: str | None
+    created_by_user_id: str
+    created_at: datetime
+
+
+class NewsApprovalResponse(BaseModel):
+    id: str
+    version_number: int
+    approver_user_id: str
+    decision: str
+    note: str | None
+    created_at: datetime
+
+
+class NewsEditorialDetailResponse(BaseModel):
+    article: NewsDraftResponse
+    versions: list[NewsVersionResponse]
+    sources: list[NewsSourceResponse]
+    approvals: list[NewsApprovalResponse]

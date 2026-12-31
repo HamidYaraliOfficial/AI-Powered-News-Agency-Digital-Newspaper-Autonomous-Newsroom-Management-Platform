@@ -13,6 +13,9 @@ from app.schemas import (
     NewsDraftCreate,
     NewsDraftResponse,
     NewsDraftUpdate,
+    NewsEditorialDetailResponse,
+    NewsSourceResponse,
+    NewsApprovalResponse,
     NewsCategoryCreate,
     NewsCategoryResponse,
     NewsPublicResponse,
@@ -454,6 +457,71 @@ def publish_news_article(
     db.commit()
     db.refresh(article)
     return _draft_response(article)
+
+
+
+
+@router.get("/{article_id}/editorial-detail", response_model=NewsEditorialDetailResponse)
+def get_editorial_detail(
+    article_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*EDITOR_ROLES)),
+) -> NewsEditorialDetailResponse:
+    article = _get_article(db, article_id)
+    versions = db.scalars(
+        select(NewsVersion)
+        .where(NewsVersion.article_id == article.id)
+        .order_by(NewsVersion.version_number)
+    ).all()
+    sources = db.scalars(
+        select(NewsSource)
+        .where(NewsSource.article_id == article.id)
+        .order_by(NewsSource.created_at)
+    ).all()
+    approvals = db.scalars(
+        select(NewsApproval)
+        .where(NewsApproval.article_id == article.id)
+        .order_by(NewsApproval.created_at)
+    ).all()
+    return NewsEditorialDetailResponse(
+        article=_draft_response(article),
+        versions=[
+            NewsVersionResponse(
+                version_number=version.version_number,
+                title=version.title,
+                subtitle=version.subtitle,
+                summary=version.summary,
+                body=version.body,
+                edit_note=version.edit_note,
+                created_by_user_id=version.created_by_user_id,
+                created_at=version.created_at,
+            )
+            for version in versions
+        ],
+        sources=[
+            NewsSourceResponse(
+                id=source.id,
+                title=source.title,
+                url=source.url,
+                source_type=source.source_type,
+                note=source.note,
+                created_by_user_id=source.created_by_user_id,
+                created_at=source.created_at,
+            )
+            for source in sources
+        ],
+        approvals=[
+            NewsApprovalResponse(
+                id=approval.id,
+                version_number=approval.version_number,
+                approver_user_id=approval.approver_user_id,
+                decision=approval.decision,
+                note=approval.note,
+                created_at=approval.created_at,
+            )
+            for approval in approvals
+        ],
+    )
 
 
 @router.get("/{article_id}/versions", response_model=list[NewsVersionResponse])
