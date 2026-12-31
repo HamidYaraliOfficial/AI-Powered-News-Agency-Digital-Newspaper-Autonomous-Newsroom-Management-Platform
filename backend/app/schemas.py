@@ -932,8 +932,33 @@ class AIAgentDefinitionResponse(BaseModel):
     updated_at: datetime
 
 
+class AIAgentDefinitionCreate(BaseModel):
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    display_name: str = Field(min_length=2, max_length=160)
+    description: str = Field(min_length=10, max_length=500)
+    system_prompt: str = Field(min_length=30, max_length=16000)
+    supported_tasks: list[Literal[
+        "draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"
+    ]] = Field(min_length=1, max_length=6)
+    allowed_roles: list[Literal[
+        "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
+    ]] = Field(min_length=1, max_length=6)
+    allowed_tools: list[str] = Field(default_factory=list, max_length=10)
+    enabled: bool = False
+
+
 class AIAgentDefinitionUpdate(BaseModel):
-    enabled: bool
+    display_name: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = Field(default=None, min_length=10, max_length=500)
+    system_prompt: str | None = Field(default=None, min_length=30, max_length=16000)
+    supported_tasks: list[Literal[
+        "draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"
+    ]] | None = Field(default=None, min_length=1, max_length=6)
+    allowed_roles: list[Literal[
+        "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
+    ]] | None = Field(default=None, min_length=1, max_length=6)
+    allowed_tools: list[str] | None = Field(default=None, max_length=10)
+    enabled: bool | None = None
 
 
 class AIAgentTaskCreateResponse(AIAgentTaskSummaryResponse):

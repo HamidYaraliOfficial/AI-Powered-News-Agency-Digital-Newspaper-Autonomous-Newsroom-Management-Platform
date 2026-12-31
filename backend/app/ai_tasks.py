@@ -32,6 +32,7 @@ from app.models import (
     utc_now,
 )
 from app.schemas import (
+    AIAgentDefinitionCreate,
     AIAgentDefinitionResponse,
     AIAgentDefinitionUpdate,
     AIAgentRunResponse,
@@ -447,6 +448,61 @@ def list_all_ai_agents(
     return [_agent_response(agent) for agent in agents]
 
 
+@router.post("/admin/agents", response_model=AIAgentDefinitionResponse, status_code=status.HTTP_201_CREATED)
+def create_ai_agent(
+    payload: AIAgentDefinitionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(ADMIN),
+) -> AIAgentDefinitionResponse:
+    slug = payload.slug.strip().lower()
+    if db.scalar(select(AIAgentDefinition.id).where(AIAgentDefinition.slug == slug)):
+        raise HTTPException(status_code=409, detail="AI agent slug already exists")
+    if payload.allowed_tools:
+        raise HTTPException(
+            status_code=422,
+            detail="Agent tools are disabled until a sandboxed tool registry and approval runtime are available",
+        )
+    tasks_allowed = list(dict.fromkeys(payload.supported_tasks))
+    roles_allowed = list(dict.fromkeys(payload.allowed_roles))
+    if not tasks_allowed or not roles_allowed:
+        raise HTTPException(status_code=422, detail="At least one supported task and one allowed role are required")
+    agent = AIAgentDefinition(
+        slug=slug,
+        display_name=payload.display_name.strip(),
+        description=payload.description.strip(),
+        system_prompt_ciphertext=encrypt_ai_task_data(payload.system_prompt.strip()),
+        supported_tasks=tasks_allowed,
+        allowed_roles=roles_allowed,
+        allowed_tools=[],
+        enabled=payload.enabled,
+        prompt_version=1,
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+    db.add(agent)
+    db.flush()
+    add_audit_event(
+        db,
+        action="ai.agent_created",
+        resource_type="ai_agent",
+        resource_id=agent.id,
+        actor_user_id=user.id,
+        metadata={
+            "slug": agent.slug,
+            "enabled": agent.enabled,
+            "supported_tasks": agent.supported_tasks,
+            "allowed_roles": agent.allowed_roles,
+            "allowed_tools": [],
+            "prompt_version": agent.prompt_version,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(agent)
+    return _agent_response(agent)
+
+
 @router.patch("/admin/agents/{agent_slug}", response_model=AIAgentDefinitionResponse)
 def update_ai_agent(
     agent_slug: str,
@@ -463,15 +519,71 @@ def update_ai_agent(
     )
     if agent is None:
         raise HTTPException(status_code=404, detail="AI agent not found")
-    agent.enabled = payload.enabled
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one agent property must be provided")
+    if any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="Agent properties cannot be set to null")
+    if changes.get("allowed_tools"):
+        raise HTTPException(
+            status_code=422,
+            detail="Agent tools are disabled until a sandboxed tool registry and approval runtime are available",
+        )
+    if "supported_tasks" in changes:
+        changes["supported_tasks"] = list(dict.fromkeys(changes["supported_tasks"]))
+    if "allowed_roles" in changes:
+        changes["allowed_roles"] = list(dict.fromkeys(changes["allowed_roles"]))
+    if "system_prompt" in changes:
+        agent.system_prompt_ciphertext = encrypt_ai_task_data(changes.pop("system_prompt").strip())
+        agent.prompt_version += 1
+    for field, value in changes.items():
+        if isinstance(value, str):
+            value = value.strip()
+        setattr(agent, field, value)
     agent.updated_at = utc_now()
     add_audit_event(
         db,
-        action="ai.agent_status_updated",
+        action="ai.agent_updated",
         resource_type="ai_agent",
         resource_id=agent.id,
         actor_user_id=user.id,
-        metadata={"slug": agent.slug, "enabled": agent.enabled},
+        metadata={
+            "slug": agent.slug,
+            "changed_fields": sorted(payload.model_fields_set),
+            "enabled": agent.enabled,
+            "prompt_version": agent.prompt_version,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(agent)
+    return _agent_response(agent)
+
+
+@router.delete("/admin/agents/{agent_slug}", response_model=AIAgentDefinitionResponse)
+def deactivate_ai_agent(
+    agent_slug: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(ADMIN),
+) -> AIAgentDefinitionResponse:
+    agent = db.scalar(
+        select(AIAgentDefinition)
+        .where(AIAgentDefinition.slug == agent_slug)
+        .with_for_update()
+    )
+    if agent is None:
+        raise HTTPException(status_code=404, detail="AI agent not found")
+    was_enabled = agent.enabled
+    agent.enabled = False
+    agent.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="ai.agent_deactivated",
+        resource_type="ai_agent",
+        resource_id=agent.id,
+        actor_user_id=user.id,
+        metadata={"slug": agent.slug, "was_enabled": was_enabled, "enabled": False},
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
