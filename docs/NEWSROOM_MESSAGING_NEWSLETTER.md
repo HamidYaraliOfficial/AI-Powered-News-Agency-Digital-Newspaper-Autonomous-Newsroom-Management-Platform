@@ -66,7 +66,7 @@ The authorized campaign manager can inspect deliveries at `GET /api/newsletter/c
 - `mark_sent`: record that the message was delivered; no retry is queued.
 - `confirm_not_sent_retry`: explicitly confirm that the recipient did not receive the message and return the delivery to the pending queue. The UI requires a second confirmation before this choice is submitted.
 
-The delivery API never returns subscriber email addresses or encrypted tokens. Audit events record the actor, delivery, decision, reason length and resulting state, not the recipient's PII or the raw SMTP error. A delivery whose status is unknown is never automatically resent after a worker crash or ambiguous SMTP response.
+The delivery API never returns subscriber email addresses or encrypted tokens. Audit events record the actor, delivery, decision, the manager's bounded rationale and resulting state; they never store recipient email addresses or raw SMTP error text. Managers must not include subscriber names, addresses or other personal data in the resolution rationale. A delivery whose status is unknown is never automatically resent after a worker crash or ambiguous SMTP response. One-off campaigns remain held in `needs_review` while any ambiguous delivery is unresolved; queued retries resume only after all unknown deliveries in that campaign have been decided.
 
 This reduces duplicate risk by failing closed, but it does not create exactly-once guarantees: an administrator can make an incorrect decision, and an SMTP provider does not expose a universal idempotency key. A provider API with durable idempotency keys remains the recommended path for stronger delivery guarantees.
 
