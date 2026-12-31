@@ -3,6 +3,11 @@
 import { FormEvent, useEffect, useState } from "react";
 import {
   addNewsSource,
+  scheduleNews,
+  cancelNewsSchedule,
+  unpublishNews,
+  startNewsCorrection,
+  retractNews,
   ApiError,
   ApiUser,
   createNewsDraft,
@@ -69,6 +74,14 @@ function statusLabel(status: string): string {
     revision_required: "نیازمند اصلاح",
     rejected: "ردشده",
     published: "منتشرشده",
+    scheduled: "زمان‌بندی‌شده",
+    unpublished: "از انتشار خارج‌شده",
+    retracted: "ابطال‌شده",
+    correction_draft: "پیش‌نویس اصلاحیه",
+    correction_submitted: "اصلاحیه در انتظار بررسی",
+    correction_approved: "اصلاحیه تأییدشده",
+    correction_revision_required: "اصلاحیه نیازمند اصلاح",
+    correction_rejected: "اصلاحیه ردشده",
     verified: "راستی‌آزمایی‌شده",
     disputed: "مورد اختلاف",
     cleared: "تأیید حقوقی",
@@ -117,6 +130,14 @@ export function NewsroomDashboard() {
   const [sourceTitle, setSourceTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceNote, setSourceNote] = useState("");
+  const [scheduleAt, setScheduleAt] = useState("");
+  const [lifecycleReason, setLifecycleReason] = useState("");
+  const [correctionTitle, setCorrectionTitle] = useState("");
+  const [correctionSubtitle, setCorrectionSubtitle] = useState("");
+  const [correctionSummary, setCorrectionSummary] = useState("");
+  const [correctionBody, setCorrectionBody] = useState("");
+  const [correctionNote, setCorrectionNote] = useState("");
+
 
   async function loadWorkspace(currentUser: ApiUser) {
     const ownItems = await getMyDrafts();
@@ -701,6 +722,65 @@ export function NewsroomDashboard() {
                   <strong>نسخه {record.version_number} · {statusLabel(record.decision)}</strong>
                   <small>بازبین: {record.reviewer_user_id} · حوزه‌ها: {record.areas_reviewed.join("، ")}</small>
                   <p>{record.rationale}</p>
+                </article>
+              ))}
+            </div>
+          )}
+
+
+          <div className="editorial-detail-subheading">مدیریت چرخهٔ عمر انتشار</div>
+          <div className="newsroom-lifecycle-controls">
+            <p className="tip-privacy-note">انتشار زمان‌بندی‌شده فقط پس از تأیید نسخهٔ جاری ثبت می‌شود؛ scheduler هنگام اجرا همهٔ review gateها را دوباره کنترل می‌کند.</p>
+            {editorialDetail.article.status === "approved" && editorialDetail.article.published_version_number === null && canPublish && (
+              <form className="lifecycle-action-form" onSubmit={(event) => { event.preventDefault(); void schedulePublication(editorialDetail.article.id); }}>
+                <label>زمان انتشار (به وقت محلی دستگاه)
+                  <input type="datetime-local" required value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} />
+                </label>
+                <button className="newsroom-primary-button" type="submit" disabled={busy}>زمان‌بندی انتشار</button>
+              </form>
+            )}
+            {editorialDetail.article.status === "scheduled" && canPublish && (
+              <div className="lifecycle-action-row">
+                <span>زمان برنامه‌ریزی‌شده: {editorialDetail.article.scheduled_publish_at ? new Date(editorialDetail.article.scheduled_publish_at).toLocaleString("fa-IR") : "نامشخص"}</span>
+                <button type="button" disabled={busy} onClick={() => void cancelPublicationSchedule(editorialDetail.article.id)}>لغو زمان‌بندی</button>
+              </div>
+            )}
+            {editorialDetail.article.status === "published" && canPublish && (
+              <>
+                <form className="lifecycle-action-form" onSubmit={(event) => { event.preventDefault(); void takeDownArticle(editorialDetail.article.id); }}>
+                  <label>دلیل خارج‌کردن از انتشار
+                    <textarea minLength={20} maxLength={2000} required rows={2} value={lifecycleReason} onChange={(event) => setLifecycleReason(event.target.value)} />
+                  </label>
+                  <button type="submit" disabled={busy}>خارج‌کردن موقت از انتشار</button>
+                </form>
+                <form className="lifecycle-action-form" onSubmit={(event) => { event.preventDefault(); void createCorrection(editorialDetail.article.id); }}>
+                  <h3>ایجاد نسخهٔ اصلاحیه</h3>
+                  <p className="tip-privacy-note">نسخهٔ عمومی قبلی تا زمانی که نسخهٔ اصلاحی منبع، fact-check، legal review لازم و تأیید مستقل نگیرد، بدون تغییر باقی می‌ماند.</p>
+                  <label>عنوان اصلاح‌شده<input required minLength={8} maxLength={300} value={correctionTitle} onChange={(event) => setCorrectionTitle(event.target.value)} /></label>
+                  <label>زیرعنوان<input maxLength={500} value={correctionSubtitle} onChange={(event) => setCorrectionSubtitle(event.target.value)} /></label>
+                  <label>خلاصهٔ اصلاح‌شده<textarea required minLength={20} maxLength={3000} rows={3} value={correctionSummary} onChange={(event) => setCorrectionSummary(event.target.value)} /></label>
+                  <label>متن اصلاح‌شده<textarea required minLength={50} maxLength={100000} rows={8} value={correctionBody} onChange={(event) => setCorrectionBody(event.target.value)} /></label>
+                  <label>شرح دقیق اصلاحیه<textarea required minLength={20} maxLength={2000} rows={3} value={correctionNote} onChange={(event) => setCorrectionNote(event.target.value)} /></label>
+                  <button className="newsroom-primary-button" type="submit" disabled={busy}>ایجاد نسخهٔ اصلاحیه</button>
+                </form>
+                <form className="lifecycle-action-form" onSubmit={(event) => { event.preventDefault(); void retractArticle(editorialDetail.article.id); }}>
+                  <label>دلیل رسمی ابطال<textarea minLength={30} maxLength={5000} required rows={3} value={lifecycleReason} onChange={(event) => setLifecycleReason(event.target.value)} /></label>
+                  <button className="session-revoke-all" type="submit" disabled={busy}>ابطال رسمی خبر و حذف از feed عمومی</button>
+                </form>
+              </>
+            )}
+          </div>
+          <div className="editorial-detail-subheading">Timeline تغییرات انتشار</div>
+          {editorialDetail.lifecycle_events.length === 0 ? (
+            <p className="news-empty">رویداد چرخهٔ عمر ثبت نشده است.</p>
+          ) : (
+            <div className="editorial-review-history">
+              {editorialDetail.lifecycle_events.map((event) => (
+                <article key={event.id}>
+                  <strong>{event.event_type} · {event.version_number === null ? "بدون نسخه" : "نسخه " + event.version_number}</strong>
+                  <small>{event.actor_type === "system" ? "سامانه" : event.actor_user_id || "کاربر"} · {new Date(event.created_at).toLocaleString("fa-IR")}</small>
+                  {event.scheduled_for && <small>زمان برنامه‌ریزی‌شده: {new Date(event.scheduled_for).toLocaleString("fa-IR")}</small>}
+                  {event.note && <p>{event.note}</p>}
                 </article>
               ))}
             </div>
