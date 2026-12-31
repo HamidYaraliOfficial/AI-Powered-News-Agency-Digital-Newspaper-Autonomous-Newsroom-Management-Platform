@@ -316,3 +316,19 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [ ] Complete agent-to-agent workflow graphs, retries, idempotency, cycle detection and human approval inbox.
 - [ ] Complete sustained concurrency, queue scale, monitoring and incident-response exercise.
 
+
+
+### Requirement 36.9 — editorial performance reporting (implementation record)
+
+- [x] Add an access-controlled 7/30/90-day performance summary endpoint.
+- [x] Report created/published/retracted/corrected article counts, version volume, publication lead time and scheduled-publication timeliness.
+- [x] Report reporter throughput and workload from article authorship and assignment records.
+- [x] Report category-level section activity using existing category IDs; do not infer a department entity that is not modelled.
+- [x] Report assignment completion, cancellation, overdue backlog and completion time.
+- [x] Report AI task status/success/retries/human-review counts plus provider attempts, tokens, estimated cost and latency by agent/task type.
+- [x] Attribute provider usage to agents through task correlation IDs rather than guessed relationships.
+- [x] Add a private management dashboard, empty-state/null handling and integration tests.
+- [ ] Define and validate quality-of-process indicators with editorial stakeholders; current metrics are operational, not a content-quality score.
+- [ ] Add immutable historical snapshots and period-over-period comparison; current article state can change the historical view.
+- [ ] Introduce explicit department/team ownership before claiming department-level reporting.
+

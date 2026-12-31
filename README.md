@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 60%**
+**پیشرفت کل پروژه: 61%**
 
-`[████████████░░░░░░░░] 134/223 معیار پذیرش نقشهٔ راه`
+`[████████████░░░░░░░░] 142/234 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -197,3 +197,12 @@ A newly created profile is private. Only an active account with a journalist rol
 - The control applies in backend policy, queue claim, reservation and execution; it does not affect human editorial/publishing workflows.
 - An already-started provider HTTP request may finish; its returned output is discarded, and observed cost/token usage is retained as a failed usage record.
 - See `docs/AI_EMERGENCY_KILL_SWITCH.md` for operations and recovery.
+
+
+## Editorial and AI Performance Reporting
+
+- Private dashboard: `/admin/performance` (editor-in-chief and super-admin).
+- API: `GET /api/performance/summary?days=30` (accepted range 7–90 days).
+- Reports editorial publication flow, reporter throughput, category activity, assignment performance and AI task/provider usage.
+- Department reporting currently uses category as a section proxy because no standalone department entity exists.
+- Metrics are operational indicators, not a validated content-quality score. See `docs/EDITORIAL_PERFORMANCE.md` for definitions and caveats.
