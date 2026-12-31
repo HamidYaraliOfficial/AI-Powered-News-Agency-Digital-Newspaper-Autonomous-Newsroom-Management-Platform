@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 63%**
+**پیشرفت کل پروژه: 64%**
 
-`[█████████████░░░░░░░] 174/275 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 178/280 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -15,7 +15,7 @@
 
 A modular platform for a professional digital newspaper, newsroom operations, and a supervised AI newsroom. The three product surfaces share an API, domain model, authorization system, content platform and workflow engine.
 
-**Current delivery status:** the repository includes a Persian RTL newspaper, identity and RBAC, version-bound editorial workflow, publishing/corrections, advanced search/archive, newsroom management, public reporter profiles, breaking-news priorities/ticker with internal alerts, audit history and rapid assignment, reader feedback, a media-rights gate, private media upload with content validation and malware scanning, editorial/AI performance reporting, the AI Control Center with task-level run/cancel/stop/retry controls, multi-agent workflows, a global AI emergency-stop latch, internal staff conversations and queued newsletter campaigns. The project is still **not production-ready**: staging SMTP and deliverability, production object storage/retention, full agent registry and scoped tool governance, workflow crash recovery and reassignment, comprehensive BOLA/BFLA coverage, key rotation, browser accessibility/performance acceptance and independent penetration testing remain open in the roadmap.
+**Current delivery status:** the repository includes a Persian RTL newspaper, identity and RBAC, version-bound editorial workflow, publishing/corrections, advanced search/archive, newsroom management, public reporter profiles, breaking-news priorities/ticker with internal alerts, audit history and rapid assignment, reader feedback, a media-rights gate, private media upload with content validation and malware scanning, editorial/AI performance reporting, the AI Control Center with task-level run/cancel/stop/retry controls, per-agent model assignments, pinned task routing, independent request/token/monthly budgets, multi-agent workflows, a global AI emergency-stop latch, internal staff conversations and queued newsletter campaigns. The project is still **not production-ready**: staging SMTP and deliverability, production object storage/retention, full agent registry and scoped tool governance, workflow crash recovery and reassignment, comprehensive BOLA/BFLA coverage, key rotation, browser accessibility/performance acceptance and independent penetration testing remain open in the roadmap.
 
 ## Product areas
 
