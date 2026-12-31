@@ -5,11 +5,13 @@ import {
   ApiError,
   BreakingNewsAdminItem,
   BreakingNewsCreateInput,
+  BreakingNewsEventDto,
   BreakingNewsPriority,
   NewsSearchItem,
   createBreakingNews,
   deactivateBreakingNews,
   getBreakingNewsForAdmin,
+  getBreakingNewsHistory,
   refreshAccessToken,
   searchPublishedNews,
   updateBreakingNews,
@@ -44,6 +46,9 @@ export function BreakingNewsManager() {
   const [items, setItems] = useState<BreakingNewsAdminItem[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [results, setResults] = useState<NewsSearchItem[]>([]);
+  const [historyByItem, setHistoryByItem] = useState<Record<string, BreakingNewsEventDto[]>>({});
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -124,6 +129,25 @@ export function BreakingNewsManager() {
       setMessage(error instanceof ApiError ? error.message : "به‌روزرسانی انجام نشد.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleHistory(itemId: string) {
+    if (expandedHistoryId === itemId) {
+      setExpandedHistoryId(null);
+      return;
+    }
+    setExpandedHistoryId(itemId);
+    if (historyByItem[itemId]) return;
+    setHistoryLoadingId(itemId);
+    try {
+      const events = await getBreakingNewsHistory(itemId);
+      setHistoryByItem((current) => ({ ...current, [itemId]: events }));
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "دریافت تاریخچهٔ خبر فوری انجام نشد.");
+      setExpandedHistoryId(null);
+    } finally {
+      setHistoryLoadingId(null);
     }
   }
 
@@ -211,7 +235,30 @@ export function BreakingNewsManager() {
                     {PRIORITIES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                   <button type="button" className="session-revoke-button" disabled={busy || !item.is_active} onClick={() => void removeItem(item)}>غیرفعال‌سازی</button>
+                  <button
+                    type="button"
+                    className="session-revoke-button"
+                    disabled={busy || historyLoadingId === item.id}
+                    aria-expanded={expandedHistoryId === item.id}
+                    onClick={() => void toggleHistory(item.id)}
+                  >{historyLoadingId === item.id ? "در حال دریافت..." : expandedHistoryId === item.id ? "بستن تاریخچه" : "تاریخچه"}</button>
                 </div>
+                {expandedHistoryId === item.id && (
+                  <div className="breaking-history" aria-label="تاریخچه تغییرات خبر فوری">
+                    {(historyByItem[item.id] ?? []).length === 0 ? (
+                      <small>هنوز رویدادی ثبت نشده است.</small>
+                    ) : (historyByItem[item.id] ?? []).map((event) => (
+                      <div className="breaking-history-event" key={event.id}>
+                        <strong>{event.event_type === "created" ? "ثبت اولیه" : event.event_type === "updated" ? "ویرایش" : "غیرفعال‌سازی"}</strong>
+                        <small>{new Date(event.created_at).toLocaleString("fa-IR")} · {event.actor_email ?? "حساب حذف‌شده"}</small>
+                        {event.before_state && event.after_state && (
+                          <small>اولویت: {String(event.before_state.priority ?? "—")} ← {String(event.after_state.priority ?? "—")}</small>
+                        )}
+                        {event.reason && <small>یادداشت/دلیل: {event.reason}</small>}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </article>
             ))}
           </div>
