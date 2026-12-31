@@ -354,3 +354,54 @@ def test_unpublish_and_retract_remove_public_visibility_and_keep_audit_history()
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_scheduler_blocks_publication_if_scheduling_publisher_loses_role():
+    client, engine, factory = setup_client()
+    try:
+        article_id, author, reviewer, publisher, fact_checker = create_and_approve(
+            client,
+            factory,
+            slug="revoked-scheduler-role-test",
+            suffix="revoked-scheduler",
+        )
+        scheduled_for = datetime.now(timezone.utc) + timedelta(hours=1)
+        schedule = client.post(
+            f"/api/news/{article_id}/schedule",
+            headers=publisher,
+            json={"scheduled_publish_at": scheduled_for.isoformat()},
+        )
+        assert schedule.status_code == 200
+
+        with factory() as db:
+            publisher_user = db.scalar(
+                select(User).where(User.email == "publisher-revoked-scheduler@example.com")
+            )
+            assert publisher_user is not None
+            publisher_user.role = "reporter"
+            db.commit()
+
+        processed = run_one_due_publication(
+            factory,
+            now=scheduled_for + timedelta(seconds=5),
+        )
+        assert processed is True
+        assert client.get("/api/news/revoked-scheduler-role-test").status_code == 404
+
+        with factory() as db:
+            article = db.get(NewsArticle, article_id)
+            events = db.scalars(
+                select(NewsLifecycleEvent)
+                .where(NewsLifecycleEvent.article_id == article_id)
+                .order_by(NewsLifecycleEvent.created_at)
+            ).all()
+            assert article is not None
+            assert article.status == "approved"
+            assert article.scheduled_publish_at is None
+            assert events[-1].event_type == "schedule_blocked"
+            assert "scheduler_role_no_longer_authorized" in (events[-1].details_json or {}).get("reason", "")
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
