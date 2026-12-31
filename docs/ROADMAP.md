@@ -8,6 +8,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - Every coherent implementation increment must be committed and pushed immediately after its checks pass.
 - Each commit must describe the actual change; do not claim tests passed unless they were run.
 - Keep this ledger synchronized with code. Record blockers and incomplete acceptance criteria honestly.
+- README completion percentage is generated from the checklist items after `## Phases`; update it in every implementation commit and verify it in CI.
 - Never commit credentials, real API keys, personal data, generated database files or production secrets.
 - Keep public publishing, human newsroom work and AI execution isolated by authorization boundaries.
 - An AI-generated draft is not verified reporting. Source references and evidence must be traceable.
@@ -191,6 +192,21 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Add external monitoring, alerting, metrics and tracing.
 - [ ] Complete administrator, editor, reporter, fact-checker, AI-manager and developer manuals.
 - [ ] Complete end-to-end acceptance review against the original master prompt.
+
+
+### Phase 12 — OWASP-aligned secure development and verification
+- [ ] Map application controls and test evidence to OWASP Top 10:2025.
+- [ ] Establish an ASVS 5.0.0 verification baseline (Level 2) for the web app, API, identity and sensitive newsroom data.
+- [ ] Map API endpoints to OWASP API Security Top 10:2023, including object-, property- and function-level authorization.
+- [ ] Complete threat modelling, data-flow diagrams and privacy-impact review for newsroom, media and AI provider data.
+- [ ] Add security headers, production TLS/reverse-proxy validation and hardened CORS/cookie policies.
+- [ ] Enforce object-level authorization and explicit property allowlists on every write/read endpoint; add negative tests.
+- [ ] Add continuous SAST, dependency vulnerability scanning, CodeQL and secret scanning to CI.
+- [ ] Add upload/media validation, SSRF controls and safe handling of third-party provider responses.
+- [ ] Complete key rotation, secret-manager integration, least-privilege deployment identities and backup encryption.
+- [ ] Add DAST/OWASP ZAP baseline and documented manual penetration-test acceptance.
+- [ ] Add security logging, alerting, retention/redaction controls and incident-response exercises.
+- [ ] Complete a documented ASVS evidence review; do not claim certification or compliance without independent verification.
 
 ## Supplemental requirements — sections 36–38
 

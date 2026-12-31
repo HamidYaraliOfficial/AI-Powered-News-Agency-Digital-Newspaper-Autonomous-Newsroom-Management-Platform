@@ -1,14 +1,31 @@
+<!-- PROJECT-PROGRESS:START -->
+<div align="center">
+
+**پیشرفت کل پروژه: 59%**
+
+`[████████████░░░░░░░░] 122/206 معیار پذیرش نقشهٔ راه`
+
+</div>
+
+> این درصد نسبت معیارهای چک‌لیست‌شده به کل معیارهای نقشهٔ راه است؛ به‌تنهایی به معنی آماده‌بودن برای استقرار یا تأیید امنیتی نیست.
+
+<!-- PROJECT-PROGRESS:END -->
+
 # AI-Powered News Agency & Autonomous Newsroom
 
 A modular platform for a professional digital newspaper, newsroom operations, and a supervised AI newsroom. The three product surfaces share an API, domain model, authorization system, content platform and workflow engine.
 
-**Current delivery status:** the repository started as an empty scaffold and now contains a working foundation plus an initial CMS/news publishing slice. This is not yet a production-ready news platform. The implementation status and open requirements are tracked in docs/ROADMAP.md.
+**Current delivery status:** the repository contains an implemented identity, editorial CMS, news publication, search/archive and initial newsroom-management foundation. Reporter and breaking-news slices are being validated in CI. The platform is not yet production-ready; open requirements and acceptance evidence are tracked in `docs/ROADMAP.md`.
 
 ## Product areas
 
 1. Digital Newspaper & Magazine — premium editorial publishing, Persian-first RTL, responsive reading, archives, search, long-form stories, audio and video.
 2. Newsroom Management — staff, roles, assignments, sources, media, news versions, editorial workflow, reviews, corrections, publishing and analytics.
 3. Autonomous AI Newsroom — provider/model gateway, governed agents, task orchestration, evidence-aware research, approvals, budget controls and emergency stop.
+
+## Security baseline
+
+Security work is tracked against [OWASP Top 10:2025](https://owasp.org/Top10/2025/), [OWASP ASVS 5.0.0](https://asvs.owasp.org/) and [OWASP API Security Top 10:2023](https://api-security.owasp.org/). This project does not claim OWASP certification; see [the security baseline and open verification gaps](docs/SECURITY_BASELINE.md).
 
 ## Repository layout
 

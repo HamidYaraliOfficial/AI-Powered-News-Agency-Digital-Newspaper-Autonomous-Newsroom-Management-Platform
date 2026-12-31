@@ -200,55 +200,6 @@ class ReporterProfileAdminResponse(ReporterProfileSelfResponse):
     email: EmailStr
 
 
-class ReporterPublicSummary(BaseModel):
-    slug: str
-    display_name: str
-    job_title: str | None
-    expertise: list[str]
-    image_url: str | None
-
-
-class ReporterArticleSummary(BaseModel):
-    slug: str
-    title: str
-    summary: str
-    published_at: datetime
-
-
-class ReporterProfileInput(BaseModel):
-    slug: str = Field(min_length=2, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-    display_name: str = Field(min_length=2, max_length=180)
-    job_title: str | None = Field(default=None, max_length=120)
-    expertise: list[str] = Field(default_factory=list, max_length=12)
-    biography: str | None = Field(default=None, max_length=5000)
-    image_url: HttpUrl | None = None
-
-
-class ReporterProfileManagerInput(ReporterProfileInput):
-    is_public: bool = False
-
-
-class ReporterProfilePublicResponse(ReporterPublicSummary):
-    biography: str | None
-    article_count: int
-    latest_articles: list[ReporterArticleSummary]
-
-
-class ReporterProfileListResponse(ReporterPublicSummary):
-    article_count: int
-
-
-class ReporterProfileSelfResponse(ReporterProfileInput):
-    is_public: bool
-    created_at: datetime
-    updated_at: datetime
-
-
-class ReporterProfileAdminResponse(ReporterProfileSelfResponse):
-    user_id: str
-    email: EmailStr
-
-
 class NewsPublicResponse(BaseModel):
     id: str
     slug: str

@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -41,6 +43,10 @@ jobs:
         run: docker compose --env-file .env.example config --quiet
       - name: Validate operational shell scripts
         run: bash -n scripts/backup-postgres.sh
+      - name: Verify progress indicator and its unit tests
+        run: |
+          python scripts/test_update_progress.py
+          python scripts/update_progress.py --check
       - name: Verify database migration upgrade and downgrade
         working-directory: backend
         env:
