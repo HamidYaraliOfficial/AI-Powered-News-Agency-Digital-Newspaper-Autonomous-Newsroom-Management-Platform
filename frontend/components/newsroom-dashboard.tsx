@@ -651,7 +651,7 @@ export function NewsroomDashboard() {
               {editorialDetail.sources.map((source) => (
                 <li key={source.id}>
                   <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-                  <span>{source.source_type}</span>
+                  <span>{source.source_type} · نسخه {source.version_number}</span>
                   {source.note && <p>{source.note}</p>}
                 </li>
               ))}
