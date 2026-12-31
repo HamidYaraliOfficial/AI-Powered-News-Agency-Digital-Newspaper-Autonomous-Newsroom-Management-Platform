@@ -168,6 +168,10 @@ export type NewsDraftItem = {
   risk_assessment_note: string | null;
   current_version_number: number;
   published_version_number: number | null;
+  scheduled_publish_at: string | null;
+  scheduled_by_user_id: string | null;
+  retracted_at: string | null;
+  retraction_note: string | null;
   author_user_id: string;
   created_at: string;
   updated_at: string;
@@ -814,5 +818,72 @@ export async function setAIAgentEnabled(agentSlug: string, enabled: boolean): Pr
   return request<AIAgentDefinitionDto>("/api/ai/admin/agents/" + encodeURIComponent(agentSlug), {
     method: "PATCH",
     body: JSON.stringify({ enabled }),
+  });
+}
+
+
+
+export type NewsLifecycleEventDto = {
+  id: string;
+  version_number: number | null;
+  event_type: string;
+  actor_user_id: string | null;
+  actor_type: string;
+  note: string | null;
+  scheduled_for: string | null;
+  details_json: Record<string, unknown>;
+  created_at: string;
+};
+
+export type NewsScheduleDto = {
+  scheduled_publish_at: string;
+  note?: string | null;
+};
+
+export type NewsCorrectionDto = {
+  title: string;
+  subtitle?: string | null;
+  summary: string;
+  body: string;
+  correction_note: string;
+};
+
+export async function scheduleNews(
+  articleId: string,
+  payload: NewsScheduleDto,
+): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/schedule", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cancelNewsSchedule(articleId: string): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/schedule/cancel", {
+    method: "POST",
+  });
+}
+
+export async function unpublishNews(articleId: string, reason: string): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/unpublish", {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function startNewsCorrection(
+  articleId: string,
+  payload: NewsCorrectionDto,
+): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/correction", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function retractNews(articleId: string, reason: string): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/retract", {
+    method: "POST",
+    body: JSON.stringify({ reason }),
   });
 }
