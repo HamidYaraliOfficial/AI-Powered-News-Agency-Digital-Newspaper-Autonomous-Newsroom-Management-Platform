@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.audit_service import add_audit_event
 from app.database import get_db
-from app.dependencies import require_roles
+from app.dependencies import require_permissions
 from app.models import Role, User, UserRole, utc_now
 from app.rbac_service import assign_user_roles, get_role_catalog, get_user_role_assignments
 from app.schemas import (
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/admin/rbac", tags=["role-based access control"])
 @router.get("/roles")
 def list_rbac_roles(
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("super_admin")),
+    user: User = Depends(require_permissions("users.roles.manage")),
 ) -> list[dict]:
     return get_role_catalog(db)
 
@@ -35,7 +35,7 @@ def search_rbac_users(
     query: str = Query(min_length=3, max_length=254),
     limit: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("super_admin")),
+    user: User = Depends(require_permissions("users.roles.manage")),
 ) -> list[dict]:
     matches = db.scalars(
         select(User)
@@ -58,7 +58,7 @@ def search_rbac_users(
 def list_user_role_assignments(
     target_user_id: str,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("super_admin")),
+    user: User = Depends(require_permissions("users.roles.manage")),
 ) -> list[dict]:
     target = db.get(User, target_user_id)
     if target is None:
@@ -72,7 +72,7 @@ def update_user_role_assignments(
     payload: RBACAssignRolesRequest,
     request: Request,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("super_admin")),
+    user: User = Depends(require_permissions("users.roles.manage")),
 ) -> RBACUserRoleUpdateResponse:
     target = db.scalar(
         select(User).where(User.id == target_user_id).with_for_update()
