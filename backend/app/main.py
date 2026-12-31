@@ -58,3 +58,7 @@ async def request_id_middleware(request, call_next):
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     return response
+
+
+from app.rbac import router as rbac_router
+app.include_router(rbac_router)
