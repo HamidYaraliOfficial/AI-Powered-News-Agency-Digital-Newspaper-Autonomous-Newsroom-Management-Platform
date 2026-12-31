@@ -20,6 +20,7 @@ function fmtDate(value: string | null): string {
 
 export function RBACManager() {
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [authorized, setAuthorized] = useState(false);
   const [roles, setRoles] = useState<RBACRoleDto[]>([]);
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<RBACUserSearchResult[]>([]);
@@ -39,6 +40,7 @@ export function RBACManager() {
         if (!active) return;
         setUser(currentUser);
         setRoles(catalog);
+        setAuthorized(true);
       })
       .catch((error: unknown) => {
         if (active) setMessage(error instanceof ApiError ? error.message : "دریافت اطلاعات RBAC انجام نشد.");
@@ -135,7 +137,7 @@ export function RBACManager() {
     return <main className="ai-control-shell"><p className="news-empty">در حال بارگذاری کاتالوگ RBAC...</p></main>;
   }
 
-  if (!user || user.role !== "super_admin") {
+  if (!user || !authorized) {
     return (
       <main className="ai-control-shell">
         <a className="auth-back" href="/">← بازگشت</a>
