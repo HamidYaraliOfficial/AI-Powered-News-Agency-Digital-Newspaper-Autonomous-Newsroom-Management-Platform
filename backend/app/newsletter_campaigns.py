@@ -311,6 +311,7 @@ def resolve_uncertain_delivery(
         delivery.sent_at = now
         delivery.next_attempt_at = None
         delivery.last_error_code = None
+        campaign.last_sent_at = now
     else:
         # This decision is deliberately explicit: the manager confirms that
         # the recipient did not receive the message before allowing a retry.
