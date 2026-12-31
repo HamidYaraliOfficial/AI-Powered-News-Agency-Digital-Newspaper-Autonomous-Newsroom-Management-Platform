@@ -118,6 +118,10 @@ export function AIControlCenter() {
   const [agentPrompt, setAgentPrompt] = useState("");
   const [agentTasks, setAgentTasks] = useState("draft");
   const [agentRoles, setAgentRoles] = useState("reporter, section_editor");
+  const [agentModelId, setAgentModelId] = useState("");
+  const [agentDailyRequestLimit, setAgentDailyRequestLimit] = useState("");
+  const [agentDailyTokenLimit, setAgentDailyTokenLimit] = useState("");
+  const [agentMonthlyBudget, setAgentMonthlyBudget] = useState("");
 
 
   async function loadAll() {
@@ -190,6 +194,10 @@ export function AIControlCenter() {
     setAgentPrompt("");
     setAgentTasks("draft");
     setAgentRoles("reporter, section_editor");
+    setAgentModelId("");
+    setAgentDailyRequestLimit("");
+    setAgentDailyTokenLimit("");
+    setAgentMonthlyBudget("");
   }
 
   function editAgentDefinition(agent: AIAgentDefinitionDto) {
@@ -202,6 +210,10 @@ export function AIControlCenter() {
     setAgentPrompt("");
     setAgentTasks(agent.supported_tasks.join(", "));
     setAgentRoles(agent.allowed_roles.join(", "));
+    setAgentModelId(agent.assigned_model_id ?? "");
+    setAgentDailyRequestLimit(agent.daily_request_limit == null ? "" : String(agent.daily_request_limit));
+    setAgentDailyTokenLimit(agent.daily_token_limit == null ? "" : String(agent.daily_token_limit));
+    setAgentMonthlyBudget(agent.monthly_budget_usd == null ? "" : String(agent.monthly_budget_usd));
     setMessage("عامل انتخاب شد. برای حفظ prompt فعلی، فیلد دستور را خالی بگذارید؛ واردکردن prompt جدید نسخه را افزایش می‌دهد.");
   }
 
@@ -227,11 +239,26 @@ export function AIControlCenter() {
       setMessage("prompt جدید باید حداقل ۳۰ نویسه داشته باشد.");
       return;
     }
+    const dailyRequestLimit = agentDailyRequestLimit.trim() ? Number(agentDailyRequestLimit) : null;
+    const dailyTokenLimit = agentDailyTokenLimit.trim() ? Number(agentDailyTokenLimit) : null;
+    const monthlyBudget = agentMonthlyBudget.trim() ? Number(agentMonthlyBudget) : null;
+    if (
+      (dailyRequestLimit !== null && (!Number.isSafeInteger(dailyRequestLimit) || dailyRequestLimit < 1)) ||
+      (dailyTokenLimit !== null && (!Number.isSafeInteger(dailyTokenLimit) || dailyTokenLimit < 1)) ||
+      (monthlyBudget !== null && (!Number.isFinite(monthlyBudget) || monthlyBudget < 0))
+    ) {
+      setMessage("سقف درخواست و توکن باید عدد صحیح مثبت و بودجه ماهانه عدد صفر یا بیشتر باشد.");
+      return;
+    }
     const payload = {
       display_name: agentName.trim(),
       description: agentDescription.trim(),
       supported_tasks: tasks as Array<"draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo">,
       allowed_roles: roles as Array<"reporter" | "section_editor" | "editor_in_chief" | "super_admin" | "fact_checker" | "legal_reviewer">,
+      assigned_model_id: agentModelId || null,
+      daily_request_limit: dailyRequestLimit,
+      daily_token_limit: dailyTokenLimit,
+      monthly_budget_usd: monthlyBudget,
     };
     await runAction(async () => {
       if (agentEditingSlug) {
@@ -641,10 +668,29 @@ export function AIControlCenter() {
             <input value={agentTasks} onChange={(event) => setAgentTasks(event.target.value)} dir="ltr"
               placeholder="draft, summarize, copy_edit" required />
           </label>
-          <label>نقش‌های مجاز (با کاما جدا کنید)
-            <input value={agentRoles} onChange={(event) => setAgentRoles(event.target.value)} dir="ltr"
-              placeholder="reporter, section_editor" required />
+          <label>مدل اختصاصی عامل
+            <select value={agentModelId} onChange={(event) => setAgentModelId(event.target.value)}>
+              <option value="">استفاده از مسیریابی سراسری وظیفه</option>
+              {models.map((model) => (
+                <option key={model.id} value={model.id} disabled={!model.enabled}>
+                  {model.display_name} · {model.billing_tier}{model.enabled ? "" : " · غیرفعال"}
+                </option>
+              ))}
+            </select>
           </label>
+          <label>سقف درخواست روزانه
+            <input type="number" min="1" max="1000000" step="1" value={agentDailyRequestLimit}
+              onChange={(event) => setAgentDailyRequestLimit(event.target.value)} placeholder="ارث‌بری از سقف سراسری" />
+          </label>
+          <label>سقف توکن روزانه
+            <input type="number" min="1" max="1000000000" step="1" value={agentDailyTokenLimit}
+              onChange={(event) => setAgentDailyTokenLimit(event.target.value)} placeholder="ارث‌بری از سقف سراسری" />
+          </label>
+          <label>بودجه ماهانه اختصاصی (USD)
+            <input type="number" min="0" max="1000000" step="0.01" value={agentMonthlyBudget}
+              onChange={(event) => setAgentMonthlyBudget(event.target.value)} placeholder="ارث‌بری از بودجه سراسری" />
+          </label>
+          <p className="tip-privacy-note full-span">مقدار خالی برای سقف‌های مصرف به معنی استفاده از سیاست سراسری است؛ مقدار صفر برای بودجه ماهانه، مصرف پولی را عملاً مسدود می‌کند.</p>
           <p className="tip-privacy-note full-span">
             Prompt ذخیره‌شده قابل بازیابی نیست و فقط رمز‌شده نگهداری می‌شود. ابزارها، اینترنت، shell و دسترسی مستقیم به DB فعلاً قفل هستند؛ عامل جدید نیز تا فعال‌سازی مستقل مدیر غیرفعال می‌ماند.
           </p>
@@ -664,6 +710,8 @@ export function AIControlCenter() {
                 <p>{agent.description}</p>
                 <small>{agent.slug} · نسخه دستور {agent.prompt_version} · وظایف: {agent.supported_tasks.join("، ")}</small>
                 <small>نقش‌ها: {agent.allowed_roles.join("، ")} · ابزارهای مجاز: {agent.allowed_tools.length}</small>
+                <small>مدل: {models.find((model) => model.id === agent.assigned_model_id)?.display_name ?? "مسیریابی سراسری"}</small>
+                <small>سقف‌ها: {agent.daily_request_limit ?? "سراسری"} درخواست/روز · {agent.daily_token_limit ?? "سراسری"} توکن/روز · {agent.monthly_budget_usd == null ? "سراسری" : agent.monthly_budget_usd + " USD"}/ماه</small>
               </div>
               <div className="ai-agent-row-actions">
                 <button type="button" disabled={busy} onClick={() => editAgentDefinition(agent)}>ویرایش</button>
