@@ -70,8 +70,12 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Connect the latest-news section to the published-news API.
 - [x] Add a public news detail page that reads only published content.
 - [x] Add an initial role-aware newsroom workspace for draft submission, editorial queue and publication.
-- [ ] Add administrator-controlled homepage layout, category pages and archives.
-- [ ] Add search, tags, related stories, timeline and correction displays.
+- [x] Add category API, monthly archive API and public search/archive UI.
+- [ ] Add administrator-controlled homepage layout and dedicated category landing pages.
+- [x] Add public full-text search over published versions with category/year/month filters and pagination.
+- [x] Add monthly/year archive facets and public category discovery.
+- [x] Restrict public search/archive/detail to the published-version pointer; unapproved corrections never replace public text.
+- [ ] Add tags, related stories, reporting timeline and public correction/retraction notices.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
 - [ ] Add SEO metadata, structured data, sitemap, RSS and canonical URLs.
 - [ ] Complete responsive, accessibility, performance and browser testing.

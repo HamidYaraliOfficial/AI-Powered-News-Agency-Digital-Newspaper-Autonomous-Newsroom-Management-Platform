@@ -86,6 +86,8 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news — published stories only.
 - GET /api/news/{slug} — published article detail.
 - GET /api/news/categories — active categories.
+- GET /api/news/search — case-insensitive published-version search with category/year/month filters and pagination.
+- GET /api/news/archive — published article counts grouped by year/month.
 - POST /api/news/categories — initial category creation by super_admin.
 - GET /api/news/drafts/mine — current user's drafts and editorial items.
 - POST /api/news/drafts — create a draft for newsroom roles.
