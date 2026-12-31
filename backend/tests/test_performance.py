@@ -343,7 +343,11 @@ def test_performance_snapshot_is_immutable_persisted_audited_and_integrity_check
             assert stored is not None
             assert stored.created_by_user_id == editor_id
             assert stored.metrics_digest == snapshot["metrics_digest"]
-            stored.metrics_json["editorial"]["articles_published"] = 999
+            tampered_json = dict(stored.metrics_json)
+            tampered_editorial = dict(tampered_json["editorial"])
+            tampered_editorial["articles_published"] = 999
+            tampered_json["editorial"] = tampered_editorial
+            stored.metrics_json = tampered_json
             db.commit()
 
         tampered = client.get(f"/api/performance/snapshots/{snapshot_id}", headers=editor_headers)
