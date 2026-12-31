@@ -121,3 +121,65 @@ class NewsCategoryResponse(BaseModel):
     slug: str
     description: str | None
     display_order: int
+
+
+
+class NewsTipCreate(BaseModel):
+    reporter_name: str | None = Field(default=None, max_length=200)
+    contact_email: EmailStr | None = None
+    title: str = Field(min_length=8, max_length=250)
+    description: str = Field(min_length=30, max_length=20000)
+    category: str | None = Field(default=None, max_length=120)
+    event_location: str | None = Field(default=None, max_length=250)
+    occurred_at: datetime | None = None
+    confidentiality: bool = True
+    consent: bool
+
+
+class NewsTipCreatedResponse(BaseModel):
+    tracking_code: str
+    status: str
+    created_at: datetime
+
+
+class NewsTipStatusResponse(BaseModel):
+    status: str
+    public_note: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NewsTipQueueItemResponse(BaseModel):
+    id: str
+    title: str
+    category: str | None
+    event_location: str | None
+    confidentiality: bool
+    status: str
+    created_at: datetime
+
+
+class NewsTipStatusUpdate(BaseModel):
+    status: Literal[
+        "initial_review", "assigned", "under_investigation",
+        "more_information_required", "accepted", "rejected", "closed"
+    ]
+    public_note: str | None = Field(default=None, max_length=1000)
+    internal_note: str | None = Field(default=None, max_length=10000)
+
+
+class NewsTipPrivateDetailResponse(BaseModel):
+    id: str
+    reporter_name: str | None
+    contact_email: EmailStr | None
+    title: str
+    description: str
+    category: str | None
+    event_location: str | None
+    occurred_at: datetime | None
+    confidentiality: bool
+    status: str
+    public_note: str | None
+    internal_note: str | None
+    created_at: datetime
+    updated_at: datetime
