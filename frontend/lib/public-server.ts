@@ -45,3 +45,38 @@ export async function getServerPublishedNews(maxItems = 500): Promise<NewsPublic
 export async function getServerNewsCategories(): Promise<NewsCategoryItem[]> {
   return publicGet<NewsCategoryItem[]>("/api/news/categories");
 }
+
+
+
+export type ServerFeedItem = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  category_id: string | null;
+  published_at: string;
+  version_number: number;
+};
+
+export type ServerSitemapItem = {
+  slug: string;
+  published_at: string;
+};
+
+export async function getServerNewsFeed(limit = 100): Promise<ServerFeedItem[]> {
+  return publicGet<ServerFeedItem[]>("/api/news/feed?limit=" + Math.max(1, Math.min(100, limit)));
+}
+
+export async function getServerSitemapEntries(maxItems = 50000): Promise<ServerSitemapItem[]> {
+  const items: ServerSitemapItem[] = [];
+  const pageSize = 1000;
+  while (items.length < maxItems) {
+    const batch = await publicGet<ServerSitemapItem[]>(
+      "/api/news/sitemap?offset=" + items.length + "&limit=" + Math.min(pageSize, maxItems - items.length),
+    );
+    items.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  return items;
+}
