@@ -11,9 +11,11 @@ from app.models import NewsletterCampaign, NewsletterCampaignDelivery, NewsArtic
 from app.rate_limit import enforce_rate_limit
 from app.schemas import (
     NewsletterCampaignCreateRequest,
+    NewsletterCampaignDeliveryResponse,
     NewsletterCampaignResponse,
     NewsletterCampaignScheduleRequest,
     NewsletterCampaignUpdateRequest,
+    NewsletterDeliveryResolveRequest,
 )
 
 
@@ -65,6 +67,12 @@ def _response(db: Session, campaign: NewsletterCampaign) -> NewsletterCampaignRe
             NewsletterCampaignDelivery.campaign_id == campaign.id,
         )
     ) or 0)
+    delivery_unknown_count = int(db.scalar(
+        select(func.count(NewsletterCampaignDelivery.id)).where(
+            NewsletterCampaignDelivery.campaign_id == campaign.id,
+            NewsletterCampaignDelivery.status == "delivery_unknown",
+        )
+    ) or 0)
     return NewsletterCampaignResponse(
         id=campaign.id,
         name=campaign.name,
@@ -80,6 +88,7 @@ def _response(db: Session, campaign: NewsletterCampaign) -> NewsletterCampaignRe
         recipient_count=recipient_count,
         sent_count=sent_count,
         failed_count=failed_count,
+        delivery_unknown_count=delivery_unknown_count,
         created_at=campaign.created_at,
     )
 
@@ -224,6 +233,148 @@ def schedule_campaign(
     db.commit()
     db.refresh(campaign)
     return _response(db, campaign)
+
+
+def _delivery_response(delivery: NewsletterCampaignDelivery) -> NewsletterCampaignDeliveryResponse:
+    return NewsletterCampaignDeliveryResponse(
+        id=delivery.id,
+        subscription_id=delivery.subscription_id,
+        period_key=delivery.period_key,
+        status=delivery.status,
+        attempt_count=delivery.attempt_count,
+        next_attempt_at=delivery.next_attempt_at,
+        lease_until=delivery.lease_until,
+        sent_at=delivery.sent_at,
+        last_error_code=delivery.last_error_code,
+        updated_at=delivery.updated_at,
+    )
+
+
+@router.get("/{campaign_id}/deliveries", response_model=list[NewsletterCampaignDeliveryResponse])
+def list_campaign_deliveries(
+    campaign_id: str,
+    request: Request,
+    limit: int = 100,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MANAGE_PERMISSION)),
+) -> list[NewsletterCampaignDeliveryResponse]:
+    enforce_rate_limit(request, f"newsletter-campaign:deliveries:{user.id}", limit=60, window_seconds=60)
+    if db.get(NewsletterCampaign, campaign_id) is None:
+        raise HTTPException(status_code=404, detail="Newsletter campaign not found")
+    rows = db.scalars(
+        select(NewsletterCampaignDelivery)
+        .where(NewsletterCampaignDelivery.campaign_id == campaign_id)
+        .order_by(desc(NewsletterCampaignDelivery.updated_at), desc(NewsletterCampaignDelivery.id))
+        .offset(max(0, offset))
+        .limit(max(1, min(limit, 200)))
+    ).all()
+    return [_delivery_response(row) for row in rows]
+
+
+@router.post(
+    "/{campaign_id}/deliveries/{delivery_id}/resolve",
+    response_model=NewsletterCampaignDeliveryResponse,
+)
+def resolve_uncertain_delivery(
+    campaign_id: str,
+    delivery_id: str,
+    payload: NewsletterDeliveryResolveRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MANAGE_PERMISSION)),
+) -> NewsletterCampaignDeliveryResponse:
+    enforce_rate_limit(request, f"newsletter-campaign:resolve:{user.id}", limit=20, window_seconds=3600)
+    campaign = db.scalar(
+        select(NewsletterCampaign)
+        .where(NewsletterCampaign.id == campaign_id)
+        .with_for_update()
+    )
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Newsletter campaign not found")
+    delivery = db.scalar(
+        select(NewsletterCampaignDelivery)
+        .where(
+            NewsletterCampaignDelivery.id == delivery_id,
+            NewsletterCampaignDelivery.campaign_id == campaign_id,
+        )
+        .with_for_update()
+    )
+    if delivery is None:
+        raise HTTPException(status_code=404, detail="Campaign delivery not found")
+    if delivery.status != "delivery_unknown":
+        raise HTTPException(status_code=409, detail="Only deliveries with an unknown SMTP outcome can be resolved")
+
+    now = utc_now()
+    if payload.decision == "mark_sent":
+        delivery.status = "sent"
+        delivery.sent_at = now
+        delivery.next_attempt_at = None
+        delivery.last_error_code = None
+    else:
+        # This decision is deliberately explicit: the manager confirms that
+        # the recipient did not receive the message before allowing a retry.
+        delivery.status = "pending"
+        delivery.sent_at = None
+        delivery.next_attempt_at = now
+        delivery.last_error_code = "admin_confirmed_not_sent"
+
+    delivery.lease_until = None
+    delivery.updated_at = now
+    if campaign.cadence == "once":
+        pending_or_retryable = int(db.scalar(
+            select(func.count(NewsletterCampaignDelivery.id)).where(
+                NewsletterCampaignDelivery.campaign_id == campaign.id,
+                or_(
+                    NewsletterCampaignDelivery.status.in_(("pending", "sending")),
+                    and_(
+                        NewsletterCampaignDelivery.status == "failed",
+                        NewsletterCampaignDelivery.next_attempt_at.is_not(None),
+                    ),
+                ),
+            )
+        ) or 0)
+        unknown = int(db.scalar(
+            select(func.count(NewsletterCampaignDelivery.id)).where(
+                NewsletterCampaignDelivery.campaign_id == campaign.id,
+                NewsletterCampaignDelivery.status == "delivery_unknown",
+            )
+        ) or 0)
+        terminal_failed = int(db.scalar(
+            select(func.count(NewsletterCampaignDelivery.id)).where(
+                NewsletterCampaignDelivery.campaign_id == campaign.id,
+                NewsletterCampaignDelivery.status == "failed",
+                NewsletterCampaignDelivery.next_attempt_at.is_(None),
+            )
+        ) or 0)
+        if pending_or_retryable:
+            campaign.status = "sending"
+        elif unknown:
+            campaign.status = "needs_review"
+        else:
+            campaign.status = "failed" if terminal_failed else "sent"
+            campaign.last_sent_at = campaign.last_sent_at or now
+        campaign.updated_at = now
+
+    add_audit_event(
+        db,
+        action="newsletter.delivery_outcome_resolved",
+        resource_type="newsletter_campaign_delivery",
+        resource_id=delivery.id,
+        actor_user_id=user.id,
+        outcome="success",
+        metadata={
+            "campaign_id": campaign.id,
+            "decision": payload.decision,
+            "reason_length": len(payload.reason.strip()),
+            "attempt_count": delivery.attempt_count,
+            "resulting_status": delivery.status,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(delivery)
+    return _delivery_response(delivery)
 
 
 @router.post("/{campaign_id}/cancel", response_model=NewsletterCampaignResponse)
