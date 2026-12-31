@@ -164,7 +164,8 @@ def test_public_search_supports_author_content_type_tags_date_and_sort():
         assert payload["total"] == 1
         assert payload["items"][0]["slug"] == "quantum-network-analysis"
         assert payload["items"][0]["content_type"] == "analysis"
-        assert payload["items"][0]["author_user_id"] == author_id
+        # The author filter is applied server-side; internal staff identifiers stay out of public JSON.
+        assert "author_user_id" not in payload["items"][0]
         assert payload["items"][0]["tags"][0]["slug"] == "sdn"
 
         public_tags = client.get("/api/news/tags")
