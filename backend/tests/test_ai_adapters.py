@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import asyncio
+
 import httpx
 import pytest
 
@@ -49,6 +51,10 @@ class FakeAsyncClient:
         return FakeResponse(FakeAsyncClient.response_data, FakeAsyncClient.status_code)
 
 
+def run_chat(*args, **kwargs):
+    return asyncio.run(complete_chat(*args, **kwargs))
+
+
 @pytest.fixture(autouse=True)
 def reset_fake_client(monkeypatch):
     monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
@@ -71,13 +77,12 @@ def model():
     return SimpleNamespace(model_key="mock-model")
 
 
-@pytest.mark.asyncio
-async def test_openai_compatible_adapter_uses_expected_payload_and_hides_credentials():
+def test_openai_compatible_adapter_uses_expected_payload_and_hides_credentials():
     FakeAsyncClient.response_data = {
         "choices": [{"message": {"content": "Draft response"}}],
         "usage": {"prompt_tokens": 15, "completion_tokens": 9},
     }
-    result = await complete_chat(
+    result = run_chat(
         provider("openai_compatible", "https://api.groq.com/openai/v1"),
         model(),
         system_prompt="Do not invent facts.",
@@ -95,13 +100,12 @@ async def test_openai_compatible_adapter_uses_expected_payload_and_hides_credent
     assert FakeAsyncClient.options["trust_env"] is False
 
 
-@pytest.mark.asyncio
-async def test_anthropic_adapter_uses_messages_contract():
+def test_anthropic_adapter_uses_messages_contract():
     FakeAsyncClient.response_data = {
         "content": [{"type": "text", "text": "Anthropic draft"}],
         "usage": {"input_tokens": 20, "output_tokens": 11},
     }
-    result = await complete_chat(
+    result = run_chat(
         provider("anthropic", "https://api.anthropic.com/v1"),
         model(),
         system_prompt="Act as a copy editor.",
@@ -117,13 +121,12 @@ async def test_anthropic_adapter_uses_messages_contract():
     assert (result.input_tokens, result.output_tokens) == (20, 11)
 
 
-@pytest.mark.asyncio
-async def test_gemini_adapter_uses_generate_content_contract():
+def test_gemini_adapter_uses_generate_content_contract():
     FakeAsyncClient.response_data = {
         "candidates": [{"content": {"parts": [{"text": "Gemini draft"}]}}],
         "usageMetadata": {"promptTokenCount": 13, "candidatesTokenCount": 7},
     }
-    result = await complete_chat(
+    result = run_chat(
         provider("gemini", "https://generativelanguage.googleapis.com/v1beta"),
         model(),
         system_prompt="You are a news editor.",
@@ -138,14 +141,13 @@ async def test_gemini_adapter_uses_generate_content_contract():
     assert (result.input_tokens, result.output_tokens) == (13, 7)
 
 
-@pytest.mark.asyncio
-async def test_ollama_adapter_uses_local_chat_api_without_api_key():
+def test_ollama_adapter_uses_local_chat_api_without_api_key():
     FakeAsyncClient.response_data = {
         "message": {"content": "Local model draft"},
         "prompt_eval_count": 18,
         "eval_count": 8,
     }
-    result = await complete_chat(
+    result = run_chat(
         provider("ollama", "http://host.docker.internal:11434", with_key=False),
         model(),
         system_prompt="Use only user-supplied evidence.",
@@ -160,12 +162,11 @@ async def test_ollama_adapter_uses_local_chat_api_without_api_key():
     assert (result.input_tokens, result.output_tokens) == (18, 8)
 
 
-@pytest.mark.asyncio
-async def test_adapter_maps_http_error_to_safe_code_without_body_leak():
+def test_adapter_maps_http_error_to_safe_code_without_body_leak():
     FakeAsyncClient.response_data = {"error": "secret provider detail that must not leave the adapter"}
     FakeAsyncClient.status_code = 429
     with pytest.raises(AIProviderExecutionError) as error:
-        await complete_chat(
+        run_chat(
             provider("openai_compatible", "https://api.groq.com/openai/v1"),
             model(),
             system_prompt="system",
@@ -176,10 +177,9 @@ async def test_adapter_maps_http_error_to_safe_code_without_body_leak():
     assert "secret provider detail" not in str(error.value)
 
 
-@pytest.mark.asyncio
-async def test_adapter_rejects_missing_cloud_key_before_network():
+def test_adapter_rejects_missing_cloud_key_before_network():
     with pytest.raises(AIProviderExecutionError) as error:
-        await complete_chat(
+        run_chat(
             provider("openai_compatible", "https://api.groq.com/openai/v1", with_key=False),
             model(),
             system_prompt="system",
