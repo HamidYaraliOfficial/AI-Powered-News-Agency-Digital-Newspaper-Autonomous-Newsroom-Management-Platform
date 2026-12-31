@@ -616,8 +616,24 @@ class RBACUserRoleUpdateResponse(BaseModel):
 
 
 
+class NewsSearchItemResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    subtitle: str | None
+    summary: str
+    category_id: str | None
+    published_at: datetime
+    version_number: int
+
+
+class NewsSitemapItemResponse(BaseModel):
+    slug: str
+    published_at: datetime
+
+
 class NewsSearchResponse(BaseModel):
-    items: list[NewsPublicResponse]
+    items: list[NewsSearchItemResponse]
     total: int
     page: int
     page_size: int
