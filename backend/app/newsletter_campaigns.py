@@ -86,6 +86,7 @@ def _response(db: Session, campaign: NewsletterCampaign) -> NewsletterCampaignRe
 
 @router.get("", response_model=list[NewsletterCampaignResponse])
 def list_campaigns(
+    request: Request,
     limit: int = 50,
     offset: int = 0,
     db: Session = Depends(get_db),

@@ -125,6 +125,7 @@ def list_staff_directory(
 
 @router.get("/threads", response_model=list[StaffMessageThreadResponse])
 def list_my_threads(
+    request: Request,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -215,6 +216,7 @@ def create_thread(
 @router.get("/threads/{thread_id}/messages", response_model=StaffMessageListResponse)
 def list_thread_messages(
     thread_id: str,
+    request: Request,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -301,6 +303,7 @@ def send_thread_message(
 @router.post("/threads/{thread_id}/read")
 def mark_thread_read(
     thread_id: str,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> dict[str, bool]:
