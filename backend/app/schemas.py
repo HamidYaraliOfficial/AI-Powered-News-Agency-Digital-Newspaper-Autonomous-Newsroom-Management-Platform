@@ -588,3 +588,6 @@ class NewsLifecycleEventResponse(BaseModel):
     scheduled_for: datetime | None
     details_json: dict
     created_at: datetime
+
+
+NewsEditorialDetailResponse.model_rebuild()
