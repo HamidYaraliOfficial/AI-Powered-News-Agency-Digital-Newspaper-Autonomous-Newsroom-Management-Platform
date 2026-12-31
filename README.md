@@ -47,6 +47,14 @@ PYTHONPATH=backend python -m app.admin_cli
 
 The command prompts for an email and password; it does not use a built-in default account or password.
 
+Assign a newsroom role to an already registered user from a trusted server shell:
+
+~~~bash
+PYTHONPATH=backend python -m app.role_cli
+~~~
+
+The local role command supports reader, reporter, section_editor and editor_in_chief. It cannot grant or modify super_admin.
+
 For the frontend:
 
 ~~~bash

@@ -1,0 +1,62 @@
+"""Interactive local command for assigning a newsroom role to an existing account."""
+
+from getpass import getpass
+import sys
+
+from pydantic import EmailStr, TypeAdapter, ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import SessionLocal
+from app.models import User
+
+
+_email_adapter = TypeAdapter(EmailStr)
+ASSIGNABLE_ROLES = {"reader", "reporter", "section_editor", "editor_in_chief"}
+
+
+def assign_staff_role(db: Session, email: str, role: str) -> User:
+    if role not in ASSIGNABLE_ROLES:
+        raise ValueError("Role must be one of: " + ", ".join(sorted(ASSIGNABLE_ROLES)))
+
+    try:
+        normalized_email = str(_email_adapter.validate_python(email)).strip().lower()
+    except ValidationError as exc:
+        raise ValueError("A valid email address is required.") from exc
+
+    user = db.scalar(select(User).where(User.email == normalized_email))
+    if user is None:
+        raise ValueError("No account exists for this email. The user must register first.")
+    if user.role == "super_admin":
+        raise ValueError("The super_admin role cannot be changed by this command.")
+
+    user.role = role
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def main() -> int:
+    email = input("Existing account email: ").strip()
+    print("Available roles: reader, reporter, section_editor, editor_in_chief")
+    role = input("New role: ").strip()
+    confirmation = input("Type APPLY to confirm: ").strip()
+    if confirmation != "APPLY":
+        print("No changes made.")
+        return 2
+
+    db = SessionLocal()
+    try:
+        user = assign_staff_role(db, email, role)
+        print(f"Updated {user.email} to role {user.role}")
+        return 0
+    except ValueError as exc:
+        db.rollback()
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

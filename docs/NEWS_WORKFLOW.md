@@ -57,7 +57,7 @@ All authorization checks run in the API. Public routes do not accept a status ov
 
 - A source record proves only that a URL and attribution were recorded. It does not prove that the linked material supports the article or that the article is accurate.
 - Automatic evidence collection, independent Fact Checking, image/video verification, legal review and privacy review are not implemented yet.
-- The current role field is a starter single-role guard. Full role registry, multi-role assignments, scoped permissions and complete separation-of-duty policies remain open.
+- The current role field is a starter single-role guard. Trusted operators can set reader, reporter, section_editor or editor_in_chief through the local role command. Full role registry, multi-role assignments, scoped permissions and complete separation-of-duty policies remain open.
 - Workflow definitions are currently fixed in code. The configurable Workflow Engine in the master prompt is not implemented yet.
 - Scheduling, correction, retraction, immutable audit logs and post-publication review remain planned.
 - Editorial content is stored as plain text in this first slice; a full rich-text editor and media handling are planned.
