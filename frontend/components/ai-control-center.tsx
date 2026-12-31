@@ -238,7 +238,7 @@ export function AIControlCenter() {
         <p>مدیریت امن ارائه‌دهندگان، مدل‌ها، محدودیت مصرف و سیاست سطح خودمختاری تحریریه.</p>
         <div className="ai-safety-banner">
           <strong>وضعیت فعلی: رجیستری و سیاست مدیریتی</strong>
-          <span>ثبت provider/model و انتخاب سیاست فعال است؛ اتصال زنده و اجرای مدل تا تکمیل adapterها و آزمون شبکه فعال نیست. هیچ مدل یا سرویس پولی به‌عنوان رایگان فرض نمی‌شود.</span>
+          <span>Adapterهای OpenAI-compatible، Anthropic، Gemini و Ollama پیاده‌سازی شده‌اند؛ پس از ثبت provider/model مجاز، کلید و سیاست، worker می‌تواند taskها را اجرا کند. هیچ provider یا مدلی از پیش فعال نیست و هیچ مدل پولی به‌عنوان رایگان فرض نمی‌شود.</span>
         </div>
       </header>
 
