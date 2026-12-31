@@ -2663,6 +2663,14 @@ export async function getPerformanceSnapshot(
 }
 
 
+export async function getPerformanceSnapshotCsv(snapshotId: string): Promise<string> {
+  await refreshAccessToken();
+  return requestText(
+    "/api/performance/snapshots/" + encodeURIComponent(snapshotId) + "/export.csv",
+  );
+}
+
+
 export type EditorialPerformanceMetricDelta = {
   metric: string;
   baseline_value: number;
