@@ -226,6 +226,14 @@ class NewsSource(Base):
             ondelete="CASCADE",
             name="fk_news_sources_article_version",
         ),
+        CheckConstraint(
+            "confidentiality_level IN ('public', 'confidential', 'anonymous')",
+            name="ck_news_source_confidentiality",
+        ),
+        CheckConstraint(
+            "lifecycle_status IN ('active', 'disputed', 'unavailable', 'archived', 'superseded')",
+            name="ck_news_source_lifecycle",
+        ),
         Index("ix_news_sources_article_version", "article_id", "version_number"),
     )
 
@@ -235,11 +243,40 @@ class NewsSource(Base):
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     source_type: Mapped[str] = mapped_column(String(40), default="other", nullable=False)
+    confidentiality_level: Mapped[str] = mapped_column(String(16), default="public", nullable=False)
+    lifecycle_status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     article: Mapped["NewsArticle"] = relationship(back_populates="sources")
+
+
+class NewsSourceReview(Base):
+    __tablename__ = "news_source_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('verified', 'disputed', 'needs_more_evidence', 'unavailable')",
+            name="ck_news_source_review_decision",
+        ),
+        CheckConstraint(
+            "review_method IN ('primary_document', 'official_record', 'direct_contact', 'cross_source_corroboration', 'archived_copy', 'other')",
+            name="ck_news_source_review_method",
+        ),
+        Index("ix_news_source_reviews_source_created", "source_id", "created_at"),
+        Index("ix_news_source_reviews_article_version", "article_id", "version_number"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    source_id: Mapped[str] = mapped_column(ForeignKey("news_sources.id", ondelete="CASCADE"), index=True, nullable=False)
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    reviewer_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    review_method: Mapped[str] = mapped_column(String(40), nullable=False)
+    evidence_note: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class NewsTip(Base):
