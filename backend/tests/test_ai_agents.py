@@ -1256,3 +1256,79 @@ def test_failed_standalone_ai_task_can_be_retried_with_bounded_linked_history(mo
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_running_ai_task_stop_request_is_audited_and_late_output_is_discarded(monkeypatch):
+    from app.ai_tasks import _finalize_task_after_emergency_stop
+    from app.ai_worker import _internal_request
+
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "single-stop-admin@example.com", "a-very-long-single-stop-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "single-stop-reporter@example.com", "a-very-long-single-stop-reporter-password", "reporter"
+        )
+        other_reporter = create_user(
+            client, factory,
+            "single-stop-other@example.com", "a-very-long-single-stop-other-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "Synthetic input for an individual task stop test.",
+            },
+        )
+        assert created.status_code == 201, created.text
+        task_id = created.json()["id"]
+
+        with factory() as db:
+            task = db.get(AIAgentTask, task_id)
+            assert task is not None
+            task.status = "running"
+            db.commit()
+
+        denied = client.post(
+            f"/api/ai/tasks/{task_id}/stop",
+            headers=other_reporter,
+            json={"reason": "Unauthorized attempt to stop another reporter task."},
+        )
+        assert denied.status_code == 403
+
+        response = client.post(
+            f"/api/ai/tasks/{task_id}/stop",
+            headers=reporter,
+            json={"reason": "Reporter requested cooperative cancellation."},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "running"
+        assert response.json()["stop_requested_at"] is not None
+        assert response.json()["stop_reason"] == "Reporter requested cooperative cancellation."
+
+        with factory() as db:
+            task = db.get(AIAgentTask, task_id)
+            owner = db.get(User, task.requested_by_user_id)
+            task.output_ciphertext = encrypt_ai_task_data("late provider response")
+            task.output_digest = hashlib.sha256(b"late provider response").hexdigest()
+            db.commit()
+            assert _finalize_task_after_emergency_stop(db, task, owner, _internal_request()) is True
+            db.refresh(task)
+            assert task.status == "cancelled"
+            assert task.error_code == "workflow_cancelled"
+            assert task.output_ciphertext is None
+            assert task.output_digest is None
+
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
