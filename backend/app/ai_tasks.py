@@ -230,6 +230,7 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
         error_code=task.error_code,
         stop_requested_at=task.stop_requested_at,
         stop_reason=task.stop_reason,
+        stop_source=task.stop_source,
         created_at=task.created_at,
         updated_at=task.updated_at,
         completed_at=task.completed_at,
@@ -390,7 +391,13 @@ def _finalize_task_after_emergency_stop(
         return False
 
     now = _task_now()
-    stop_code = "emergency_kill_switch" if emergency_stop_active else "workflow_cancelled"
+    stop_code = (
+        "emergency_kill_switch"
+        if emergency_stop_active
+        else "task_stop_requested"
+        if task.stop_source == "task_control"
+        else "workflow_cancelled"
+    )
     reason = task.stop_reason or (policy.emergency_kill_reason if emergency_stop_active and policy else None) or "Workflow cancellation requested"
     if run is not None and run.status == "running":
         run.status = "failed"
@@ -419,7 +426,13 @@ def _finalize_task_after_emergency_stop(
     task.updated_at = now
     add_audit_event(
         db,
-        action="ai.task_stopped_by_emergency_kill_switch" if emergency_stop_active else "ai.task_stopped_by_workflow_cancel",
+        action=(
+            "ai.task_stopped_by_emergency_kill_switch"
+            if emergency_stop_active
+            else "ai.task_stopped_by_individual_request"
+            if task.stop_source == "task_control"
+            else "ai.task_stopped_by_workflow_cancel"
+        ),
         resource_type="ai_agent_task",
         resource_id=task.id,
         actor_user_id=user.id,
@@ -837,8 +850,12 @@ def request_ai_task_stop(
         return _task_detail(db, task)
 
     now = utc_now()
+    reason = payload.reason.strip()
+    if len(reason) < 10:
+        raise HTTPException(status_code=422, detail="Stop reason must contain at least 10 non-whitespace characters")
     task.stop_requested_at = now
-    task.stop_reason = payload.reason.strip()
+    task.stop_reason = reason
+    task.stop_source = "task_control"
     task.updated_at = now
     add_audit_event(
         db,
