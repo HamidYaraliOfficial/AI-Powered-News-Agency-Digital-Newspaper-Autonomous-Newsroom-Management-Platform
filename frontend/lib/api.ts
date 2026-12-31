@@ -427,3 +427,51 @@ export async function resetPassword(token: string, newPassword: string): Promise
     body: JSON.stringify({ token, new_password: newPassword }),
   });
 }
+
+export type MfaStatus = {
+  enabled: boolean;
+  remaining_recovery_codes: number;
+};
+
+export type MfaSetup = {
+  secret: string;
+  provisioning_uri: string;
+  expires_in: number;
+};
+
+export type MfaRecoveryCodes = {
+  recovery_codes: string[];
+  message: string;
+};
+
+export async function getMfaStatus(): Promise<MfaStatus> {
+  return request<MfaStatus>("/api/auth/mfa/status");
+}
+
+export async function startMfaSetup(password: string): Promise<MfaSetup> {
+  return request<MfaSetup>("/api/auth/mfa/setup", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+export async function enableMfa(password: string, code: string): Promise<MfaRecoveryCodes> {
+  return request<MfaRecoveryCodes>("/api/auth/mfa/enable", {
+    method: "POST",
+    body: JSON.stringify({ password, code }),
+  });
+}
+
+export async function disableMfa(password: string, code: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/auth/mfa/disable", {
+    method: "POST",
+    body: JSON.stringify({ password, code }),
+  });
+}
+
+export async function regenerateMfaRecoveryCodes(password: string, code: string): Promise<MfaRecoveryCodes> {
+  return request<MfaRecoveryCodes>("/api/auth/mfa/recovery-codes", {
+    method: "POST",
+    body: JSON.stringify({ password, code }),
+  });
+}
