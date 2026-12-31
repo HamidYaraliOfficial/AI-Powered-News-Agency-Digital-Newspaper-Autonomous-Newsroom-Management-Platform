@@ -524,7 +524,6 @@ def _search_item(article: NewsArticle, version: NewsVersion) -> NewsSearchItemRe
         subtitle=version.subtitle,
         summary=version.summary,
         category_id=article.category_id,
-        author_user_id=article.author_user_id,
         content_type=version.content_type,
         tags=[NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug) for tag in version.tags],
         published_at=article.published_at,

@@ -797,7 +797,6 @@ class NewsSearchItemResponse(BaseModel):
     subtitle: str | None
     summary: str
     category_id: str | None
-    author_user_id: str
     content_type: str
     tags: list[NewsTagResponse] = Field(default_factory=list)
     published_at: datetime

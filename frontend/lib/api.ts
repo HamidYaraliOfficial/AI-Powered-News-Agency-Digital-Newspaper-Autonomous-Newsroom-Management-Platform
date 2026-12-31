@@ -1152,7 +1152,6 @@ export type NewsSearchItem = {
   subtitle: string | null;
   summary: string;
   category_id: string | null;
-  author_user_id: string;
   content_type: string;
   tags: NewsTag[];
   published_at: string;
