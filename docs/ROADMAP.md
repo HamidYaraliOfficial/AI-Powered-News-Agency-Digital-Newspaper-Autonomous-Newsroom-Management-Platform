@@ -8,7 +8,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - Every coherent implementation increment must be committed and pushed immediately after its checks pass.
 - Each commit must describe the actual change; do not claim tests passed unless they were run.
 - Keep this ledger synchronized with code. Record blockers and incomplete acceptance criteria honestly.
-- README completion percentage is generated from the checklist items after `## Phases`; update it in every implementation commit and verify it in CI.
+- README completion percentage is generated from the checklist below the actual `## Phases` Markdown heading; update it in every implementation commit and verify it in CI.
 - Never commit credentials, real API keys, personal data, generated database files or production secrets.
 - Keep public publishing, human newsroom work and AI execution isolated by authorization boundaries.
 - An AI-generated draft is not verified reporting. Source references and evidence must be traceable.

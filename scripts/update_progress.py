@@ -18,10 +18,10 @@ BLOCK = re.compile(re.escape(START) + r"[\s\S]*?" + re.escape(END) + r"\s*")
 
 
 def calculate_progress(roadmap_text: str) -> tuple[int, int, int]:
-    marker = "## Phases"
-    if marker not in roadmap_text:
-        raise ValueError("ROADMAP.md does not contain the '## Phases' checklist section")
-    phase_ledger = roadmap_text.split(marker, 1)[1]
+    heading = re.search(r"^## Phases\\s*$", roadmap_text, flags=re.MULTILINE)
+    if heading is None:
+        raise ValueError("ROADMAP.md does not contain an actual '## Phases' heading")
+    phase_ledger = roadmap_text[heading.end():]
     matches = CHECKBOX.findall(phase_ledger)
     total = len(matches)
     if total == 0:
