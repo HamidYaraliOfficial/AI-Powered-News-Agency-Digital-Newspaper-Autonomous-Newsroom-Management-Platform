@@ -68,6 +68,40 @@ services:
       - api
     restart: unless-stopped
 
+
+  ai-worker:
+    build: ./backend
+    environment:
+      APP_ENV: \${APP_ENV:-development}
+      JWT_SECRET_KEY: \${JWT_SECRET_KEY:-local-development-secret-change-this-before-production-1234}
+      DATABASE_URL: postgresql+psycopg://\${POSTGRES_USER:-newsroom}:\${POSTGRES_PASSWORD:-local-development-only}@db:5432/\${POSTGRES_DB:-newsroom}
+      JWT_ISSUER: newsroom-api
+      JWT_AUDIENCE: newsroom-client
+      TIP_PII_ENCRYPTION_KEY: \${TIP_PII_ENCRYPTION_KEY:-}
+      MFA_ENCRYPTION_KEY: \${MFA_ENCRYPTION_KEY:-}
+      AI_PROVIDER_ENCRYPTION_KEY: \${AI_PROVIDER_ENCRYPTION_KEY:-}
+      AI_TASK_ENCRYPTION_KEY: \${AI_TASK_ENCRYPTION_KEY:-}
+      AI_WORKER_POLL_SECONDS: \${AI_WORKER_POLL_SECONDS:-2}
+      AI_TASK_LEASE_MINUTES: \${AI_TASK_LEASE_MINUTES:-5}
+      REDIS_URL: redis://redis:6379/0
+      REQUIRE_EMAIL_VERIFICATION: \${REQUIRE_EMAIL_VERIFICATION:-false}
+      SMTP_HOST: \${SMTP_HOST:-}
+      SMTP_PORT: \${SMTP_PORT:-587}
+      SMTP_USERNAME: \${SMTP_USERNAME:-}
+      SMTP_PASSWORD: \${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: \${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: \${SMTP_STARTTLS:-true}
+      PUBLIC_APP_URL: \${PUBLIC_APP_URL:-http://localhost:3000}
+      COOKIE_SECURE: \${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: \${COOKIE_SAMESITE:-strict}
+      CORS_ORIGINS: http://localhost:3000
+    command: ["python", "-m", "app.ai_worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+
 volumes:
   postgres_data:
   redis_data:

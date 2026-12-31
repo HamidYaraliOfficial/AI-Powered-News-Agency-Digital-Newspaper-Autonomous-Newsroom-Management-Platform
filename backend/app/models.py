@@ -497,6 +497,7 @@ class AIAgentTask(Base):
     requires_human_review: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     autonomy_level: Mapped[int] = mapped_column(default=1, nullable=False)
     attempts: Mapped[int] = mapped_column(default=0, nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)

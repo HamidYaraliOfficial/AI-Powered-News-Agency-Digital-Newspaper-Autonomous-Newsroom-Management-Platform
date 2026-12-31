@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     mfa_encryption_key: str = ""
     ai_provider_encryption_key: str = ""
     ai_task_encryption_key: str = ""
+    ai_worker_poll_seconds: float = Field(default=2.0, ge=0.1, le=60.0)
+    ai_task_lease_minutes: int = Field(default=5, ge=1, le=30)
     redis_url: str | None = None
     require_email_verification: bool = False
     smtp_host: str | None = None
