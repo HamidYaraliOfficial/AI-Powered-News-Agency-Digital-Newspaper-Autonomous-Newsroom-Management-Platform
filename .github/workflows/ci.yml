@@ -10,6 +10,22 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_TEST_URL: postgresql+psycopg://newsroom:ci-test-password@localhost:5432/newsroom_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: newsroom
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: newsroom_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U newsroom -d newsroom_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,11 +49,22 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
-      - name: Run authentication tests
+      - name: Verify database migration upgrade and downgrade on PostgreSQL
+        working-directory: backend
+        env:
+          APP_ENV: test
+          DATABASE_URL: ${{ env.POSTGRES_TEST_URL }}
+          JWT_SECRET_KEY: ci-only-secret-key-that-is-never-used-outside-tests-123456
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - name: Run authentication and integration tests
         env:
           PYTHONPATH: backend
           APP_ENV: test
           JWT_SECRET_KEY: ci-only-secret-key-that-is-never-used-outside-tests-123456
+          POSTGRES_TEST_URL: ${{ env.POSTGRES_TEST_URL }}
         run: pytest backend/tests -q
 
   frontend:
