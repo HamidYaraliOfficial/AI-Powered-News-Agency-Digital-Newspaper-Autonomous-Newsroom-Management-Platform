@@ -1050,3 +1050,49 @@ a { color: inherit; text-decoration: none; }
   .performance-header-actions .performance-period,
   .performance-header-actions button { width: 100%; }
 }
+
+
+.newsletter-unknown-count {
+  display: block;
+  color: #9a5b12;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.newsletter-delivery-review {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #c58a38;
+  border-radius: 12px;
+  background: var(--surface-muted, #f8f6f1);
+}
+.newsletter-uncertain-delivery {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.newsletter-uncertain-delivery > small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.newsletter-uncertain-delivery label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.newsletter-uncertain-delivery textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 640px) {
+  .newsletter-uncertain-delivery .newsletter-campaign-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
