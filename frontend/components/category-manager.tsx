@@ -11,6 +11,7 @@ import {
   getManagedNewsCategories,
   refreshAccessToken,
   searchNewsCategoryStaff,
+  setNewsCategoryActive,
   updateNewsCategory,
 } from "@/lib/api";
 
@@ -211,6 +212,20 @@ export function CategoryManager() {
     }
   }
 
+  async function reactivate(category: ManagedNewsCategory) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await setNewsCategoryActive(category.id, true);
+      setMessage("دسته‌بندی دوباره فعال شد و در مسیر عمومی قابل مشاهده است.");
+      await loadCategories();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "فعال‌سازی مجدد دسته‌بندی انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) {
     return <main className="ai-control-shell"><p className="news-empty">در حال بارگذاری دسته‌بندی‌ها...</p></main>;
   }
@@ -332,11 +347,18 @@ export function CategoryManager() {
                   <code dir="ltr">/{category.slug}</code>
                   {category.description && <small>{category.description}</small>}
                   <small>ترتیب: {category.display_order} · {category.parent_id ? "زیرشاخه" : "دسته اصلی"}</small>
-                  {category.seo_title && <small>SEO: {category.seo_title}</small>}
+                  {category.image_url && <small>تصویر: <a href={category.image_url} target="_blank" rel="noopener noreferrer" dir="ltr">مشاهدهٔ تصویر</a></small>}
+                  {category.responsible_user_id && <small dir="ltr">مسئول سرویس: {category.responsible_user_id}</small>}
+                  {category.seo_title && <small>SEO Title: {category.seo_title}</small>}
+                  {category.seo_description && <small>SEO Description: {category.seo_description}</small>}
                 </div>
                 <div className="account-session-actions">
-                  <button type="button" className="session-revoke-button" disabled={busy || !category.is_active} onClick={() => editCategory(category)}>ویرایش</button>
-                  {category.is_active && <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void deactivate(category)}>غیرفعال‌سازی</button>}
+                  <button type="button" className="session-revoke-button" disabled={busy} onClick={() => editCategory(category)}>ویرایش</button>
+                  {category.is_active ? (
+                    <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void deactivate(category)}>غیرفعال‌سازی</button>
+                  ) : (
+                    <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void reactivate(category)}>فعال‌سازی مجدد</button>
+                  )}
                 </div>
               </article>
             ))}
