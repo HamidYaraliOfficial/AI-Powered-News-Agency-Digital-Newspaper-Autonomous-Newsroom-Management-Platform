@@ -558,3 +558,165 @@ export async function submitLegalReview(
     body: JSON.stringify({ decision, areas_reviewed: areasReviewed, rationale }),
   });
 }
+
+
+
+export type AIProviderDto = {
+  id: string;
+  slug: string;
+  display_name: string;
+  provider_type: "openai_compatible" | "anthropic" | "gemini" | "ollama";
+  base_url: string;
+  has_credential: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AIModelDto = {
+  id: string;
+  provider_id: string;
+  provider_slug: string;
+  model_key: string;
+  display_name: string;
+  max_context_tokens: number;
+  capabilities: string[];
+  supported_tasks: string[];
+  billing_tier: "free" | "paid" | "unknown";
+  license_name: string | null;
+  commercial_use_allowed: boolean | null;
+  input_cost_per_million: number | null;
+  output_cost_per_million: number | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AIGatewayPolicyDto = {
+  ai_enabled: boolean;
+  autonomy_level: number;
+  allow_paid_models: boolean;
+  daily_request_limit: number;
+  daily_token_limit: number;
+  monthly_budget_usd: number | null;
+  max_output_tokens: number;
+  default_model_id: string | null;
+  fallback_model_id: string | null;
+  task_routes: Record<string, string>;
+  updated_by_user_id: string | null;
+  updated_at: string;
+};
+
+export type AIUsageSummaryDto = {
+  requests_today: number;
+  successful_today: number;
+  failed_today: number;
+  input_tokens_today: number;
+  output_tokens_today: number;
+  estimated_cost_today_usd: number;
+  requests_this_month: number;
+  estimated_cost_this_month_usd: number;
+};
+
+export type AIProviderCreatePayload = {
+  slug: string;
+  display_name: string;
+  provider_type: AIProviderDto["provider_type"];
+  base_url?: string | null;
+  api_key?: string | null;
+  enabled: boolean;
+};
+
+export type AIModelCreatePayload = {
+  provider_id: string;
+  model_key: string;
+  display_name: string;
+  max_context_tokens: number;
+  capabilities: string[];
+  supported_tasks: string[];
+  billing_tier: AIModelDto["billing_tier"];
+  license_name?: string | null;
+  commercial_use_allowed?: boolean | null;
+  input_cost_per_million?: number | null;
+  output_cost_per_million?: number | null;
+  enabled: boolean;
+};
+
+export async function getAIProviders(): Promise<AIProviderDto[]> {
+  return request<AIProviderDto[]>("/api/ai/admin/providers");
+}
+
+export async function createAIProvider(payload: AIProviderCreatePayload): Promise<AIProviderDto> {
+  return request<AIProviderDto>("/api/ai/admin/providers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAIProvider(
+  providerId: string,
+  changes: { display_name?: string; enabled?: boolean; base_url?: string },
+): Promise<AIProviderDto> {
+  return request<AIProviderDto>("/api/ai/admin/providers/" + encodeURIComponent(providerId), {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+export async function rotateAIProviderKey(providerId: string, apiKey: string): Promise<AIProviderDto> {
+  return request<AIProviderDto>("/api/ai/admin/providers/" + encodeURIComponent(providerId) + "/credential", {
+    method: "POST",
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+}
+
+export async function getAIModels(): Promise<AIModelDto[]> {
+  return request<AIModelDto[]>("/api/ai/admin/models");
+}
+
+export async function createAIModel(payload: AIModelCreatePayload): Promise<AIModelDto> {
+  return request<AIModelDto>("/api/ai/admin/models", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAIModel(
+  modelId: string,
+  changes: Partial<Omit<AIModelCreatePayload, "provider_id">>,
+): Promise<AIModelDto> {
+  return request<AIModelDto>("/api/ai/admin/models/" + encodeURIComponent(modelId), {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+export async function getAIGatewayPolicy(): Promise<AIGatewayPolicyDto> {
+  return request<AIGatewayPolicyDto>("/api/ai/admin/policy");
+}
+
+export async function updateAIGatewayPolicy(
+  payload: Omit<AIGatewayPolicyDto, "updated_by_user_id" | "updated_at">,
+): Promise<AIGatewayPolicyDto> {
+  return request<AIGatewayPolicyDto>("/api/ai/admin/policy", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAIUsageSummary(): Promise<AIUsageSummaryDto> {
+  return request<AIUsageSummaryDto>("/api/ai/admin/usage");
+}
+
+export async function resolveAIModel(taskType: string): Promise<{
+  task_type: string;
+  provider_slug: string;
+  model_id: string;
+  model_key: string;
+  billing_tier: string;
+  max_output_tokens: number;
+  fallback_model_id: string | null;
+  execution_allowed: boolean;
+}> {
+  return request("/api/ai/admin/resolve-model?task_type=" + encodeURIComponent(taskType));
+}
