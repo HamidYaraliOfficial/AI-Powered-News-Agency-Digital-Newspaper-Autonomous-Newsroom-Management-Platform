@@ -1310,7 +1310,7 @@ class NewsletterCampaign(Base):
     __table_args__ = (
         CheckConstraint("campaign_type IN ('daily_digest', 'selected_stories', 'custom')", name="ck_newsletter_campaign_type"),
         CheckConstraint("cadence IN ('once', 'daily')", name="ck_newsletter_campaign_cadence"),
-        CheckConstraint("status IN ('draft', 'scheduled', 'sending', 'sent', 'failed', 'cancelled')", name="ck_newsletter_campaign_status"),
+        CheckConstraint("status IN ('draft', 'scheduled', 'sending', 'sent', 'failed', 'needs_review', 'cancelled')", name="ck_newsletter_campaign_status"),
         Index("ix_newsletter_campaigns_due", "status", "next_run_at"),
     )
 
@@ -1336,7 +1336,7 @@ class NewsletterCampaignDelivery(Base):
     __tablename__ = "newsletter_campaign_deliveries"
     __table_args__ = (
         UniqueConstraint("campaign_id", "subscription_id", "period_key", name="uq_newsletter_campaign_delivery_period"),
-        CheckConstraint("status IN ('pending', 'sending', 'sent', 'failed')", name="ck_newsletter_campaign_delivery_status"),
+        CheckConstraint("status IN ('pending', 'sending', 'sent', 'failed', 'delivery_unknown')", name="ck_newsletter_campaign_delivery_status"),
         Index("ix_newsletter_campaign_deliveries_due", "status", "next_attempt_at", "lease_until"),
     )
 
