@@ -347,10 +347,12 @@ def resolve_uncertain_delivery(
                 NewsletterCampaignDelivery.next_attempt_at.is_(None),
             )
         ) or 0)
-        if pending_or_retryable:
-            campaign.status = "sending"
-        elif unknown:
+        if unknown:
+            # Hold all pending retries until every ambiguous delivery in this
+            # one-off campaign has an explicit manager decision.
             campaign.status = "needs_review"
+        elif pending_or_retryable:
+            campaign.status = "sending"
         else:
             campaign.status = "failed" if terminal_failed else "sent"
             campaign.last_sent_at = campaign.last_sent_at or now
@@ -366,7 +368,7 @@ def resolve_uncertain_delivery(
         metadata={
             "campaign_id": campaign.id,
             "decision": payload.decision,
-            "reason_length": len(payload.reason.strip()),
+            "reason": payload.reason.strip(),
             "attempt_count": delivery.attempt_count,
             "resulting_status": delivery.status,
         },
