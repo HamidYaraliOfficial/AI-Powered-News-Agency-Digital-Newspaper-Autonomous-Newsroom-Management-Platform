@@ -92,7 +92,7 @@ The access JWT is returned in the response body and should be held in applicatio
 - POST /api/news/{id}/publish — publish only the currently approved version.
 - GET /api/news/{id}/versions — inspect version history with authorization.
 
-The initial state machine and its limitations are documented in docs/NEWS_WORKFLOW.md. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup.
+The initial state machine and its limitations are documented in docs/NEWS_WORKFLOW.md. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup. Tip privacy, encryption key handling and public tracking boundaries are documented in docs/TIPS_PRIVACY.md.
 
 ## Security notes
 

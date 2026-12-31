@@ -2,7 +2,7 @@
 
 ## Route and access
 
-The internal workspace is served at /newsroom. It uses the same FastAPI authentication and news APIs as the public newspaper. The browser attempts to restore the session using the HttpOnly refresh cookie and CSRF double-submit header. The access JWT remains in frontend module memory and is not written to localStorage or sessionStorage.
+The internal workspace is served at /newsroom. The public tip intake form and tracking page are available at /submit-tip. It uses the same FastAPI authentication and news APIs as the public newspaper. The browser attempts to restore the session using the HttpOnly refresh cookie and CSRF double-submit header. The access JWT remains in frontend module memory and is not written to localStorage or sessionStorage.
 
 The route checks the authenticated account's role before showing operations. Backend authorization remains authoritative; hiding a button does not grant or replace permission.
 
