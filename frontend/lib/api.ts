@@ -205,3 +205,38 @@ export async function decideNews(
 export async function publishNews(articleId: string): Promise<NewsDraftItem> {
   return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/publish", { method: "POST" });
 }
+
+export type NewsTipSubmitPayload = {
+  reporter_name?: string | null;
+  contact_email?: string | null;
+  title: string;
+  description: string;
+  category?: string | null;
+  event_location?: string | null;
+  confidentiality: boolean;
+  consent: boolean;
+};
+
+export type NewsTipCreated = {
+  tracking_code: string;
+  status: string;
+  created_at: string;
+};
+
+export type NewsTipStatus = {
+  status: string;
+  public_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function submitNewsTip(payload: NewsTipSubmitPayload): Promise<NewsTipCreated> {
+  return request<NewsTipCreated>("/api/tips", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getNewsTipStatus(trackingCode: string): Promise<NewsTipStatus> {
+  return request<NewsTipStatus>("/api/tips/status/" + encodeURIComponent(trackingCode));
+}
