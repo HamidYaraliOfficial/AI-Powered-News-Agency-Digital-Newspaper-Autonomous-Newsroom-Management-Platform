@@ -35,6 +35,7 @@ from app.schemas import (
     NewsArchiveBucketResponse,
     NewsSearchItemResponse,
     NewsSitemapItemResponse,
+    NewsPublicNoticeResponse,
 )
 
 
@@ -79,9 +80,21 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
     )
 
 
-def _public_response(article: NewsArticle, version: NewsVersion) -> NewsPublicResponse:
+def _public_response(article: NewsArticle, version: NewsVersion, db: Session | None = None) -> NewsPublicResponse:
     if article.published_at is None:
         raise HTTPException(status_code=404, detail="Published article not found")
+    correction_event = None
+    if db is not None:
+        correction_event = db.scalar(
+            select(NewsLifecycleEvent)
+            .where(
+                NewsLifecycleEvent.article_id == article.id,
+                NewsLifecycleEvent.version_number == version.version_number,
+                NewsLifecycleEvent.event_type == "correction_published",
+            )
+            .order_by(desc(NewsLifecycleEvent.created_at))
+            .limit(1)
+        )
     return NewsPublicResponse(
         id=article.id,
         slug=article.slug,
@@ -93,6 +106,12 @@ def _public_response(article: NewsArticle, version: NewsVersion) -> NewsPublicRe
         published_at=article.published_at,
         author_user_id=article.author_user_id,
         version_number=version.version_number,
+        public_notice_type="correction" if correction_event else None,
+        public_notice=(
+            "این خبر پس از انتشار اولیه اصلاح شده است. نسخهٔ فعلی، نسخهٔ تأییدشدهٔ اصلاح‌شده است."
+            if correction_event else None
+        ),
+        public_notice_at=correction_event.created_at if correction_event else None,
     )
 
 
@@ -278,7 +297,7 @@ def list_published_news(
     if category_id:
         statement = statement.where(NewsArticle.category_id == category_id)
     rows = db.execute(statement).all()
-    return [_public_response(article, version) for article, version in rows]
+    return [_public_response(article, version, db) for article, version in rows]
 
 
 
@@ -1472,6 +1491,54 @@ def list_news_versions(
     ]
 
 
+
+
+
+@router.get("/public-notice/{slug}", response_model=NewsPublicNoticeResponse)
+def get_public_article_notice(
+    slug: str,
+    db: Session = Depends(get_db),
+) -> NewsPublicNoticeResponse:
+    article = db.scalar(select(NewsArticle).where(NewsArticle.slug == slug))
+    if article is None:
+        raise HTTPException(status_code=404, detail="Public notice not found")
+
+    if article.status == "retracted":
+        notice_type = "retraction"
+        notice_at = article.retracted_at or article.updated_at
+        message = "این خبر به‌صورت رسمی توسط تحریریه پس گرفته شده است. محتوای قبلی دیگر به‌عنوان خبر جاری ارائه نمی‌شود."
+    elif article.status == "unpublished":
+        notice_type = "withdrawal"
+        notice_at = article.updated_at
+        message = "این خبر در حال حاضر از دسترس عمومی خارج شده است."
+    elif article.status in PUBLIC_ARTICLE_STATES and article.published_version_number is not None:
+        correction_event = db.scalar(
+            select(NewsLifecycleEvent)
+            .where(
+                NewsLifecycleEvent.article_id == article.id,
+                NewsLifecycleEvent.version_number == article.published_version_number,
+                NewsLifecycleEvent.event_type == "correction_published",
+            )
+            .order_by(desc(NewsLifecycleEvent.created_at))
+            .limit(1)
+        )
+        if correction_event is None:
+            raise HTTPException(status_code=404, detail="Public notice not found")
+        notice_type = "correction"
+        notice_at = correction_event.created_at
+        message = "نسخهٔ منتشرشدهٔ این خبر پس از انتشار اولیه اصلاح شده است. نسخهٔ نمایش‌داده‌شده، نسخهٔ تأییدشدهٔ فعلی است."
+    else:
+        raise HTTPException(status_code=404, detail="Public notice not found")
+
+    return NewsPublicNoticeResponse(
+        slug=article.slug,
+        notice_type=notice_type,
+        message=message,
+        notice_at=notice_at,
+        public_version_number=article.published_version_number,
+    )
+
+
 @router.get("/{slug}", response_model=NewsPublicResponse)
 def get_published_news(slug: str, db: Session = Depends(get_db)) -> NewsPublicResponse:
     article = db.scalar(
@@ -1491,4 +1558,4 @@ def get_published_news(slug: str, db: Session = Depends(get_db)) -> NewsPublicRe
     )
     if version is None:
         raise HTTPException(status_code=404, detail="Published article version not found")
-    return _public_response(article, version)
+    return _public_response(article, version, db)
