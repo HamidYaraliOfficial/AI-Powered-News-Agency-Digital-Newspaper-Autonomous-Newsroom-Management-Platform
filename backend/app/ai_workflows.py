@@ -577,7 +577,6 @@ def deactivate_ai_workflow_definition(
     return _definition_response(definition)
 
 
-@router.post("/workflows/{workflow_slug}/runs", response_model=AIAgentWorkflowRunResponse, status_code=status.HTTP_201_CREATED)
 def _get_idempotent_workflow_run(
     db: Session,
     *,
@@ -597,6 +596,7 @@ def _get_idempotent_workflow_run(
     return existing
 
 
+@router.post("/workflows/{workflow_slug}/runs", response_model=AIAgentWorkflowRunResponse, status_code=status.HTTP_201_CREATED)
 def create_ai_workflow_run(
     workflow_slug: str,
     payload: AIAgentWorkflowRunCreate,
