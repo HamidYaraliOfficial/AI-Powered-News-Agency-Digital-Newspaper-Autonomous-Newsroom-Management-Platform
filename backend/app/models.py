@@ -44,3 +44,118 @@ class RefreshSession(Base):
     replaced_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class NewsCategory(Base):
+    __tablename__ = "news_categories"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    slug: Mapped[str] = mapped_column(String(160), unique=True, index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    display_order: Mapped[int] = mapped_column(default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    articles: Mapped[list["NewsArticle"]] = relationship(back_populates="category")
+
+
+class NewsArticle(Base):
+    __tablename__ = "news_articles"
+    __table_args__ = (
+        Index("ix_news_articles_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    slug: Mapped[str] = mapped_column(String(160), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    subtitle: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    category_id: Mapped[str | None] = mapped_column(ForeignKey("news_categories.id", ondelete="SET NULL"), index=True, nullable=True)
+    author_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="draft", index=True, nullable=False)
+    current_version_number: Mapped[int] = mapped_column(default=1, nullable=False)
+    published_version_number: Mapped[int | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    category: Mapped["NewsCategory | None"] = relationship(back_populates="articles")
+    versions: Mapped[list["NewsVersion"]] = relationship(
+        back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="NewsVersion.version_number",
+    )
+    approvals: Mapped[list["NewsApproval"]] = relationship(
+        back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="NewsApproval.created_at",
+    )
+    sources: Mapped[list["NewsSource"]] = relationship(
+        back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="NewsSource.created_at",
+    )
+
+
+class NewsVersion(Base):
+    __tablename__ = "news_versions"
+    __table_args__ = (
+        UniqueConstraint("article_id", "version_number", name="uq_news_version_number"),
+        CheckConstraint("version_number > 0", name="ck_news_version_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    subtitle: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    edit_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    article: Mapped["NewsArticle"] = relationship(back_populates="versions")
+
+
+class NewsApproval(Base):
+    __tablename__ = "news_approvals"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["article_id", "version_number"],
+            ["news_versions.article_id", "news_versions.version_number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "decision IN ('approved', 'revision_required', 'rejected')",
+            name="ck_news_approval_decision",
+        ),
+        Index("ix_news_approvals_article_version", "article_id", "version_number"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    approver_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    article: Mapped["NewsArticle"] = relationship(back_populates="approvals")
+
+
+class NewsSource(Base):
+    __tablename__ = "news_sources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(250), nullable=False)
+    url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(40), default="other", nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    article: Mapped["NewsArticle"] = relationship(back_populates="sources")

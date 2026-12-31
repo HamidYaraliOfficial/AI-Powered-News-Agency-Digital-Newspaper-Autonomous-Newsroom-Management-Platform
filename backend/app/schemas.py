@@ -28,3 +28,80 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserResponse
+
+
+from typing import Literal
+from pydantic import HttpUrl
+
+
+class NewsDraftCreate(BaseModel):
+    slug: str = Field(min_length=3, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    title: str = Field(min_length=8, max_length=300)
+    subtitle: str | None = Field(default=None, max_length=500)
+    summary: str = Field(min_length=20, max_length=3000)
+    body: str = Field(min_length=50, max_length=100000)
+    category_id: str | None = None
+    edit_note: str | None = Field(default="Initial draft", max_length=500)
+
+
+class NewsDraftUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=8, max_length=300)
+    subtitle: str | None = Field(default=None, max_length=500)
+    summary: str | None = Field(default=None, min_length=20, max_length=3000)
+    body: str | None = Field(default=None, min_length=50, max_length=100000)
+    category_id: str | None = None
+    edit_note: str = Field(default="Content update", max_length=500)
+
+
+class NewsSourceCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=250)
+    url: HttpUrl
+    source_type: Literal[
+        "official", "news_agency", "independent_media", "academic",
+        "public_database", "document", "interview", "eyewitness", "other"
+    ] = "other"
+    note: str | None = Field(default=None, max_length=5000)
+
+
+class EditorialDecisionRequest(BaseModel):
+    decision: Literal["approved", "revision_required", "rejected"]
+    note: str | None = Field(default=None, max_length=10000)
+
+
+class NewsDraftResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    subtitle: str | None
+    summary: str
+    body: str
+    status: str
+    current_version_number: int
+    published_version_number: int | None
+    author_user_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class NewsPublicResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    subtitle: str | None
+    summary: str
+    body: str
+    category_id: str | None
+    published_at: datetime
+    author_user_id: str
+    version_number: int
+
+
+class NewsVersionResponse(BaseModel):
+    version_number: int
+    title: str
+    subtitle: str | None
+    summary: str
+    body: str
+    edit_note: str | None
+    created_by_user_id: str
+    created_at: datetime
