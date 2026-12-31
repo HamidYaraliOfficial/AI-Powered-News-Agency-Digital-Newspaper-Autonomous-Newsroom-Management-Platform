@@ -72,6 +72,7 @@ This is the live execution plan for the repository. The original, full Persian r
 ### Phase 5 — Editorial workflow and publishing controls
 - [x] Add initial Draft → Submitted → Approved/Revision Required/Rejected → Published transitions.
 - [x] Bind editorial decisions to a specific article version.
+- [x] Reject author self-approval; require a distinct reviewer identity.
 - [x] Create a new version on material draft edits; old-version approval cannot publish the new version.
 - [x] Require at least one source record before submission.
 - [ ] Implement configurable workflow definitions and workflow instances.
