@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.audit_service import add_audit_event
-from app.models import User
+from app.models import Role, User, UserRole
 from app.security import hash_password
 
 
@@ -38,6 +38,10 @@ def create_initial_super_admin(db: Session, email: str, password: str) -> User:
     )
     db.add(user)
     db.flush()
+    super_admin_role = db.scalar(select(Role).where(Role.slug == "super_admin", Role.is_active.is_(True)))
+    if super_admin_role is None:
+        raise RuntimeError("The RBAC role catalog is not initialized. Run database migrations first.")
+    db.add(UserRole(user_id=user.id, role_id=super_admin_role.id))
     add_audit_event(
         db,
         action="identity.initial_super_admin_created",
