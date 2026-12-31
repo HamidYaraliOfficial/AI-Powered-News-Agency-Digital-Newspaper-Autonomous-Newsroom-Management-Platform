@@ -79,6 +79,10 @@ class NewsDraftResponse(BaseModel):
     status: str
     risk_level: str
     risk_assessment_note: str | None
+    scheduled_publish_at: datetime | None
+    scheduled_by_user_id: str | None
+    retracted_at: datetime | None
+    retraction_note: str | None
     current_version_number: int
     published_version_number: int | None
     author_user_id: str
@@ -230,6 +234,7 @@ class NewsEditorialDetailResponse(BaseModel):
     approvals: list[NewsApprovalResponse]
     fact_checks: list["NewsFactCheckResponse"] = Field(default_factory=list)
     legal_reviews: list["NewsLegalReviewResponse"] = Field(default_factory=list)
+    lifecycle_events: list["NewsLifecycleEventResponse"] = Field(default_factory=list)
 
 
 
@@ -547,3 +552,39 @@ class AIAgentDefinitionUpdate(BaseModel):
 
 class AIAgentTaskCreateResponse(AIAgentTaskSummaryResponse):
     message: str
+
+
+
+class NewsScheduleRequest(BaseModel):
+    scheduled_publish_at: datetime = Field(
+        description="Timezone-aware UTC or offset-aware date/time for publication"
+    )
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class NewsUnpublishRequest(BaseModel):
+    reason: str = Field(min_length=20, max_length=2000)
+
+
+class NewsCorrectionCreate(BaseModel):
+    title: str = Field(min_length=8, max_length=300)
+    subtitle: str | None = Field(default=None, max_length=500)
+    summary: str = Field(min_length=20, max_length=3000)
+    body: str = Field(min_length=50, max_length=100000)
+    correction_note: str = Field(min_length=20, max_length=2000)
+
+
+class NewsRetractionRequest(BaseModel):
+    reason: str = Field(min_length=30, max_length=5000)
+
+
+class NewsLifecycleEventResponse(BaseModel):
+    id: str
+    version_number: int | None
+    event_type: str
+    actor_user_id: str | None
+    actor_type: str
+    note: str | None
+    scheduled_for: datetime | None
+    details_json: dict
+    created_at: datetime

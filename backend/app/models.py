@@ -95,6 +95,10 @@ class NewsArticle(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    retracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retraction_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     category: Mapped["NewsCategory | None"] = relationship(back_populates="articles")
     versions: Mapped[list["NewsVersion"]] = relationship(
@@ -535,3 +539,27 @@ class AIAgentRun(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     task: Mapped["AIAgentTask"] = relationship(back_populates="runs")
+
+
+
+class NewsLifecycleEvent(Base):
+    __tablename__ = "news_lifecycle_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('scheduled', 'scheduled_publish', 'schedule_cancelled', 'schedule_blocked', 'unpublished', 'correction_started', 'correction_published', 'retracted')",
+            name="ck_news_lifecycle_event_type",
+        ),
+        Index("ix_news_lifecycle_article_created", "article_id", "created_at"),
+        Index("ix_news_lifecycle_article_version", "article_id", "version_number"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    version_number: Mapped[int | None] = mapped_column(nullable=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_type: Mapped[str] = mapped_column(String(20), default="user", nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    details_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
