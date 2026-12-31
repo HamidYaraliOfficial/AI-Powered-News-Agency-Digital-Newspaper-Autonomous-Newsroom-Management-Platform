@@ -75,8 +75,11 @@ def _public_response(article: NewsArticle, version: NewsVersion) -> NewsPublicRe
     )
 
 
-def _get_article(db: Session, article_id: str) -> NewsArticle:
-    article = db.get(NewsArticle, article_id)
+def _get_article(db: Session, article_id: str, *, for_update: bool = False) -> NewsArticle:
+    statement = select(NewsArticle).where(NewsArticle.id == article_id)
+    if for_update:
+        statement = statement.with_for_update()
+    article = db.scalar(statement)
     if article is None:
         raise HTTPException(status_code=404, detail="News article not found")
     return article
@@ -321,7 +324,7 @@ def update_news_draft(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> NewsDraftResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
     if article.status not in {"draft", "revision_required", "rejected"}:
         raise HTTPException(status_code=409, detail="Only editable drafts can be changed")
@@ -374,7 +377,7 @@ def add_news_source(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> dict:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
     if article.status in {"published", "retracted"}:
         raise HTTPException(status_code=409, detail="Sources for published stories require a correction workflow")
@@ -419,7 +422,7 @@ def submit_news_draft(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> NewsDraftResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
     if article.status not in {"draft", "revision_required", "rejected"}:
         raise HTTPException(status_code=409, detail="This article cannot be submitted from its current state")
@@ -458,7 +461,7 @@ def update_news_risk(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*PUBLISH_ROLES)),
 ) -> NewsDraftResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     if article.status not in {"draft", "revision_required", "rejected"}:
         raise HTTPException(status_code=409, detail="Risk classification can only be changed on an editable, unpublished draft")
     fact_check_exists = db.scalar(
@@ -505,7 +508,7 @@ def create_fact_check(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*FACT_CHECK_ROLES)),
 ) -> NewsFactCheckResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     if article.status != "submitted":
         raise HTTPException(status_code=409, detail="Fact-check can only be recorded for a submitted story")
     if article.author_user_id == user.id:
@@ -560,7 +563,7 @@ def create_legal_review(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*LEGAL_REVIEW_ROLES)),
 ) -> NewsLegalReviewResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     if article.status != "submitted":
         raise HTTPException(status_code=409, detail="Legal review can only be recorded for a submitted story")
     if article.author_user_id == user.id:
@@ -611,7 +614,7 @@ def decide_news_draft(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*EDITOR_ROLES)),
 ) -> NewsDraftResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     if article.status != "submitted":
         raise HTTPException(status_code=409, detail="Only submitted articles can receive an editorial decision")
     if article.author_user_id == user.id:
@@ -666,7 +669,7 @@ def publish_news_article(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*PUBLISH_ROLES)),
 ) -> NewsDraftResponse:
-    article = _get_article(db, article_id)
+    article = _get_article(db, article_id, for_update=True)
     if article.status != "approved":
         raise HTTPException(status_code=409, detail="The article must be approved before publication")
 
