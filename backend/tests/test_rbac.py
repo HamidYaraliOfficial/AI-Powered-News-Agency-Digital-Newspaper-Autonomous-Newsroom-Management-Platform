@@ -434,3 +434,44 @@ def test_expired_or_revoked_normalized_super_admin_has_no_legacy_permission_bypa
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_authenticated_user_can_read_own_active_roles_when_admin_is_secondary():
+    engine, factory = setup_database()
+    app.dependency_overrides.clear()
+
+    def override_get_db():
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+    try:
+        with factory() as db:
+            roles = seed_roles(db)
+            super_admin_role_id = roles["super_admin"].id
+
+        headers, user_id = create_account(
+            client, factory, "secondary-admin@example.com", "reader"
+        )
+        with factory() as db:
+            user = db.get(User, user_id)
+            assert user is not None
+            assert user.role == "reader"
+            db.add(UserRole(user_id=user.id, role_id=super_admin_role_id))
+            db.commit()
+
+        response = client.get("/api/auth/me/roles", headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json() == ["reader", "super_admin"]
+
+        unauthenticated = client.get("/api/auth/me/roles")
+        assert unauthenticated.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
