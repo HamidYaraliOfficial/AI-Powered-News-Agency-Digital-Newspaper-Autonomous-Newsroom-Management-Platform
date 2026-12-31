@@ -91,7 +91,7 @@ def _fail_expired_lease(db: Session) -> bool:
         resource_type="ai_agent_task",
         resource_id=task.id,
         actor_type="system",
-        outcome="error",
+        outcome="failure",
         metadata={
             "task_type": task.task_type,
             "attempts": task.attempts,
@@ -174,7 +174,7 @@ def run_one_task(session_factory=SessionLocal) -> bool:
                     resource_type="ai_agent_task",
                     resource_id=current.id,
                     actor_type="system",
-                    outcome="error",
+                    outcome="failure",
                     metadata={"error_code": "worker_internal_error"},
                 )
                 db.commit()
