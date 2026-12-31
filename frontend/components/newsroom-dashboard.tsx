@@ -612,6 +612,12 @@ export function NewsroomDashboard() {
           <a className="auth-back" href="/">← بازگشت به روزنامه</a>
           <a className="account-security-link" href="/newsroom/ai">فضای کار عامل‌های هوشمند</a>
           <a className="account-security-link" href="/newsroom/assignments">وظایف و تخصیص‌های تحریریه</a>
+          {["reporter", "correspondent", "investigative_journalist", "political_reporter", "economic_reporter", "technology_reporter", "sports_reporter", "international_reporter", "social_reporter", "science_reporter", "culture_reporter"].includes(user.role) && (
+            <a className="account-security-link" href="/newsroom/reporter-profile">پروفایل عمومی خبرنگار</a>
+          )}
+          {["editor_in_chief", "super_admin"].includes(user.role) && (
+            <a className="account-security-link" href="/admin/reporters">مدیریت پروفایل خبرنگاران</a>
+          )}
           {["section_editor", "editor_in_chief", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/news-search">جست‌وجوی داخلی و آرشیو تحریریه</a>
           )}

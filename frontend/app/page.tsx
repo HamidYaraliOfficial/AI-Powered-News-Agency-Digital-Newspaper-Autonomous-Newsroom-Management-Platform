@@ -64,6 +64,9 @@ export default async function HomePage() {
         <a className="brand" href="/" aria-label="صفحه اصلی">دیدبان<span>.</span></a>
         <p className="brand-subtitle">روزنامهٔ دیجیتال و تحریریهٔ هوشمند</p>
         <CategoryNavigation />
+        <div className="journalist-directory-nav">
+          <a href="/journalists">خبرنگاران و نویسندگان</a>
+        </div>
       </header>
 
       {homepage ? (

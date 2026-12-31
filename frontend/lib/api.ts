@@ -136,7 +136,7 @@ export type NewsPublicItem = {
   body: string;
   category_id: string | null;
   published_at: string;
-  author_user_id: string;
+  reporter: ReporterPublicSummary | null;
   version_number: number;
   public_notice_type?: string | null;
   public_notice?: string | null;
@@ -1594,3 +1594,78 @@ export async function saveHomepageLayout(payload: HomepageLayoutInput): Promise<
   });
 }
 
+
+
+export type ReporterPublicSummary = {
+  slug: string;
+  display_name: string;
+  job_title: string | null;
+  expertise: string[];
+  image_url: string | null;
+};
+
+export type ReporterPublicListItem = ReporterPublicSummary & {
+  article_count: number;
+};
+
+export type ReporterPublicArticle = {
+  slug: string;
+  title: string;
+  summary: string;
+  published_at: string;
+};
+
+export type ReporterPublicProfile = ReporterPublicSummary & {
+  biography: string | null;
+  article_count: number;
+  latest_articles: ReporterPublicArticle[];
+};
+
+export type ReporterProfileInput = {
+  slug: string;
+  display_name: string;
+  job_title: string | null;
+  expertise: string[];
+  biography: string | null;
+  image_url: string | null;
+};
+
+export type ReporterProfileSelf = ReporterProfileInput & {
+  is_public: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReporterProfileAdmin = ReporterProfileSelf & {
+  user_id: string;
+  email: string;
+};
+
+export type ReporterProfileManagerInput = ReporterProfileInput & {
+  is_public: boolean;
+};
+
+export async function getMyReporterProfile(): Promise<ReporterProfileSelf> {
+  return request<ReporterProfileSelf>("/api/reporters/me");
+}
+
+export async function saveMyReporterProfile(payload: ReporterProfileInput): Promise<ReporterProfileSelf> {
+  return request<ReporterProfileSelf>("/api/reporters/me", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getReporterProfilesForAdmin(): Promise<ReporterProfileAdmin[]> {
+  return request<ReporterProfileAdmin[]>("/api/reporters/manage");
+}
+
+export async function saveReporterProfileForAdmin(
+  userId: string,
+  payload: ReporterProfileManagerInput,
+): Promise<ReporterProfileAdmin> {
+  return request<ReporterProfileAdmin>("/api/reporters/manage/" + encodeURIComponent(userId), {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}

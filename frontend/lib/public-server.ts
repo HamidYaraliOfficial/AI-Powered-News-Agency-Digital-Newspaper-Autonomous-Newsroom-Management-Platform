@@ -1,4 +1,10 @@
-import type { HomepagePublicData, NewsCategoryItem, NewsPublicItem } from "@/lib/api";
+import type {
+  HomepagePublicData,
+  NewsCategoryItem,
+  NewsPublicItem,
+  ReporterPublicListItem,
+  ReporterPublicProfile,
+} from "@/lib/api";
 
 const API_BASE =
   process.env.INTERNAL_API_BASE_URL ??
@@ -104,4 +110,13 @@ export async function getServerPublicNotice(slug: string): Promise<ServerPublicN
 
 export async function getServerHomepage(): Promise<HomepagePublicData> {
   return publicGet<HomepagePublicData>("/api/homepage/public");
+}
+
+
+export async function getServerReporters(): Promise<ReporterPublicListItem[]> {
+  return publicGet<ReporterPublicListItem[]>("/api/reporters");
+}
+
+export async function getServerReporter(slug: string): Promise<ReporterPublicProfile> {
+  return publicGet<ReporterPublicProfile>("/api/reporters/" + encodeURIComponent(slug));
 }
