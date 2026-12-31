@@ -11,6 +11,7 @@ from app.models import NewsArticle, NewsAssignment, NewsAssignmentEvent, User, u
 from app.rbac_service import active_permission_slugs, active_role_slugs
 from app.schemas import (
     NewsAssignmentCreate,
+    NewsAssignmentArticleOption,
     NewsAssignmentEventResponse,
     NewsAssignmentResponse,
     NewsAssignmentStaffCandidate,
@@ -111,6 +112,35 @@ def list_my_assignments(
         statement = statement.where(NewsAssignment.status == assignment_status)
     assignments = db.scalars(statement).all()
     return [_assignment_response(db, item) for item in assignments]
+
+
+@router.get("/assignments/articles", response_model=list[NewsAssignmentArticleOption])
+def search_assignable_articles(
+    query: str = Query(min_length=2, max_length=160),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("news.assign")),
+) -> list[NewsAssignmentArticleOption]:
+    pattern = "%" + query.strip() + "%"
+    articles = db.scalars(
+        select(NewsArticle)
+        .where(
+            NewsArticle.status.not_in(("unpublished", "retracted")),
+            (NewsArticle.title.ilike(pattern) | NewsArticle.slug.ilike(pattern)),
+        )
+        .order_by(desc(NewsArticle.updated_at))
+        .limit(30)
+    ).all()
+    return [
+        NewsAssignmentArticleOption(
+            id=article.id,
+            slug=article.slug,
+            title=article.title,
+            status=article.status,
+            current_version_number=article.current_version_number,
+            published_version_number=article.published_version_number,
+        )
+        for article in articles
+    ]
 
 
 @router.get("/assignments/staff", response_model=list[NewsAssignmentStaffCandidate])
