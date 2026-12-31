@@ -14,6 +14,7 @@ import {
   retryAIAgentTask,
   getAIAgentTasks,
   getAIAgents,
+  getMyRoles,
   refreshAccessToken,
 } from "@/lib/api";
 
@@ -49,6 +50,7 @@ const AGENT_TASKS: Record<string, AIAgentTaskCreatePayload["task_type"][]> = {
 
 export function AIAgentWorkspace() {
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [roles, setRoles] = useState<string[]>([]);
   const [agents, setAgents] = useState<AIAgentDefinitionDto[]>([]);
   const [tasks, setTasks] = useState<AIAgentTaskDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,6 +85,9 @@ export function AIAgentWorkspace() {
       .then(async (currentUser) => {
         if (!active) return;
         setUser(currentUser);
+        const currentRoles = await getMyRoles();
+        if (!active) return;
+        setRoles(currentRoles);
         await loadWorkspace();
       })
       .catch((error: unknown) => {
@@ -94,7 +99,7 @@ export function AIAgentWorkspace() {
     return () => { active = false; };
   }, []);
 
-  const availableAgents = agents.filter((agent) => agent.allowed_roles.includes(user?.role ?? "") || user?.role === "super_admin");
+  const availableAgents = agents.filter((agent) => roles.some((role) => agent.allowed_roles.includes(role)));
   const activeAgent = availableAgents.find((agent) => agent.slug === selectedAgent);
   const selectedTaskInfo = tasks.find((task) => task.id === selectedTask) ?? null;
 
