@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     cookie_samesite: Literal["lax", "strict", "none"] = "strict"
     cookie_domain: str | None = None
     tip_pii_encryption_key: str = ""
+    mfa_encryption_key: str = ""
     redis_url: str | None = None
     require_email_verification: bool = False
     smtp_host: str | None = None
@@ -48,6 +49,8 @@ class Settings(BaseSettings):
                 raise ValueError("Wildcard CORS origins are not allowed in production.")
             if not self.tip_pii_encryption_key:
                 raise ValueError("TIP_PII_ENCRYPTION_KEY is required in production.")
+            if not self.mfa_encryption_key:
+                raise ValueError("MFA_ENCRYPTION_KEY is required in production.")
             if not self.redis_url:
                 raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
             if not self.require_email_verification:
@@ -59,11 +62,15 @@ class Settings(BaseSettings):
                 raise ValueError("PUBLIC_APP_URL must be an HTTPS URL in production.")
             if self.smtp_username and not self.smtp_password:
                 raise ValueError("SMTP_PASSWORD is required when SMTP_USERNAME is set.")
-        if self.tip_pii_encryption_key:
-            try:
-                Fernet(self.tip_pii_encryption_key.encode("utf-8"))
-            except (ValueError, TypeError) as exc:
-                raise ValueError("TIP_PII_ENCRYPTION_KEY must be a valid Fernet key.") from exc
+        for key_name, key_value in (
+            ("TIP_PII_ENCRYPTION_KEY", self.tip_pii_encryption_key),
+            ("MFA_ENCRYPTION_KEY", self.mfa_encryption_key),
+        ):
+            if key_value:
+                try:
+                    Fernet(key_value.encode("utf-8"))
+                except (ValueError, TypeError) as exc:
+                    raise ValueError(f"{key_name} must be a valid Fernet key.") from exc
         return self
 
     @property
