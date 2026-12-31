@@ -827,7 +827,7 @@ a { color: inherit; text-decoration: none; }
 .breaking-admin-copy span, .breaking-admin-copy small { color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
 .breaking-admin-actions { display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
 .breaking-admin-actions select { padding: 7px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
-.breaking-history { display: grid; grid-column: 1 / -1; gap: 8px; padding: 12px; border-inline-start: 2px solid var(--line); background: var(--surface-muted, #f8f6f1); }
+.breaking-history { display: grid; flex: 1 1 100%; gap: 8px; padding: 12px; border-inline-start: 2px solid var(--line); background: var(--surface-muted, #f8f6f1); }
 .breaking-history-event { display: grid; gap: 3px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .breaking-history-event:last-child { padding-bottom: 0; border-bottom: 0; }
 .breaking-history-event strong { font-size: 11px; }
