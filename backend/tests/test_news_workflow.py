@@ -92,6 +92,9 @@ def test_news_is_private_until_current_version_is_approved_and_published():
         submitted = client.post(f"/api/news/{article['id']}/submit", headers=headers)
         assert submitted.status_code == 200
         assert submitted.json()["status"] == "submitted"
+        pending_queue = client.get("/api/news/editorial/queue?status=submitted", headers=headers)
+        assert pending_queue.status_code == 200
+        assert [item["id"] for item in pending_queue.json()] == [article["id"]]
 
         decision = client.post(
             f"/api/news/{article['id']}/decision",
@@ -100,6 +103,9 @@ def test_news_is_private_until_current_version_is_approved_and_published():
         )
         assert decision.status_code == 200
         assert decision.json()["status"] == "approved"
+        approved_queue = client.get("/api/news/editorial/queue?status=approved", headers=headers)
+        assert approved_queue.status_code == 200
+        assert [item["id"] for item in approved_queue.json()] == [article["id"]]
 
         published = client.post(f"/api/news/{article['id']}/publish", headers=headers)
         assert published.status_code == 200
