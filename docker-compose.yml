@@ -96,6 +96,8 @@ services:
       COOKIE_SAMESITE: \${COOKIE_SAMESITE:-strict}
       CORS_ORIGINS: http://localhost:3000
     command: ["python", "-m", "app.ai_worker"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
