@@ -233,7 +233,7 @@ export async function uploadMediaAsset(payload: FormData): Promise<MediaAssetAdm
 }
 
 export function publicMediaUrl(value: string): string {
-  if (/^https?:\\/\\//i.test(value)) return value;
+  if (value.startsWith("https://")) return value;
   return API_BASE.replace(/\/$/, "") + (value.startsWith("/") ? value : "/" + value);
 }
 
