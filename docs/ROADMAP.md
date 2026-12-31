@@ -233,6 +233,15 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
 - [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
 - [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
 - [ ] 36.6 Complete newsletter subscription and campaign delivery (daily digest and selected stories), staff messaging, story-linked conversations and notification preferences.
+  - [x] Preserve the public double-opt-in subscription flow; encrypt addresses and keep verification/unsubscribe bearer tokens out of plaintext storage.
+  - [x] Add role-protected campaign drafts, current-published-version story validation, one-off/daily scheduling, cancellation and delivery counters.
+  - [x] Add a separate newsletter worker with database leases, bounded retries, active-subscriber rechecks and per-period uniqueness.
+  - [x] Add private direct/story-linked staff threads, per-request membership checks, non-enumerating 404s and same-transaction message notifications.
+  - [x] Add user-controlled in-app preferences for assignments, feedback routing and staff messages.
+  - [x] Add the Persian RTL messaging workspace, campaign manager, notification preferences UI and API integration.
+  - [ ] Complete CI on the latest messaging/newsletter commit and test actual concurrency/worker recovery on PostgreSQL.
+  - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
+  - [ ] Implement provider idempotency or a transactional email outbox to reduce the residual duplicate-delivery risk after ambiguous SMTP timeouts.
 - [ ] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution.
 - [ ] 36.8 Add media/content rights metadata: creator/owner, origin, licence, permitted uses, publication restrictions and attribution.
 - [ ] 36.9 Add persisted newsroom performance metrics for human teams and separate agent metrics; measure production volume, workflow quality, delays, revisions and handling time.
@@ -332,3 +341,22 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [ ] Add immutable historical snapshots and period-over-period comparison; current article state can change the historical view.
 - [ ] Introduce explicit department/team ownership before claiming department-level reporting.
 
+
+
+### Requirement 36.6 — staff messaging, notification preferences and newsletter campaigns (implementation record)
+
+- [x] Retain explicit consent and double opt-in; newly activated subscribers are the only campaign recipients.
+- [x] Keep subscriber email encrypted, use digest-only lookup and store unsubscribe bearer tokens encrypted for later campaign links.
+- [x] Add draft, edit, schedule and cancel campaign endpoints guarded by `newsletter.manage`.
+- [x] Validate selected stories against their current published version and use current published versions in campaign content.
+- [x] Add a separate newsletter worker with leases, bounded retries and unique campaign/subscriber/period delivery records.
+- [x] Add daily digest and selected-story campaign types, and a campaign manager page.
+- [x] Add internal staff direct and story-linked threads with membership checks on every operation.
+- [x] Use same-transaction persisted in-app notifications and allow per-user preferences for assignment, feedback and message notifications.
+- [x] Add rate limits on thread listing/creation, message reads/sends and campaign management.
+- [x] Add automated tests for membership isolation, permission denial, notification preferences, active-subscriber filtering, selected-story validation and delivery-period idempotency.
+- [ ] Confirm latest CI result on SQLite and PostgreSQL and run a concurrency/worker crash-recovery test against PostgreSQL.
+- [ ] Validate SMTP deliverability and unsubscribe behaviour in a staging environment.
+- [ ] Add attachment scanning/moderation, retention/export, email notification preferences and a provider-idempotency/outbox strategy.
+
+The email queue guarantees one persisted delivery record per campaign/subscriber/period, not exactly-once SMTP delivery. An ambiguous timeout after provider acceptance can still cause a duplicate on retry; this is documented as an operational limitation rather than hidden.

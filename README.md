@@ -15,7 +15,7 @@
 
 A modular platform for a professional digital newspaper, newsroom operations, and a supervised AI newsroom. The three product surfaces share an API, domain model, authorization system, content platform and workflow engine.
 
-**Current delivery status:** the repository contains an implemented identity, editorial CMS, news publication, search/archive and initial newsroom-management foundation. Reporter and breaking-news slices are being validated in CI. The platform is not yet production-ready; open requirements and acceptance evidence are tracked in `docs/ROADMAP.md`.
+**Current delivery status:** the repository includes a Persian RTL newspaper, identity and RBAC, version-bound editorial workflow, publishing/corrections, search/archive, newsroom management, reporter profiles, breaking-news controls, reader feedback, a media-rights gate, editorial/AI performance reporting, a global AI emergency-stop latch, internal staff conversations and queued newsletter campaigns. The project is still **not production-ready**: staging SMTP, binary media ingestion/security scanning, full Autonomous Newsroom Control Center, comprehensive BOLA/BFLA testing, key rotation, browser accessibility/performance acceptance and independent penetration testing remain open in the roadmap.
 
 ## Product areas
 

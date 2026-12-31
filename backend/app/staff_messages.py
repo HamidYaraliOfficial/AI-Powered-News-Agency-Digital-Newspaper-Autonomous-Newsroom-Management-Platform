@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.notification_service import add_user_notification
 from app.rbac_service import active_permission_slugs
+from app.rate_limit import enforce_rate_limit
 from app.schemas import (
     StaffDirectoryCandidate,
     StaffMessageCreateRequest,
@@ -111,6 +112,7 @@ def list_staff_directory(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> list[StaffDirectoryCandidate]:
+    enforce_rate_limit(request, f"staff-messages:directory:{user.id}", limit=30, window_seconds=60)
     users = db.scalars(
         select(User)
         .where(User.is_active.is_(True), User.role.in_(sorted(STAFF_ROLES)), User.id != user.id)
@@ -127,6 +129,7 @@ def list_my_threads(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> list[StaffMessageThreadResponse]:
+    enforce_rate_limit(request, f"staff-messages:threads:{user.id}", limit=60, window_seconds=60)
     memberships = db.scalars(
         select(StaffMessageThreadMember)
         .where(StaffMessageThreadMember.user_id == user.id)
@@ -149,6 +152,7 @@ def create_thread(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> StaffMessageThreadResponse:
+    enforce_rate_limit(request, f"staff-messages:create:{user.id}", limit=10, window_seconds=60)
     member_ids = list(dict.fromkeys(payload.member_user_ids))
     if user.id not in member_ids:
         member_ids.append(user.id)
@@ -215,6 +219,7 @@ def list_thread_messages(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> StaffMessageListResponse:
+    enforce_rate_limit(request, f"staff-messages:read:{user.id}", limit=120, window_seconds=60)
     membership = _membership(db, thread_id, user.id, lock=True)
     thread = db.get(StaffMessageThread, thread_id)
     if thread is None:
@@ -244,6 +249,7 @@ def send_thread_message(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> StaffMessageResponse:
+    enforce_rate_limit(request, f"staff-messages:send:{user.id}", limit=60, window_seconds=60)
     membership = _membership(db, thread_id, user.id, lock=True)
     thread = db.get(StaffMessageThread, thread_id)
     if thread is None:
@@ -297,6 +303,7 @@ def mark_thread_read(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
 ) -> dict[str, bool]:
+    enforce_rate_limit(request, f"staff-messages:mark-read:{user.id}", limit=120, window_seconds=60)
     membership = _membership(db, thread_id, user.id, lock=True)
     membership.last_read_at = utc_now()
     db.commit()

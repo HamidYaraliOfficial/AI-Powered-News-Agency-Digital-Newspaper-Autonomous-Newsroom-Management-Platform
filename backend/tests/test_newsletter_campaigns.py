@@ -40,21 +40,22 @@ def create_user(client, factory, email, role):
     with factory() as db:
         user = db.scalar(select(User).where(User.email == email))
         user.role = role
-        permission = db.scalar(select(Permission).where(Permission.slug == "newsletter.manage"))
-        if permission is None:
-            permission = Permission(
-                slug="newsletter.manage", resource="newsletter", action="manage",
-                description="Manage email campaigns",
-            )
-            db.add(permission)
-            db.flush()
         role_row = db.scalar(select(Role).where(Role.slug == role))
         if role_row is None:
             role_row = Role(slug=role, display_name=role, description="Campaign test role", is_system=True, is_active=True)
             db.add(role_row)
             db.flush()
-        if db.get(RolePermission, (role_row.id, permission.id)) is None:
-            db.add(RolePermission(role_id=role_row.id, permission_id=permission.id))
+        if role in {"editor_in_chief", "super_admin"}:
+            permission = db.scalar(select(Permission).where(Permission.slug == "newsletter.manage"))
+            if permission is None:
+                permission = Permission(
+                    slug="newsletter.manage", resource="newsletter", action="manage",
+                    description="Manage email campaigns",
+                )
+                db.add(permission)
+                db.flush()
+            if db.get(RolePermission, (role_row.id, permission.id)) is None:
+                db.add(RolePermission(role_id=role_row.id, permission_id=permission.id))
         user_id = user.id
         db.commit()
     login = client.post("/api/auth/login", json={"email": email, "password": password})

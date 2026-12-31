@@ -130,11 +130,8 @@ def _story_rows(db: Session, campaign: NewsletterCampaign, period_key: str, now:
         by_slug = {article.slug: (article, version) for article, version in rows}
         return [by_slug[slug] for slug in slugs if slug in by_slug]
     if campaign.campaign_type == "daily_digest":
-        try:
-            period_date = datetime.fromisoformat(period_key).replace(tzinfo=timezone.utc)
-        except ValueError:
-            period_date = now - timedelta(days=1)
-        since = period_date - timedelta(days=1)
+        # The digest covers the rolling 24-hour window ending at this worker run.
+        since = now - timedelta(days=1)
         return db.execute(
             statement.where(
                 NewsArticle.published_at >= since,

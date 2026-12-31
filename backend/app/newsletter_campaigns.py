@@ -8,6 +8,7 @@ from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import require_permissions
 from app.models import NewsletterCampaign, NewsletterCampaignDelivery, NewsArticle, User, utc_now
+from app.rate_limit import enforce_rate_limit
 from app.schemas import (
     NewsletterCampaignCreateRequest,
     NewsletterCampaignResponse,
@@ -90,6 +91,7 @@ def list_campaigns(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(MANAGE_PERMISSION)),
 ) -> list[NewsletterCampaignResponse]:
+    enforce_rate_limit(request, f"newsletter-campaign:list:{user.id}", limit=60, window_seconds=60)
     campaigns = db.scalars(
         select(NewsletterCampaign)
         .order_by(desc(NewsletterCampaign.created_at), desc(NewsletterCampaign.id))
@@ -106,6 +108,7 @@ def create_campaign(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(MANAGE_PERMISSION)),
 ) -> NewsletterCampaignResponse:
+    enforce_rate_limit(request, f"newsletter-campaign:create:{user.id}", limit=20, window_seconds=3600)
     slugs = _validate_article_slugs(db, payload.campaign_type, payload.article_slugs)
     now = utc_now()
     campaign = NewsletterCampaign(
@@ -149,6 +152,7 @@ def update_campaign(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(MANAGE_PERMISSION)),
 ) -> NewsletterCampaignResponse:
+    enforce_rate_limit(request, f"newsletter-campaign:update:{user.id}", limit=60, window_seconds=3600)
     campaign = db.get(NewsletterCampaign, campaign_id)
     if campaign is None:
         raise HTTPException(status_code=404, detail="Newsletter campaign not found")
@@ -189,6 +193,7 @@ def schedule_campaign(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(MANAGE_PERMISSION)),
 ) -> NewsletterCampaignResponse:
+    enforce_rate_limit(request, f"newsletter-campaign:schedule:{user.id}", limit=30, window_seconds=3600)
     campaign = db.get(NewsletterCampaign, campaign_id)
     if campaign is None:
         raise HTTPException(status_code=404, detail="Newsletter campaign not found")
@@ -227,6 +232,7 @@ def cancel_campaign(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(MANAGE_PERMISSION)),
 ) -> NewsletterCampaignResponse:
+    enforce_rate_limit(request, f"newsletter-campaign:cancel:{user.id}", limit=30, window_seconds=3600)
     campaign = db.get(NewsletterCampaign, campaign_id)
     if campaign is None:
         raise HTTPException(status_code=404, detail="Newsletter campaign not found")
