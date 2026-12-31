@@ -63,3 +63,18 @@ Search and archive are public and do not require a login. Administrative and dra
 - Related stories, tags, view counts, personalized feeds, bookmarks, comments, newsletters, subscriptions and paywalls are not implemented.
 - SEO structured data, sitemap, RSS, canonical URLs, media galleries, video/audio player and accessible long-form reading controls remain open roadmap items.
 - Archive buckets are based on published_at in the database timezone (UTC); localized presentation is handled by the browser.
+
+
+## Personal saved stories
+
+Authenticated readers can save a currently public story to a private reading list:
+- GET /api/account/saved-news lists the caller's saved public stories.
+- GET /api/account/saved-news/{slug}/status returns whether the caller saved the story.
+- POST /api/account/saved-news/{slug} saves the current public version (idempotent).
+- DELETE /api/account/saved-news/{slug} removes the bookmark.
+
+The storage key is the pair (user_id, article_id); the database enforces uniqueness. Saved rows are not public feed entries and are not exposed in search or sitemap. List responses resolve the article's published_version_number and return only public metadata; article body, author private details, tip data, editorial notes and review identities are not included.
+
+A correction in review continues to resolve to the previous public version in the reader library. If a story is unpublished or retracted, it disappears from the public saved list even though the user's bookmark row can remain. The reader can remove the stale bookmark. User deletion cascades the saved rows. Every save/remove action creates an audit event.
+
+The UI is available at /account/saved. The story reader shows a save control; guests are directed to sign in, and authenticated readers can save/unsave without exposing another user's list.

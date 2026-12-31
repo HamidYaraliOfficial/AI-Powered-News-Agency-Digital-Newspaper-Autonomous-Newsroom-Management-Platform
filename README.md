@@ -88,6 +88,7 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news/categories — active categories.
 - GET /api/news/search — case-insensitive published-version search with category/year/month filters and pagination.
 - GET /api/news/archive — published article counts grouped by year/month.
+- GET /api/account/saved-news, GET /api/account/saved-news/{slug}/status, POST/DELETE /api/account/saved-news/{slug} — private per-user reading list.
 - GET /api/news/feed — compact RSS source for the latest published stories.
 - GET /api/news/sitemap — compact paginated slugs and publication dates for sitemap generation.
 - Public SEO routes: /sitemap.xml, /robots.txt and /rss.xml.
@@ -117,6 +118,7 @@ Fact-check and legal-review records are bound to an exact article version. A rec
 - AI Gateway and provider adapters are available at /admin/ai; the supervised agent task workspace is /newsroom/ai; normalized role administration is /admin/rbac. AI is off by default, unknown-license models are blocked and no agent can publish. See docs/AI_GATEWAY_AND_AGENTS.md and docs/RBAC.md.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
 - Production backup, restore, readiness and worker-monitoring guidance is in docs/OPERATIONS.md; a validated PostgreSQL backup script is in scripts/backup-postgres.sh.
+- Logged-in readers can bookmark public articles from the reader and manage their private list at /account/saved.
 
 ## Project governance
 
