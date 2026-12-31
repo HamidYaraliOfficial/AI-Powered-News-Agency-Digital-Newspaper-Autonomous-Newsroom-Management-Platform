@@ -2357,6 +2357,19 @@ export type BreakingNewsAdminItem = {
   updated_at: string;
 };
 
+export type BreakingNewsEventDto = {
+  id: string;
+  breaking_news_item_id: string | null;
+  article_id: string | null;
+  actor_user_id: string | null;
+  actor_email: string | null;
+  event_type: "created" | "updated" | "deactivated";
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string;
+};
+
 export type BreakingNewsCreateInput = {
   article_id: string;
   priority: BreakingNewsPriority;
@@ -2367,6 +2380,10 @@ export type BreakingNewsCreateInput = {
 
 export async function getBreakingNewsForAdmin(): Promise<BreakingNewsAdminItem[]> {
   return request<BreakingNewsAdminItem[]>("/api/breaking-news/manage");
+}
+
+export async function getBreakingNewsHistory(itemId: string): Promise<BreakingNewsEventDto[]> {
+  return request<BreakingNewsEventDto[]>("/api/breaking-news/" + encodeURIComponent(itemId) + "/history");
 }
 
 export async function createBreakingNews(payload: BreakingNewsCreateInput): Promise<BreakingNewsAdminItem> {
