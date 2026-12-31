@@ -142,6 +142,13 @@ def test_manager_assigns_qualified_staff_and_assignee_completes_with_event_histo
         assert created.json()["status"] == "assigned"
         assert created.json()["priority"] == "high"
 
+        assignee_inbox = client.get("/api/notifications?unread_only=true", headers=assignee)
+        assert assignee_inbox.status_code == 200
+        assert assignee_inbox.json()["unread_count"] == 1
+        assert assignee_inbox.json()["items"][0]["notification_type"] == "assignment_created"
+        assert assignee_inbox.json()["items"][0]["resource_id"] == assignment_id
+        assert client.get("/api/notifications", headers=manager).json()["unread_count"] == 0
+
         duplicate = client.post(
             f"/api/news/{article_id}/assignments",
             headers=manager,
@@ -171,6 +178,15 @@ def test_manager_assigns_qualified_staff_and_assignee_completes_with_event_histo
         mine = client.get("/api/assignments/mine?status=completed", headers=assignee)
         assert mine.status_code == 200
         assert [row["id"] for row in mine.json()] == [assignment_id]
+
+        manager_inbox = client.get("/api/notifications?unread_only=true", headers=manager)
+        assert manager_inbox.status_code == 200
+        assert manager_inbox.json()["unread_count"] == 3
+        assert all(
+            item["notification_type"] == "assignment_status_changed"
+            and item["resource_id"] == assignment_id
+            for item in manager_inbox.json()["items"]
+        )
 
         events = client.get(f"/api/assignments/{assignment_id}/events", headers=assignee)
         assert events.status_code == 200
@@ -297,6 +313,13 @@ def test_assignment_manager_can_cancel_but_assignee_cannot_cancel_or_reopen_term
         )
         assert manager_cancel.status_code == 200
         assert manager_cancel.json()["status"] == "cancelled"
+        assignee_inbox = client.get("/api/notifications?unread_only=true", headers=assignee)
+        assert assignee_inbox.status_code == 200
+        assert any(
+            item["notification_type"] == "assignment_cancelled"
+            and item["resource_id"] == assignment_id
+            for item in assignee_inbox.json()["items"]
+        )
 
         reopen = client.patch(
             f"/api/assignments/{assignment_id}",
