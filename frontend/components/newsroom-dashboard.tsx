@@ -89,6 +89,11 @@ function statusLabel(status: string): string {
     disputed: "مورد اختلاف",
     cleared: "تأیید حقوقی",
     hold: "توقف حقوقی",
+    active: "فعال",
+    archived: "آرشیوشده",
+    superseded: "جایگزین‌شده",
+    unavailable: "غیرقابل دسترس",
+    needs_more_evidence: "نیازمند شواهد بیشتر",
   };
   return labels[status] ?? status;
 }
