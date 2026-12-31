@@ -8,10 +8,12 @@ import {
   NewsSearchResult,
   NewsSearchSuggestion,
   NewsTag,
+  ReporterPublicListItem,
   getPublicNewsArchive,
   getPublicNewsCategories,
   getPublicNewsSearchSuggestions,
   getPublicNewsTags,
+  getPublicReporterDirectory,
   searchPublishedNews,
 } from "@/lib/api";
 
@@ -19,7 +21,7 @@ type BrowserMode = "search" | "archive";
 type Filters = {
   q: string;
   category: string;
-  author_id: string;
+  author_slug: string;
   tag: string;
   content_type: string;
   from_date: string;
@@ -55,7 +57,7 @@ const CONTENT_TYPE_LABELS = Object.fromEntries(CONTENT_TYPES) as Record<string, 
 const INITIAL_FILTERS: Filters = {
   q: "",
   category: "",
-  author_id: "",
+  author_slug: "",
   tag: "",
   content_type: "",
   from_date: "",
@@ -72,6 +74,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
     category: initialCategorySlug ?? "",
   }));
   const [categories, setCategories] = useState<NewsCategoryItem[]>([]);
+  const [reporters, setReporters] = useState<ReporterPublicListItem[]>([]);
   const [tags, setTags] = useState<NewsTag[]>([]);
   const [archive, setArchive] = useState<NewsArchiveBucket[]>([]);
   const [result, setResult] = useState<NewsSearchResult | null>(null);
@@ -97,7 +100,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
       const response = await searchPublishedNews({
         q: nextFilters.q || undefined,
         category: nextFilters.category || undefined,
-        author_id: nextFilters.author_id || undefined,
+        author_slug: nextFilters.author_slug || undefined,
         tag: nextFilters.tag || undefined,
         content_type: nextFilters.content_type || undefined,
         from_date: nextFilters.from_date || undefined,
@@ -120,12 +123,18 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
 
   useEffect(() => {
     let active = true;
-    Promise.all([getPublicNewsCategories(), getPublicNewsArchive(), getPublicNewsTags()])
-      .then(([categoryRows, archiveRows, tagRows]) => {
+    Promise.all([
+      getPublicNewsCategories(),
+      getPublicNewsArchive(),
+      getPublicNewsTags(),
+      getPublicReporterDirectory(),
+    ])
+      .then(([categoryRows, archiveRows, tagRows, reporterRows]) => {
         if (!active) return;
         setCategories(categoryRows);
         setArchive(archiveRows);
         setTags(tagRows);
+        setReporters(reporterRows);
       })
       .catch(() => {
         if (active) setError("دریافت دسته‌بندی‌ها، برچسب‌ها یا آرشیو ممکن نشد.");
@@ -180,7 +189,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
   }
 
   const hasActiveFilters = Boolean(
-    filters.q || filters.category || filters.author_id || filters.tag ||
+    filters.q || filters.category || filters.author_slug || filters.tag ||
     filters.content_type || filters.from_date || filters.to_date || filters.year || filters.month,
   );
 
@@ -272,9 +281,16 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
                   </select>
                 </label>
                 <label>
-                  شناسهٔ خبرنگار
-                  <input dir="ltr" value={filters.author_id} onChange={(event) => setFilters({ ...filters, author_id: event.target.value.trim() })} placeholder="UUID خبرنگار" />
-                  <small>فیلتر شناسه‌ای؛ پروفایل عمومی خبرنگاران در ماژول جداگانه تکمیل می‌شود.</small>
+                  نویسنده / خبرنگار
+                  <select value={filters.author_slug} onChange={(event) => setFilters({ ...filters, author_slug: event.target.value })}>
+                    <option value="">همهٔ نویسندگان</option>
+                    {reporters.map((reporter) => (
+                      <option key={reporter.slug} value={reporter.slug}>
+                        {reporter.display_name}{reporter.job_title ? " · " + reporter.job_title : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <small>فقط پروفایل‌های عمومی تأییدشده در این فهرست قرار می‌گیرند.</small>
                 </label>
                 <label>
                   از تاریخ انتشار
