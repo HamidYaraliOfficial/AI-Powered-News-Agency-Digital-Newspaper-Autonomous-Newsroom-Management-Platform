@@ -900,6 +900,7 @@ class AIAgentTaskSummaryResponse(BaseModel):
     input_digest: str
     output_digest: str | None
     error_code: str | None
+    retry_of_task_id: str | None = None
     stop_requested_at: datetime | None = None
     stop_reason: str | None = None
     created_at: datetime
