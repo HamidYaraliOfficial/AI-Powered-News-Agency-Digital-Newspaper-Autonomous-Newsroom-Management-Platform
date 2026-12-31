@@ -84,7 +84,8 @@ The access JWT is returned in the response body and should be held in applicatio
 ### News and editorial workflow
 
 - GET /api/news — published stories only.
-- GET /api/news/{slug} — published article detail.
+- GET /api/news/{slug} — published article detail with a public correction banner when applicable.
+- GET /api/news/public-notice/{slug} — safe public correction/withdrawal/retraction notice; internal notes are not disclosed.
 - GET /api/news/categories — active categories.
 - GET /api/news/search — case-insensitive published-version search with category/year/month filters and pagination.
 - GET /api/news/archive — published article counts grouped by year/month.
