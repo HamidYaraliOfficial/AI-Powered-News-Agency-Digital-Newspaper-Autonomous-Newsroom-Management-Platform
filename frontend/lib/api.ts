@@ -969,6 +969,10 @@ export type AIAgentDefinitionDto = {
   supported_tasks: string[];
   allowed_roles: string[];
   allowed_tools: string[];
+  assigned_model_id: string | null;
+  daily_request_limit: number | null;
+  daily_token_limit: number | null;
+  monthly_budget_usd: number | null;
   enabled: boolean;
   prompt_version: number;
   created_at: string;
@@ -984,6 +988,7 @@ export type AIAgentTaskDto = {
   requires_human_review: boolean;
   attempts: number;
   retry_of_task_id: string | null;
+  selected_model_id: string | null;
   input_digest: string;
   output_digest: string | null;
   error_code: string | null;
@@ -1092,6 +1097,10 @@ export type AIAgentDefinitionCreatePayload = {
   supported_tasks: Array<"draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo">;
   allowed_roles: Array<"reporter" | "section_editor" | "editor_in_chief" | "super_admin" | "fact_checker" | "legal_reviewer">;
   allowed_tools?: string[];
+  assigned_model_id?: string | null;
+  daily_request_limit?: number | null;
+  daily_token_limit?: number | null;
+  monthly_budget_usd?: number | null;
   enabled?: boolean;
 };
 
