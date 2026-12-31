@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models import Base, User
+from app.models import AuditEvent, Base, User
 from app.role_cli import assign_staff_role
 from app.security import hash_password
 
@@ -27,6 +27,19 @@ def test_local_role_assignment_updates_existing_users_only():
 
             updated = assign_staff_role(db, "REPORTER@example.com", "reporter")
             assert updated.role == "reporter"
+
+            event = db.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.action == "identity.staff_role_assigned",
+                    AuditEvent.resource_id == updated.id,
+                )
+            )
+            assert event is not None
+            assert event.actor_type == "system"
+            assert event.metadata_json == {
+                "previous_role": "reader",
+                "new_role": "reporter",
+            }
 
             with pytest.raises(ValueError, match="super_admin role cannot be changed"):
                 assign_staff_role(db, "root@example.com", "reader")
