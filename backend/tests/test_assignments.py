@@ -81,7 +81,11 @@ def create_user(client, factory, roles, email, role_slug):
         user = db.scalar(select(User).where(User.email == email))
         assert user is not None
         user.role = role_slug
-        db.add(UserRole(user_id=user.id, role_id=roles[role_slug]))
+        current_role = db.scalar(select(UserRole).where(UserRole.user_id == user.id))
+        if current_role is None:
+            db.add(UserRole(user_id=user.id, role_id=roles[role_slug]))
+        else:
+            current_role.role_id = roles[role_slug]
         db.commit()
         user_id = user.id
     login = client.post(
@@ -243,7 +247,10 @@ def test_fact_check_and_legal_assignments_cannot_be_given_to_story_author():
     client, engine, factory, roles = setup_client()
     try:
         manager, _ = create_user(client, factory, roles, "assignment-manager-3@example.com", "section_editor")
-        author, author_id = create_user(client, factory, roles, "assignment-author-3@example.com", "reporter")
+        author, author_id = create_user(client, factory, roles, "assignment-author-3@example.com", "fact_checker")
+        with factory() as db:
+            db.add(UserRole(user_id=author_id, role_id=roles["legal_reviewer"]))
+            db.commit()
         article_id = create_article(factory, author_id, "independent-review-assignment")
 
         fact = client.post(
