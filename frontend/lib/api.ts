@@ -134,3 +134,74 @@ export async function getPublishedNewsArticle(slug: string): Promise<NewsPublicI
   });
   return parseResponse<NewsPublicItem>(response);
 }
+
+export type NewsDraftItem = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  body: string;
+  status: string;
+  current_version_number: number;
+  published_version_number: number | null;
+  author_user_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NewsDraftPayload = {
+  slug: string;
+  title: string;
+  subtitle?: string | null;
+  summary: string;
+  body: string;
+  category_id?: string | null;
+  edit_note?: string | null;
+};
+
+export async function getMyDrafts(): Promise<NewsDraftItem[]> {
+  return request<NewsDraftItem[]>("/api/news/drafts/mine");
+}
+
+export async function getEditorialQueue(
+  queueStatus: "submitted" | "approved" = "submitted",
+): Promise<NewsDraftItem[]> {
+  return request<NewsDraftItem[]>("/api/news/editorial/queue?status=" + encodeURIComponent(queueStatus));
+}
+
+export async function createNewsDraft(payload: NewsDraftPayload): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/drafts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function addNewsSource(
+  articleId: string,
+  payload: { title: string; url: string; source_type: string; note?: string },
+): Promise<{ id: string; article_id: string; title: string; url: string }> {
+  return request("/api/news/" + encodeURIComponent(articleId) + "/sources", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function submitNews(articleId: string): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/submit", { method: "POST" });
+}
+
+export async function decideNews(
+  articleId: string,
+  decision: "approved" | "revision_required" | "rejected",
+  note: string,
+): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/decision", {
+    method: "POST",
+    body: JSON.stringify({ decision, note }),
+  });
+}
+
+export async function publishNews(articleId: string): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/publish", { method: "POST" });
+}
