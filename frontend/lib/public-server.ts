@@ -4,6 +4,7 @@ import type {
   NewsPublicItem,
   ReporterPublicListItem,
   ReporterPublicProfile,
+  BreakingNewsPublicItem,
 } from "@/lib/api";
 
 const API_BASE =
@@ -119,4 +120,9 @@ export async function getServerReporters(): Promise<ReporterPublicListItem[]> {
 
 export async function getServerReporter(slug: string): Promise<ReporterPublicProfile> {
   return publicGet<ReporterPublicProfile>("/api/reporters/" + encodeURIComponent(slug));
+}
+
+
+export async function getServerBreakingNews(): Promise<BreakingNewsPublicItem[]> {
+  return publicGet<BreakingNewsPublicItem[]>("/api/breaking-news");
 }

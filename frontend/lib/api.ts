@@ -1669,3 +1669,66 @@ export async function saveReporterProfileForAdmin(
     body: JSON.stringify(payload),
   });
 }
+
+
+export type BreakingNewsPriority = "normal" | "important" | "urgent" | "critical";
+
+export type BreakingNewsPublicItem = {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  priority: BreakingNewsPriority;
+  starts_at: string;
+  ends_at: string | null;
+  published_at: string;
+};
+
+export type BreakingNewsAdminItem = {
+  id: string;
+  article_id: string;
+  article_slug: string;
+  article_title: string;
+  priority: BreakingNewsPriority;
+  is_active: boolean;
+  starts_at: string;
+  ends_at: string | null;
+  internal_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BreakingNewsCreateInput = {
+  article_id: string;
+  priority: BreakingNewsPriority;
+  starts_at: string | null;
+  ends_at: string | null;
+  internal_note: string | null;
+};
+
+export async function getBreakingNewsForAdmin(): Promise<BreakingNewsAdminItem[]> {
+  return request<BreakingNewsAdminItem[]>("/api/breaking-news/manage");
+}
+
+export async function createBreakingNews(payload: BreakingNewsCreateInput): Promise<BreakingNewsAdminItem> {
+  return request<BreakingNewsAdminItem>("/api/breaking-news", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateBreakingNews(
+  id: string,
+  payload: Partial<Pick<BreakingNewsAdminItem, "priority" | "starts_at" | "ends_at" | "is_active" | "internal_note">>,
+): Promise<BreakingNewsAdminItem> {
+  return request<BreakingNewsAdminItem>("/api/breaking-news/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateBreakingNews(id: string): Promise<BreakingNewsAdminItem> {
+  return request<BreakingNewsAdminItem>("/api/breaking-news/" + encodeURIComponent(id), {
+    method: "DELETE",
+  });
+}

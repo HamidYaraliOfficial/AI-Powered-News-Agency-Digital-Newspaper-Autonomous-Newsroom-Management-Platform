@@ -1,6 +1,6 @@
 import { CategoryNavigation } from "@/components/category-navigation";
 import { NewsletterSignup } from "@/components/newsletter-signup";
-import { getServerHomepage, getServerNewsCategories, getServerNewsFeed } from "@/lib/public-server";
+import { getServerBreakingNews, getServerHomepage, getServerNewsCategories, getServerNewsFeed } from "@/lib/public-server";
 
 const breakingLabels: Record<string, string> = {
   normal: "خبر فوری",
@@ -10,10 +10,11 @@ const breakingLabels: Record<string, string> = {
 };
 
 export default async function HomePage() {
-  const [articles, categories, homepage] = await Promise.all([
+  const [articles, categories, homepage, breakingItems] = await Promise.all([
     getServerNewsFeed(100).catch(() => []),
     getServerNewsCategories().catch(() => []),
     getServerHomepage().catch(() => null),
+    getServerBreakingNews().catch(() => []),
   ]);
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
   const configuredSections = homepage?.sections ?? [];
@@ -44,6 +45,15 @@ export default async function HomePage() {
     }));
 
   const breakingStory = breakingSection?.stories[0];
+  const liveBreaking = breakingItems[0];
+  const breakingHeadline = liveBreaking ?? breakingStory ?? (!homepage ? articles[0] : null);
+  const breakingPriority = liveBreaking?.priority ?? breakingSection?.breaking_priority ?? "normal";
+  const breakingLabels: Record<string, string> = {
+    normal: "خبر",
+    important: "خبر مهم",
+    urgent: "فوری",
+    critical: "بحرانی",
+  };
   const today = new Intl.DateTimeFormat("fa-IR", {
     dateStyle: "full",
     timeZone: "Asia/Tehran",
@@ -69,25 +79,16 @@ export default async function HomePage() {
         </div>
       </header>
 
-      {homepage ? (
-        breakingStory ? (
-          <div className="breaking-line" data-priority={breakingSection?.breaking_priority ?? "normal"}>
-            <strong>{breakingLabels[breakingSection?.breaking_priority ?? "normal"]}</strong>
-            <a href={"/news/" + breakingStory.slug}>{breakingStory.title}</a>
-          </div>
-        ) : null
+      {breakingHeadline ? (
+        <div className="breaking-line" data-priority={breakingPriority}>
+          <strong>{breakingLabels[breakingPriority] ?? "خبر فوری"}</strong>
+          <a href={"/news/" + breakingHeadline.slug}>{breakingHeadline.title}</a>
+        </div>
       ) : (
-        lead ? (
-          <div className="breaking-line">
-            <strong>آخرین خبر</strong>
-            <a href={"/news/" + lead.slug}>{lead.title}</a>
-          </div>
-        ) : (
-          <div className="breaking-line">
-            <strong>تحریریهٔ دیدبان</strong>
-            <span>هنوز خبری منتشر نشده است؛ پس از تکمیل بررسی‌ها، خبرها در این صفحه نمایش داده می‌شوند.</span>
-          </div>
-        )
+        <div className="breaking-line">
+          <strong>تحریریهٔ دیدبان</strong>
+          <span>هنوز خبر فوری فعالی وجود ندارد؛ خبرهای منتشرشده پس از تأیید تحریریه نمایش داده می‌شوند.</span>
+        </div>
       )}
 
       {lead ? (
