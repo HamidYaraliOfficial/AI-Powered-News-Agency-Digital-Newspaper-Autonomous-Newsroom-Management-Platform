@@ -101,6 +101,9 @@ class NewsPublicResponse(BaseModel):
     published_at: datetime
     author_user_id: str
     version_number: int
+    public_notice_type: str | None = None
+    public_notice: str | None = None
+    public_notice_at: datetime | None = None
 
 
 class NewsVersionResponse(BaseModel):
@@ -663,3 +666,12 @@ class SavedNewsStatusResponse(BaseModel):
     saved: bool
     saved_at: datetime | None = None
     message: str
+
+
+
+class NewsPublicNoticeResponse(BaseModel):
+    slug: str
+    notice_type: str
+    message: str
+    notice_at: datetime
+    public_version_number: int | None
