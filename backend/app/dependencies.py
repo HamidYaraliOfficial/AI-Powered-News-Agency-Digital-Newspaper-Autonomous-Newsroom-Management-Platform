@@ -61,3 +61,53 @@ def require_roles(*allowed_roles: str) -> Callable:
         return user
 
     return role_guard
+
+
+
+def require_roles(*allowed_roles: str):
+    """Require at least one active normalized role, with legacy primary-role fallback."""
+    from fastapi import Depends, HTTPException, status
+    from sqlalchemy.orm import Session
+    from app.database import get_db
+    from app.rbac_service import active_role_slugs
+
+    allowed = set(allowed_roles)
+
+    def dependency(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> User:
+        if not active_role_slugs(db, user).intersection(allowed):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient role privileges",
+            )
+        return user
+
+    return dependency
+
+
+def require_permissions(*permission_slugs: str):
+    """Require every named permission granted through active normalized roles."""
+    from fastapi import Depends, HTTPException, status
+    from sqlalchemy.orm import Session
+    from app.database import get_db
+    from app.rbac_service import active_permission_slugs
+
+    required = set(permission_slugs)
+
+    def dependency(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> User:
+        if user.role == "super_admin":
+            return user
+        granted = active_permission_slugs(db, user)
+        if not required.issubset(granted):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+        return user
+
+    return dependency
