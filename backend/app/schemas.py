@@ -252,3 +252,45 @@ class PasswordResetRequest(BaseModel):
 
 class GenericMessageResponse(BaseModel):
     message: str
+
+
+
+class MfaChallengeResponse(BaseModel):
+    mfa_required: bool = True
+    challenge_token: str
+    expires_in: int
+
+
+class MfaLoginRequest(BaseModel):
+    challenge_token: str = Field(min_length=32, max_length=4096)
+    code: str = Field(min_length=6, max_length=32)
+
+
+class MfaSetupRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class MfaSetupResponse(BaseModel):
+    secret: str
+    provisioning_uri: str
+    expires_in: int
+
+
+class MfaEnableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=8)
+
+
+class MfaDisableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=32)
+
+
+class MfaRecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
+    message: str
+
+
+class MfaStatusResponse(BaseModel):
+    enabled: bool
+    remaining_recovery_codes: int

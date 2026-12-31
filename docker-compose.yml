@@ -33,6 +33,7 @@ services:
       JWT_ISSUER: newsroom-api
       JWT_AUDIENCE: newsroom-client
       TIP_PII_ENCRYPTION_KEY: ${TIP_PII_ENCRYPTION_KEY:-}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       REDIS_URL: redis://redis:6379/0
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
       SMTP_HOST: ${SMTP_HOST:-}
