@@ -13,6 +13,7 @@ import {
   createNewsDraft,
   decideNews,
   getEditorialQueue,
+  getLifecycleNews,
   getMyDrafts,
   NewsDraftItem,
   NewsEditorialDetail,
@@ -95,6 +96,7 @@ export function NewsroomDashboard() {
   const [mine, setMine] = useState<NewsDraftItem[]>([]);
   const [pending, setPending] = useState<NewsDraftItem[]>([]);
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
+  const [lifecycleItems, setLifecycleItems] = useState<NewsDraftItem[]>([]);
   const [factQueue, setFactQueue] = useState<NewsDraftItem[]>([]);
   const [legalQueue, setLegalQueue] = useState<NewsDraftItem[]>([]);
   const [riskLevel, setRiskLevel] = useState<NewsRiskLevel>("routine");
@@ -144,17 +146,20 @@ export function NewsroomDashboard() {
     setMine(ownItems);
 
     if (EDITOR_ROLES.includes(currentUser.role)) {
-      const [submittedItems, approvedItems, tipItems] = await Promise.all([
+      const [submittedItems, approvedItems, tipItems, lifecycleRows] = await Promise.all([
         getEditorialQueue("submitted"),
         getEditorialQueue("approved"),
         getNewsTipInbox(),
+        getLifecycleNews(),
       ]);
       setPending(submittedItems);
       setApproved(approvedItems);
       setTips(tipItems);
+      setLifecycleItems(lifecycleRows);
     } else {
       setPending([]);
       setApproved([]);
+      setLifecycleItems([]);
       setTips([]);
     }
 
@@ -902,6 +907,35 @@ export function NewsroomDashboard() {
         </section>
       )}
 
+
+
+      {canReview && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Publication lifecycle</span><h2>مدیریت خبرهای منتشرشده و اصلاحیه‌ها</h2></div>
+            <span className="newsroom-count">{lifecycleItems.length} پرونده</span>
+          </div>
+          {lifecycleItems.length === 0 ? <p className="news-empty">خبر زمان‌بندی‌شده، منتشرشده یا نیازمند پیگیری lifecycle وجود ندارد.</p> : (
+            <div className="newsroom-list">
+              {lifecycleItems.map((item) => (
+                <article className="newsroom-review-item" key={item.id}>
+                  <div>
+                    <span className={"newsroom-status status-" + item.status}>{statusLabel(item.status)}</span>
+                    <h3>{item.title}</h3>
+                    <p>{item.summary}</p>
+                    <small>
+                      نسخهٔ جاری {item.current_version_number}
+                      {item.published_version_number === null ? "" : " · نسخهٔ عمومی " + item.published_version_number}
+                      {item.scheduled_publish_at ? " · " + new Date(item.scheduled_publish_at).toLocaleString("fa-IR") : ""}
+                    </small>
+                  </div>
+                  <button type="button" disabled={busy} onClick={() => showEditorialDetail(item.id)}>پرونده و timeline</button>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {canPublish && (
         <section className="newsroom-panel">
