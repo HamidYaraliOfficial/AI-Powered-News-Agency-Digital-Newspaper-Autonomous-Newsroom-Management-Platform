@@ -99,7 +99,9 @@ def test_postgres_workers_claim_distinct_tasks_with_skip_locked(monkeypatch):
                 enabled=True,
                 prompt_version=1,
             )
-            db.add_all([user, provider, model, agent])
+            db.add(user)
+            db.flush()
+            db.add_all([provider, model, agent])
             db.flush()
             policy = AIGatewayPolicy(
                 id="default",
