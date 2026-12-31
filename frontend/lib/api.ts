@@ -302,3 +302,40 @@ export async function updateNewsTipStatus(
     }),
   });
 }
+
+export type NewsEditorialDetail = {
+  article: NewsDraftItem;
+  versions: Array<{
+    version_number: number;
+    title: string;
+    subtitle: string | null;
+    summary: string;
+    body: string;
+    edit_note: string | null;
+    created_by_user_id: string;
+    created_at: string;
+  }>;
+  sources: Array<{
+    id: string;
+    title: string;
+    url: string;
+    source_type: string;
+    note: string | null;
+    created_by_user_id: string;
+    created_at: string;
+  }>;
+  approvals: Array<{
+    id: string;
+    version_number: number;
+    approver_user_id: string;
+    decision: string;
+    note: string | null;
+    created_at: string;
+  }>;
+};
+
+export async function getNewsEditorialDetail(articleId: string): Promise<NewsEditorialDetail> {
+  return request<NewsEditorialDetail>(
+    "/api/news/" + encodeURIComponent(articleId) + "/editorial-detail",
+  );
+}
