@@ -887,6 +887,7 @@ class NewsletterSubscription(Base):
     verification_token_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     verification_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     unsubscribe_token_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    unsubscribe_token_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

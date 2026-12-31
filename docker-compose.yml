@@ -151,6 +151,32 @@ services:
     restart: unless-stopped
 
 
+  newsletter-worker:
+    build: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-development-secret-change-this-before-production-1234}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-newsroom}:${POSTGRES_PASSWORD:-local-development-only}@db:5432/${POSTGRES_DB:-newsroom}
+      JWT_ISSUER: newsroom-api
+      JWT_AUDIENCE: newsroom-client
+      NEWSLETTER_PII_ENCRYPTION_KEY: ${NEWSLETTER_PII_ENCRYPTION_KEY:-}
+      NEWSLETTER_WORKER_POLL_SECONDS: ${NEWSLETTER_WORKER_POLL_SECONDS:-15}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      REDIS_URL: redis://redis:6379/0
+    command: ["python", "-m", "app.newsletter_worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+
 volumes:
   postgres_data:
   redis_data:

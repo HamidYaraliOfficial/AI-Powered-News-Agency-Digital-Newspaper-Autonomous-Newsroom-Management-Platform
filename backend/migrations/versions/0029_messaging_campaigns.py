@@ -13,6 +13,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.add_column("newsletter_subscriptions", sa.Column("unsubscribe_token_ciphertext", sa.Text(), nullable=True))
     op.create_table(
         "notification_preferences",
         sa.Column("user_id", sa.String(length=36), primary_key=True),
@@ -156,6 +157,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_column("newsletter_subscriptions", "unsubscribe_token_ciphertext")
     connection = op.get_bind()
     for permission in connection.execute(
         sa.text("SELECT id FROM permissions WHERE slug IN ('staff_messages.use','newsletter.manage')")

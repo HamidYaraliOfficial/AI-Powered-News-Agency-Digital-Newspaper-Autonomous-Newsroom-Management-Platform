@@ -4,11 +4,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, UserNotification, utc_now
+from app.models import NotificationPreference, User, UserNotification, utc_now
 from app.schemas import (
     UserNotificationActionResponse,
     UserNotificationListResponse,
     UserNotificationResponse,
+    NotificationPreferencesResponse,
+    NotificationPreferencesUpdateRequest,
 )
 
 
@@ -106,4 +108,52 @@ def mark_all_notifications_read(
     return UserNotificationActionResponse(
         updated_count=count,
         message="Unread notifications marked as read.",
+    )
+
+
+
+@router.get("/preferences", response_model=NotificationPreferencesResponse)
+def get_notification_preferences(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> NotificationPreferencesResponse:
+    preferences = db.get(NotificationPreference, user.id)
+    if preferences is None:
+        preferences = NotificationPreference(user_id=user.id)
+        db.add(preferences)
+        db.commit()
+        db.refresh(preferences)
+    return NotificationPreferencesResponse(
+        assignment_notifications=preferences.assignment_notifications,
+        feedback_notifications=preferences.feedback_notifications,
+        message_notifications=preferences.message_notifications,
+        updated_at=preferences.updated_at,
+    )
+
+
+@router.put("/preferences", response_model=NotificationPreferencesResponse)
+def update_notification_preferences(
+    payload: NotificationPreferencesUpdateRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> NotificationPreferencesResponse:
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one notification preference must be provided")
+    if any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="Notification preferences cannot be null")
+    preferences = db.get(NotificationPreference, user.id)
+    if preferences is None:
+        preferences = NotificationPreference(user_id=user.id)
+        db.add(preferences)
+    for field, value in changes.items():
+        setattr(preferences, field, value)
+    preferences.updated_at = utc_now()
+    db.commit()
+    db.refresh(preferences)
+    return NotificationPreferencesResponse(
+        assignment_notifications=preferences.assignment_notifications,
+        feedback_notifications=preferences.feedback_notifications,
+        message_notifications=preferences.message_notifications,
+        updated_at=preferences.updated_at,
     )

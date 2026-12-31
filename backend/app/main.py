@@ -12,6 +12,8 @@ from app.homepage import router as homepage_router
 from app.breaking_news import router as breaking_news_router
 from app.reporters import router as reporters_router
 from app.reader_feedback import router as reader_feedback_router
+from app.staff_messages import router as staff_messages_router
+from app.newsletter_campaigns import router as newsletter_campaigns_router
 from app.media_rights import router as media_rights_router
 from app.news import router as news_router
 from app.newsletter import router as newsletter_router
@@ -46,6 +48,8 @@ app.include_router(ai_tasks_router)
 app.include_router(news_router)
 app.include_router(reporters_router)
 app.include_router(reader_feedback_router)
+app.include_router(staff_messages_router)
+app.include_router(newsletter_campaigns_router)
 app.include_router(media_rights_router)
 app.include_router(breaking_news_router)
 app.include_router(homepage_router)

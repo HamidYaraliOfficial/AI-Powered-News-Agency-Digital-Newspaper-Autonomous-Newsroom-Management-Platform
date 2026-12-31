@@ -107,6 +107,8 @@ def subscribe_to_newsletter(
             verification_token_digest=_token_digest(verification_token),
             verification_expires_at=now + timedelta(hours=24),
             unsubscribe_token_digest=_token_digest(unsubscribe_token),
+            unsubscribe_token_ciphertext=_newsletter_cipher().encrypt(unsubscribe_token.encode("utf-8")).decode("ascii"),
+            unsubscribe_token_ciphertext=_newsletter_cipher().encrypt(unsubscribe_token.encode("utf-8")).decode("ascii"),
             consent_at=now,
             confirmed_at=None,
             unsubscribed_at=None,
@@ -120,6 +122,8 @@ def subscribe_to_newsletter(
         subscription.verification_token_digest = _token_digest(verification_token)
         subscription.verification_expires_at = now + timedelta(hours=24)
         subscription.unsubscribe_token_digest = _token_digest(unsubscribe_token)
+        subscription.unsubscribe_token_ciphertext = _newsletter_cipher().encrypt(unsubscribe_token.encode("utf-8")).decode("ascii")
+        subscription.unsubscribe_token_ciphertext = _newsletter_cipher().encrypt(unsubscribe_token.encode("utf-8")).decode("ascii")
         subscription.consent_at = now
         subscription.confirmed_at = None
         subscription.unsubscribed_at = None
@@ -168,6 +172,7 @@ def subscribe_to_newsletter(
             subscription.verification_token_digest = None
             subscription.verification_expires_at = None
             subscription.unsubscribe_token_digest = None
+            subscription.unsubscribe_token_ciphertext = None
             subscription.updated_at = utc_now()
             add_audit_event(
                 db,
@@ -256,6 +261,7 @@ def unsubscribe_from_newsletter(
     subscription.verification_token_digest = None
     subscription.verification_expires_at = None
     subscription.unsubscribe_token_digest = None
+    subscription.unsubscribe_token_ciphertext = None
     subscription.updated_at = now
     add_audit_event(
         db,
