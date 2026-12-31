@@ -18,7 +18,7 @@ BLOCK = re.compile(re.escape(START) + r"[\s\S]*?" + re.escape(END) + r"\s*")
 
 
 def calculate_progress(roadmap_text: str) -> tuple[int, int, int]:
-    heading = re.search(r"^## Phases\\s*$", roadmap_text, flags=re.MULTILINE)
+    heading = re.search(r"^## Phases\s*$", roadmap_text, flags=re.MULTILINE)
     if heading is None:
         raise ValueError("ROADMAP.md does not contain an actual '## Phases' heading")
     phase_ledger = roadmap_text[heading.end():]
