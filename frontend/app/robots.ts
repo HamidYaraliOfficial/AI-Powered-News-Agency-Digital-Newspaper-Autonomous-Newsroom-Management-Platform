@@ -17,6 +17,8 @@ export default function robots(): MetadataRoute.Robots {
           "/submit-tip",
           "/verify-email",
           "/reset-password",
+          "/newsletter/confirm",
+          "/newsletter/unsubscribe",
         ],
       },
     ],
