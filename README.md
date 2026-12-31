@@ -23,8 +23,9 @@ Requirements: Python 3.12+, Node.js 20+, Docker Compose (recommended).
 
 ~~~bash
 cp .env.example .env
-# Generate a dedicated Fernet key and place it in TIP_PII_ENCRYPTION_KEY in .env
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Generate two independent Fernet keys; do not reuse one key for both purposes.
+python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('MFA_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
+# Store the generated values in .env.
 docker compose up --build
 ~~~
 
@@ -69,13 +70,16 @@ npm run dev
 
 ### Authentication
 
-- POST /api/auth/register
-- POST /api/auth/login
-- POST /api/auth/refresh
-- POST /api/auth/logout
-- GET /api/auth/me
+- POST /api/auth/register and POST /api/auth/login
+- POST /api/auth/login/mfa — finish an MFA challenge with TOTP or a one-time recovery code
+- POST /api/auth/verify-email and POST /api/auth/verification/resend
+- POST /api/auth/password/forgot and POST /api/auth/password/reset
+- POST /api/auth/refresh, POST /api/auth/logout and GET /api/auth/me
+- GET /api/auth/sessions, DELETE /api/auth/sessions/{id}, POST /api/auth/sessions/revoke-all
+- POST /api/auth/mfa/setup, POST /api/auth/mfa/enable, GET /api/auth/mfa/status
+- POST /api/auth/mfa/recovery-codes and POST /api/auth/mfa/disable
 
-The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. Email verification and one-time password-reset flows use expiring, digest-only tokens delivered through SMTP. Users can inspect and revoke their own sessions. See docs/AUTHENTICATION.md.
+The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. Email verification and one-time password-reset flows use expiring, digest-only tokens delivered through SMTP. Users can inspect and revoke their own sessions. Optional TOTP MFA stores the authenticator secret encrypted, issues one-time recovery codes as digests, requires a short-lived single-use login challenge, and rejects replayed TOTP counters. Account pages are available at /account/security and /account/mfa. See docs/AUTHENTICATION.md.
 
 ### News and editorial workflow
 
@@ -98,9 +102,9 @@ The initial state machine and its limitations are documented in docs/NEWS_WORKFL
 
 - Never commit .env, provider credentials, signing keys or production secrets.
 - Production requires REDIS_URL for distributed limits on public tip submission and tracking. If Redis is unavailable in production, those endpoints fail closed.
-- Keep TIP_PII_ENCRYPTION_KEY outside GitHub. It encrypts tip identity and content fields; losing or rotating it without a re-encryption plan makes those encrypted fields unreadable.
-- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true and an HTTPS PUBLIC_APP_URL before deployment.
-- The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, distributed rate limiting, full RBAC, audit trails and production operational hardening remain open.
+- Keep TIP_PII_ENCRYPTION_KEY and MFA_ENCRYPTION_KEY separate and outside GitHub. The first encrypts confidential tip fields; the second encrypts authenticator secrets. Losing either key without a recovery/rotation plan makes its protected data unreadable.
+- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, REDIS_URL, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true, MFA_ENCRYPTION_KEY, TIP_PII_ENCRYPTION_KEY and an HTTPS PUBLIC_APP_URL before deployment.
+- MFA, email verification, password reset, distributed rate limiting, initial audit events and session controls are implemented and covered by CI. Full RBAC, broad audit coverage, formal account lockout, PostgreSQL concurrency verification, key rotation and production operational hardening remain open.
 - A source URL being recorded does not prove that its content is accurate. The Fact Checking workflow remains a planned subsystem.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
 

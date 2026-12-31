@@ -47,11 +47,16 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Revoke all active sessions after a password reset.
 - [x] Add per-IP and per-account login rate limiting in Production.
 - [x] Add device/session listing and user-initiated session revocation.
-- [ ] Implement MFA and recovery codes.
+- [x] Implement TOTP MFA enrollment with encrypted pending/active secrets.
+- [x] Add short-lived, single-use MFA login challenges and replay-protected TOTP counters.
+- [x] Add single-use digest-only recovery codes and recovery-code regeneration.
+- [x] Add MFA disable with password plus TOTP proof and revoke all sessions.
+- [x] Add account MFA settings and MFA challenge form to the frontend.
 - [x] Add Redis-backed distributed rate limiting for registration, login, verification, password reset and public tip flows.
 - [ ] Add account lockout policy and abuse monitoring.
 - [ ] Replace the starter single-role field with full RBAC/permission and resource-level authorization.
-- [ ] Add audit events for all security-sensitive actions.
+- [x] Add audit events for key authentication, session, MFA, editorial and tip actions.
+- [ ] Expand audit coverage to every security-sensitive action and administrative role change.
 - [ ] Complete production secret management, key rotation and session concurrency tests on PostgreSQL.
 
 ### Phase 3 — Public digital newspaper
@@ -147,9 +152,9 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin and staff-role CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, an initial version-bound editorial approval/publish flow, and a role-aware newsroom web workspace, plus encrypted public news-tip intake and status tracking. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, public news list/detail routes, a version-bound editorial approval/publish flow, a reviewer dossier, encrypted public news-tip intake, Redis-backed rate limiting, and an initial audit feed. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
 
-This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, MFA, abuse controls, audit trails, source verification, fact/legal review, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
+This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, stronger abuse controls, comprehensive audit coverage, source verification, fact/legal review, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
 
 ## Change log
 
