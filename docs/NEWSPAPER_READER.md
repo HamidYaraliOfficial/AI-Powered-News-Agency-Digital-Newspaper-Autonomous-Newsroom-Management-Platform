@@ -58,7 +58,7 @@ Search and archive are public and do not require a login. Administrative and dra
 
 ## Current limitations
 
-- Search uses case-insensitive SQL LIKE matching rather than a dedicated full-text index. Relevance ranking, stemming, typo tolerance and multilingual morphology are not included.
+- Search uses case-insensitive SQL substring matching rather than a dedicated full-text index. Bounded typo suggestions are available for zero-result queries using a small vocabulary from recent published titles; they are suggestions only and never run an implicit corrected search. Language-aware stemming, transliteration, synonym expansion and multilingual morphology are not included.
 - The RSS feed currently exposes the latest 100 published items. Sitemap reads compact public metadata in batches of 1,000.
 - Related stories, tags, view counts, personalized feeds, bookmarks, comments, newsletters, subscriptions and paywalls are not implemented.
 - SEO structured data, sitemap, RSS, canonical URLs, media galleries, video/audio player and accessible long-form reading controls remain open roadmap items.
