@@ -7,7 +7,7 @@ import sqlalchemy as sa
 
 
 revision = "0015_normalized_rbac"
-down_revision = "0014_news_lifecycle_published_event"
+down_revision = "0014_lifecycle_published"
 branch_labels = None
 depends_on = None
 
