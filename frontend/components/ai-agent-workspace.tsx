@@ -8,6 +8,7 @@ import {
   ApiError,
   ApiUser,
   cancelAIAgentTask,
+  createNewsDraft,
   createAIAgentTask,
   executeAIAgentTask,
   getAIAgentTasks,
@@ -57,6 +58,10 @@ export function AIAgentWorkspace() {
   const [content, setContent] = useState("");
   const [instruction, setInstruction] = useState("");
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftSlug, setDraftSlug] = useState("");
+  const [draftSummary, setDraftSummary] = useState("");
+  const [createdDraftId, setCreatedDraftId] = useState<string | null>(null);
 
   async function loadWorkspace() {
     const [availableAgents, taskRows] = await Promise.all([
@@ -154,6 +159,34 @@ export function AIAgentWorkspace() {
       await loadWorkspace();
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "لغو task انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+
+  async function convertOutputToDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTaskInfo?.output_text) return;
+    setBusy(true);
+    setMessage("");
+    setCreatedDraftId(null);
+    try {
+      const draft = await createNewsDraft({
+        slug: draftSlug,
+        title: draftTitle,
+        summary: draftSummary,
+        body: selectedTaskInfo.output_text,
+        edit_note: "AI-assisted draft; requires human source attribution and fact-check review.",
+      });
+      setCreatedDraftId(draft.id);
+      setDraftTitle("");
+      setDraftSlug("");
+      setDraftSummary("");
+      setMessage("پیش‌نویس ذخیره شد؛ پیش از ارسال باید منبع نسخهٔ جاری را ثبت و متن را بازبینی کنید.");
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "تبدیل خروجی به پیش‌نویس انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -325,6 +358,25 @@ export function AIAgentWorkspace() {
             <p className="news-empty">هنوز خروجی برای این task ثبت نشده است.</p>
           )}
           {selectedTaskInfo.error_code && <p className="ai-task-error">کد خطا: <code dir="ltr">{selectedTaskInfo.error_code}</code></p>}
+
+          <section className="ai-convert-draft">
+            <h3>تبدیل خروجی به پیش‌نویس تحریریه</h3>
+            <p>این عملیات فقط draft می‌سازد. هیچ منبعی اضافه، بررسی یا تأیید نمی‌شود؛ برای submit باید منبع همین نسخه را ثبت کنید.</p>
+            <form className="ai-form-grid" onSubmit={convertOutputToDraft}>
+              <label>عنوان خبر
+                <input required minLength={8} maxLength={300} value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)} />
+              </label>
+              <label>Slug انگلیسی
+                <input required dir="ltr" pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={3} maxLength={160} value={draftSlug} onChange={(event) => setDraftSlug(event.target.value)} placeholder="news-draft-slug" />
+              </label>
+              <label className="full-span">خلاصهٔ خبر
+                <textarea required minLength={20} maxLength={3000} rows={3} value={draftSummary} onChange={(event) => setDraftSummary(event.target.value)} />
+              </label>
+              <button className="newsroom-primary-button" type="submit" disabled={busy}>ذخیره به‌عنوان draft</button>
+            </form>
+            {createdDraftId && <p className="ai-resolved-model">شناسهٔ پیش‌نویس: <code dir="ltr">{createdDraftId}</code> · <a href="/newsroom">بازکردن میز تحریریه</a></p>}
+          </section>
+
           <div className="editorial-version-list">
             {selectedTaskInfo.runs.map((run) => (
               <article key={run.id}>
