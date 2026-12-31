@@ -56,9 +56,9 @@ def create_staff(client, factory, email, role="reporter"):
 def test_staff_conversations_are_member_scoped_and_create_private_notifications():
     client, engine, factory = setup_client()
     try:
-        sender_id, sender = create_staff(client, factory, "message-sender@example.test")
-        recipient_id, recipient = create_staff(client, factory, "message-recipient@example.test")
-        outsider_id, outsider = create_staff(client, factory, "message-outsider@example.test")
+        sender_id, sender = create_staff(client, factory, "message-sender@example.com")
+        recipient_id, recipient = create_staff(client, factory, "message-recipient@example.com")
+        outsider_id, outsider = create_staff(client, factory, "message-outsider@example.com")
 
         directory = client.get("/api/staff-messages/staff", headers=sender)
         assert directory.status_code == 200, directory.text
@@ -121,8 +121,8 @@ def test_staff_conversations_are_member_scoped_and_create_private_notifications(
 def test_notification_preferences_control_staff_message_alerts():
     client, engine, factory = setup_client()
     try:
-        sender_id, sender = create_staff(client, factory, "message-prefs-sender@example.test")
-        recipient_id, recipient = create_staff(client, factory, "message-prefs-recipient@example.test")
+        sender_id, sender = create_staff(client, factory, "message-prefs-sender@example.com")
+        recipient_id, recipient = create_staff(client, factory, "message-prefs-recipient@example.com")
         thread = client.post(
             "/api/staff-messages/threads",
             headers=sender,
@@ -158,12 +158,12 @@ def test_reader_cannot_open_or_enumerate_staff_conversations():
     client, engine, factory = setup_client()
     try:
         response = client.post("/api/auth/register", json={
-            "email": "message-reader@example.test",
+            "email": "message-reader@example.com",
             "password": "a-long-message-reader-password",
         })
         assert response.status_code == 201
         login = client.post("/api/auth/login", json={
-            "email": "message-reader@example.test",
+            "email": "message-reader@example.com",
             "password": "a-long-message-reader-password",
         })
         headers = {"Authorization": "Bearer " + login.json()["access_token"]}

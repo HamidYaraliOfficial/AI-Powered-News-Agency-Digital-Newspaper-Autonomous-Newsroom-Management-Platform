@@ -88,8 +88,8 @@ def seed_published_story(factory, author_id, slug="campaign-story"):
 def test_campaign_authorization_selection_schedule_and_cancel():
     client, engine, factory = setup_client()
     try:
-        user_id, editor = create_user(client, factory, "newsletter-editor@example.test", "editor_in_chief")
-        _, reader = create_user(client, factory, "newsletter-reader@example.test", "reader")
+        user_id, editor = create_user(client, factory, "newsletter-editor@example.com", "editor_in_chief")
+        _, reader = create_user(client, factory, "newsletter-reader@example.com", "reader")
         seed_published_story(factory, user_id)
 
         denied = client.get("/api/newsletter/campaigns", headers=reader)
@@ -142,7 +142,7 @@ def test_worker_sends_only_confirmed_active_subscribers_and_deduplicates_deliver
     now = datetime.now(timezone.utc)
     try:
         with factory() as db:
-            author = User(email="campaign-author@example.test", password_hash="not-used", role="reporter")
+            author = User(email="campaign-author@example.com", password_hash="not-used", role="reporter")
             db.add(author)
             db.flush()
             article = NewsArticle(
@@ -160,16 +160,16 @@ def test_worker_sends_only_confirmed_active_subscribers_and_deduplicates_deliver
                 content_type="news", edit_note="worker test", created_by_user_id=author.id,
             ))
             db.add(NewsletterSubscription(
-                email_digest=_email_digest("active-reader@example.test"),
-                email_ciphertext=_encrypt_email("active-reader@example.test"),
+                email_digest=_email_digest("active-reader@example.com"),
+                email_ciphertext=_encrypt_email("active-reader@example.com"),
                 status="active", verification_token_digest=None, verification_expires_at=None,
                 unsubscribe_token_digest=None, unsubscribe_token_ciphertext=None,
                 consent_at=now, confirmed_at=now, unsubscribed_at=None,
                 created_at=now, updated_at=now,
             ))
             db.add(NewsletterSubscription(
-                email_digest=_email_digest("pending-reader@example.test"),
-                email_ciphertext=_encrypt_email("pending-reader@example.test"),
+                email_digest=_email_digest("pending-reader@example.com"),
+                email_ciphertext=_encrypt_email("pending-reader@example.com"),
                 status="pending", verification_token_digest="pending", verification_expires_at=now,
                 unsubscribe_token_digest=None, unsubscribe_token_ciphertext=None,
                 consent_at=now, confirmed_at=None, unsubscribed_at=None,
@@ -189,11 +189,11 @@ def test_worker_sends_only_confirmed_active_subscribers_and_deduplicates_deliver
         assert processed == 1
         assert len(sent) == 1
         recipient, subject, body = sent[0]
-        assert recipient == "active-reader@example.test"
+        assert recipient == "active-reader@example.com"
         assert subject == "Selected stories"
         assert "Worker selected story" in body
         assert "/newsletter/unsubscribe?token=" in body
-        assert "pending-reader@example.test" not in body
+        assert "pending-reader@example.com" not in body
 
         with factory() as db:
             campaign = db.scalar(select(NewsletterCampaign))
@@ -203,7 +203,7 @@ def test_worker_sends_only_confirmed_active_subscribers_and_deduplicates_deliver
             assert len(deliveries) == 1
             assert deliveries[0].status == "sent"
             subscription = db.scalar(select(NewsletterSubscription).where(
-                NewsletterSubscription.email_digest == _email_digest("active-reader@example.test")
+                NewsletterSubscription.email_digest == _email_digest("active-reader@example.com")
             ))
             assert subscription is not None and subscription.unsubscribe_token_ciphertext
             assert subscription.unsubscribe_token_digest
@@ -227,12 +227,12 @@ def test_daily_digest_generates_a_new_idempotent_delivery_period(monkeypatch):
     now = datetime.now(timezone.utc)
     try:
         with factory() as db:
-            author = User(email="daily-author@example.test", password_hash="not-used", role="reporter")
+            author = User(email="daily-author@example.com", password_hash="not-used", role="reporter")
             db.add(author)
             db.flush()
             db.add(NewsletterSubscription(
-                email_digest=_email_digest("daily-reader@example.test"),
-                email_ciphertext=_encrypt_email("daily-reader@example.test"),
+                email_digest=_email_digest("daily-reader@example.com"),
+                email_ciphertext=_encrypt_email("daily-reader@example.com"),
                 status="active", verification_token_digest=None, verification_expires_at=None,
                 unsubscribe_token_digest=None, unsubscribe_token_ciphertext=None,
                 consent_at=now, confirmed_at=now, unsubscribed_at=None,
