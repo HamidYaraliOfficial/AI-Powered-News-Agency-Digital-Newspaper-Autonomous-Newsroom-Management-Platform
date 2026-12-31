@@ -88,6 +88,14 @@ def _record_assignment_event(
     )
 
 
+@router.get("/assignments/capabilities")
+def assignment_capabilities(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, bool]:
+    return {"can_assign": "news.assign" in active_permission_slugs(db, user)}
+
+
 @router.get("/assignments/mine", response_model=list[NewsAssignmentResponse])
 def list_my_assignments(
     assignment_status: str | None = Query(default=None, alias="status"),
