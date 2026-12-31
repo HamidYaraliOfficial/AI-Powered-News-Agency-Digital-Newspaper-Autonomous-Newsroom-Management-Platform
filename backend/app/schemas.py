@@ -767,3 +767,17 @@ class UserNotificationListResponse(BaseModel):
 class UserNotificationActionResponse(BaseModel):
     updated_count: int
     message: str
+
+
+
+class NewsletterSubscribeRequest(BaseModel):
+    email: EmailStr
+    consent: bool = Field(description="Explicit consent to receive the newspaper newsletter")
+
+
+class NewsletterTokenRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+
+
+class NewsletterMessageResponse(BaseModel):
+    message: str
