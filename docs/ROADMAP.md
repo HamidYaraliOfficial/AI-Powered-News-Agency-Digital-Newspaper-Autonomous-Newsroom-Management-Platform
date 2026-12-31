@@ -192,6 +192,44 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Complete administrator, editor, reporter, fact-checker, AI-manager and developer manuals.
 - [ ] Complete end-to-end acceptance review against the original master prompt.
 
+## Supplemental requirements — sections 36–38
+
+These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They extend the original delivery scope; they do not replace or simplify any earlier newsroom, CMS, security, SEO, editorial or AI requirements.
+
+### Section 36 — Complete newsroom operations
+- [ ] 36.1 Build an unlimited hierarchical category manager with image, description, section owner, URL/slug and SEO metadata.
+- [ ] 36.2 Build a database-driven homepage composer: lead story, breaking banner, featured stories, reorderable/hidden sections, per-section story limits, display windows and theme selection.
+- [ ] 36.3 Extend archive/search to title, body, author, category, tag, date, content type and publication status, with suggestions, typo tolerance, pagination and sorting.
+- [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
+- [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
+- [ ] 36.6 Complete newsletter subscription and campaign delivery (daily digest and selected stories), staff messaging, story-linked conversations and notification preferences.
+- [ ] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution.
+- [ ] 36.8 Add media/content rights metadata: creator/owner, origin, licence, permitted uses, publication restrictions and attribution.
+- [ ] 36.9 Add persisted newsroom performance metrics for human teams and separate agent metrics; measure production volume, workflow quality, delays, revisions and handling time.
+
+### Section 37 — Autonomous Newsroom Control Center
+- [ ] Add a dedicated Autonomous Newsroom Control Center for the complete AI staff registry and operations.
+- [ ] Support agent create/update/delete/deactivate, role/task permissions, model assignment, tool and internet policies, budget limits and supervisor/approval policy.
+- [ ] Show agent status, task history, execution reports, permitted work conversations, performance, token/cost usage and failure metrics.
+- [ ] Support stop, retry, reassign, replace and multi-agent task assignment with idempotency and audit history.
+- [ ] Implement an Emergency Kill Switch that blocks new autonomous work and external/tool actions, records in-flight task state, and requires a controlled, audited recovery procedure.
+- [ ] Add backend authorization and tests for every control; UI visibility alone is not a security boundary.
+
+### Section 38 — Delivery and preservation rules
+- [ ] Complete the full system analysis, ERD/data-retention model, design system, architecture and workflow before declaring the product production-ready.
+- [ ] Preserve every existing human newsroom, editorial, audience, security, API, SEO, correction, analytics and CMS capability when extending AI.
+- [ ] Deliver Human and Hybrid newsroom operations as a complete usable baseline before enabling higher autonomy.
+- [ ] Keep provider integrations honest: no fabricated keys/accounts/free access; show configuration and connection state when a provider requires credentials.
+- [ ] Keep public publishing, search, archive and newsroom operations available when all AI providers/workers are unavailable.
+- [ ] Mark acceptance items complete only after implementation, automated tests, security checks and documented operational validation.
+
+### Required implementation order for sections 36–38
+1. Complete missing Human/Hybrid editorial and reader workflows, permissions and persistence.
+2. Complete category, homepage, archive/search, reporter, breaking-news and media-rights management.
+3. Complete messaging, newsletter campaigns, complaints/corrections and performance reporting.
+4. Harden AI governance and implement the full Control Center and Emergency Kill Switch.
+5. Run end-to-end, abuse, permission, failure-mode and deployment acceptance checks.
+
 ## Current implementation snapshot
 
 The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, version-bound editorial approval, independent fact-check/legal-review gates, scheduled publication, correction versioning, unpublish/retract lifecycle records, encrypted tips, Redis rate limiting, audit events, an encrypted AI provider/model registry, four provider adapter families, policy/budget enforcement, supervised agents and separate leased AI/news-publisher workers. CI checks Compose configuration, migrations on SQLite/PostgreSQL, backend tests including concurrency and lifecycle, frontend type-checking and production build.
@@ -207,3 +245,4 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 | 2026-12-31 | Added Alembic identity/CMS migrations, interactive initial super-admin provisioning, news versions, sources and initial editorial approval/publishing flow. |
 | 2026-12-31 | Added TOTP MFA, one-time recovery codes, replay protection, account enrollment UI, fact-check/legal review gates and risk-aware publication. |
 | 2026-12-31 | Added encrypted AI Gateway, model/provider policy, four adapter contracts, supervised agent tasks, durable queue worker, execution leases and draft-only CMS hand-off. |
+| 2026-12-31 | Appended requirements 36–38 to the full Persian master prompt and added explicit acceptance tracking for newsroom completeness and the Autonomous Newsroom Control Center. |
