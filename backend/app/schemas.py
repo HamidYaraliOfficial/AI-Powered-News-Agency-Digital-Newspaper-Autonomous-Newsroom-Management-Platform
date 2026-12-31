@@ -927,6 +927,11 @@ class AIAgentTaskReviewRequest(BaseModel):
     note: str = Field(min_length=10, max_length=2000)
 
 
+
+class AIAgentTaskStopRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=500)
+
+
 class AIAgentTaskDetailResponse(AIAgentTaskSummaryResponse):
     input_text: str
     output_text: str | None
