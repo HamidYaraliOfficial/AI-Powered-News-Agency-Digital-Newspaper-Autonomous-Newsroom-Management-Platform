@@ -588,3 +588,28 @@ class NewsLifecycleEventResponse(BaseModel):
 
 
 NewsEditorialDetailResponse.model_rebuild()
+
+
+
+class RBACAssignRolesRequest(BaseModel):
+    roles: list[str] = Field(min_length=1, max_length=20)
+    primary_role: str
+    expires_at: datetime | None = None
+
+
+class RBACRoleAssignmentResponse(BaseModel):
+    id: str
+    role_slug: str
+    display_name: str
+    is_active: bool
+    granted_by_user_id: str | None
+    created_at: datetime
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
+class RBACUserRoleUpdateResponse(BaseModel):
+    user_id: str
+    primary_role: str
+    roles: list[str]
+    message: str
