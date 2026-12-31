@@ -421,6 +421,7 @@ def test_ambiguous_smtp_delivery_is_quarantined_until_manager_confirms_outcome(m
             )
             db.add(second_subscription)
             db.flush()
+            second_delivery.subscription_id = second_subscription.id
             db.add(second_delivery)
             db.commit()
             second_delivery_id = second_delivery.id
