@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import {
+  AIAgentDefinitionDto,
   AIModelCreatePayload,
   AIModelDto,
   AIProviderCreatePayload,
@@ -13,6 +14,7 @@ import {
   createAIModel,
   createAIProvider,
   getAIModels,
+  getAdminAIAgents,
   getAIProviders,
   getAIGatewayPolicy,
   getAIUsageSummary,
@@ -22,6 +24,7 @@ import {
   updateAIModel,
   updateAIProvider,
   updateAIGatewayPolicy,
+  setAIAgentEnabled,
 } from "@/lib/api";
 
 const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
@@ -40,6 +43,7 @@ export function AIControlCenter() {
   const [models, setModels] = useState<AIModelDto[]>([]);
   const [policyDraft, setPolicyDraft] = useState<AIGatewayPolicyDto | null>(null);
   const [usage, setUsage] = useState<AIUsageSummaryDto | null>(null);
+  const [agents, setAgents] = useState<AIAgentDefinitionDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -68,17 +72,19 @@ export function AIControlCenter() {
   const [routeJson, setRouteJson] = useState("{}");
 
   async function loadAll() {
-    const [providerRows, modelRows, currentPolicy, usageSummary] = await Promise.all([
+    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows] = await Promise.all([
       getAIProviders(),
       getAIModels(),
       getAIGatewayPolicy(),
       getAIUsageSummary(),
+      getAdminAIAgents(),
     ]);
     setProviders(providerRows);
     setModels(modelRows);
     setPolicyDraft(currentPolicy);
     setRouteJson(JSON.stringify(currentPolicy.task_routes ?? {}, null, 2));
     setUsage(usageSummary);
+    setAgents(agentRows);
     if (!modelProviderId && providerRows[0]) setModelProviderId(providerRows[0].id);
   }
 
@@ -331,6 +337,38 @@ export function AIControlCenter() {
           <label>هزینه خروجی / ۱M tokens<input type="number" min={0} step="0.000001" value={modelOutputCost} onChange={(event) => setModelOutputCost(event.target.value)} /></label>
           <button className="newsroom-primary-button" type="submit" disabled={busy || providers.length === 0}>ثبت مدل غیرفعال</button>
         </form>
+      </section>
+
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading">
+          <div><span className="eyebrow">Agent Governance</span><h2>مدیریت عامل‌های تحریریه</h2></div>
+          <span className="newsroom-count">{agents.length} عامل</span>
+        </div>
+        <p className="tip-privacy-note">عامل‌ها دستور نسخه‌بندی‌شده و مجوز task محدود دارند. حتی عامل فعال‌شده اجازهٔ انتشار، تغییر وضعیت خبر یا دسترسی به ابزار خارجی ندارد.</p>
+        <div className="ai-agent-admin-list">
+          {agents.map((agent) => (
+            <article key={agent.id} className="ai-agent-admin-item">
+              <div>
+                <span className={agent.enabled ? "session-active" : "session-revoked"}>{agent.enabled ? "فعال" : "غیرفعال"}</span>
+                <h3>{agent.display_name}</h3>
+                <p>{agent.description}</p>
+                <small>{agent.slug} · نسخه دستور {agent.prompt_version} · وظایف: {agent.supported_tasks.join("، ")}</small>
+                <small>نقش‌ها: {agent.allowed_roles.join("، ")} · ابزارهای مجاز: {agent.allowed_tools.length}</small>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => runAction(
+                  () => setAIAgentEnabled(agent.slug, !agent.enabled),
+                  "وضعیت عامل به‌روزرسانی شد.",
+                )}
+              >
+                {agent.enabled ? "غیرفعال‌سازی" : "فعال‌سازی"}
+              </button>
+            </article>
+          ))}
+        </div>
       </section>
 
       {policyDraft && (
