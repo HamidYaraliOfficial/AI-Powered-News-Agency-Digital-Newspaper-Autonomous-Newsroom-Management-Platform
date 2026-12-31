@@ -445,3 +445,84 @@ def test_ambiguous_smtp_delivery_is_quarantined_until_manager_confirms_outcome(m
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_expired_sending_lease_becomes_unknown_without_resending(monkeypatch):
+    _, engine, factory = setup_client()
+    now = datetime.now(timezone.utc)
+    send_calls = []
+    monkeypatch.setattr(
+        "app.newsletter_worker.send_email",
+        lambda *args: send_calls.append(args),
+    )
+    try:
+        with factory() as db:
+            author = User(email="lease-expiry-author@example.com", password_hash="not-used", role="reporter")
+            db.add(author)
+            db.flush()
+            subscription = NewsletterSubscription(
+                email_digest=_email_digest("lease-expiry-reader@example.com"),
+                email_ciphertext=_encrypt_email("lease-expiry-reader@example.com"),
+                status="active",
+                verification_token_digest=None,
+                verification_expires_at=None,
+                unsubscribe_token_digest=None,
+                unsubscribe_token_ciphertext=None,
+                consent_at=now,
+                confirmed_at=now,
+                unsubscribed_at=None,
+                created_at=now,
+                updated_at=now,
+            )
+            campaign = NewsletterCampaign(
+                name="Expired SMTP worker lease",
+                subject="Lease test",
+                introduction="A message whose worker stopped unexpectedly.",
+                campaign_type="custom",
+                cadence="once",
+                article_slugs=[],
+                status="sending",
+                scheduled_at=now - timedelta(minutes=10),
+                next_run_at=None,
+                created_by_user_id=author.id,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add_all([subscription, campaign])
+            db.flush()
+            delivery = NewsletterCampaignDelivery(
+                campaign_id=campaign.id,
+                subscription_id=subscription.id,
+                period_key="once",
+                status="sending",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=now - timedelta(seconds=1),
+                sent_at=None,
+                last_error_code=None,
+                created_at=now - timedelta(minutes=6),
+                updated_at=now - timedelta(minutes=6),
+            )
+            db.add(delivery)
+            db.commit()
+            campaign_id, delivery_id = campaign.id, delivery.id
+
+        assert run_once(factory, now=now, batch_size=10) == 1
+        assert send_calls == []
+        with factory() as db:
+            delivery = db.get(NewsletterCampaignDelivery, delivery_id)
+            campaign = db.get(NewsletterCampaign, campaign_id)
+            assert delivery is not None
+            assert delivery.status == "delivery_unknown"
+            assert delivery.last_error_code == "worker_lease_expired_after_claim"
+            assert delivery.next_attempt_at is None
+            assert campaign is not None and campaign.status == "needs_review"
+
+        # Repeated polling cannot reclaim an expired, ambiguous submission.
+        assert run_once(factory, now=now + timedelta(minutes=1), batch_size=10) == 0
+        assert send_calls == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
