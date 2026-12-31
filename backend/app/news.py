@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_roles
-from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, NewsFactCheck, NewsLegalReview, User, utc_now
+from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
     NewsDraftCreate,
@@ -26,6 +26,11 @@ from app.schemas import (
     LegalReviewRequest,
     NewsFactCheckResponse,
     NewsLegalReviewResponse,
+    NewsLifecycleEventResponse,
+    NewsScheduleRequest,
+    NewsUnpublishRequest,
+    NewsCorrectionCreate,
+    NewsRetractionRequest,
 )
 
 
@@ -50,6 +55,10 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
         status=article.status,
         risk_level=article.risk_level,
         risk_assessment_note=article.risk_assessment_note,
+        scheduled_publish_at=article.scheduled_publish_at,
+        scheduled_by_user_id=article.scheduled_by_user_id,
+        retracted_at=article.retracted_at,
+        retraction_note=article.retraction_note,
         current_version_number=article.current_version_number,
         published_version_number=article.published_version_number,
         author_user_id=article.author_user_id,
@@ -123,6 +132,68 @@ def _latest_legal_review(db: Session, article: NewsArticle) -> NewsLegalReview |
         .order_by(desc(NewsLegalReview.created_at), desc(NewsLegalReview.id))
         .limit(1)
     )
+
+
+
+
+
+def _record_lifecycle_event(
+    db: Session,
+    *,
+    article: NewsArticle,
+    event_type: str,
+    actor_user_id: str | None,
+    note: str | None = None,
+    scheduled_for: datetime | None = None,
+    actor_type: str = "user",
+    details: dict | None = None,
+) -> NewsLifecycleEvent:
+    event = NewsLifecycleEvent(
+        article_id=article.id,
+        version_number=article.current_version_number,
+        event_type=event_type,
+        actor_user_id=actor_user_id,
+        actor_type=actor_type,
+        note=note,
+        scheduled_for=scheduled_for,
+        details_json=details or {},
+    )
+    db.add(event)
+    return event
+
+
+def _ensure_publication_gates(
+    db: Session,
+    article: NewsArticle,
+    *,
+    publisher_user_id: str,
+) -> NewsApproval:
+    approval = db.scalar(
+        select(NewsApproval)
+        .where(
+            NewsApproval.article_id == article.id,
+            NewsApproval.version_number == article.current_version_number,
+            NewsApproval.decision == "approved",
+            NewsApproval.approver_user_id != article.author_user_id,
+        )
+        .order_by(desc(NewsApproval.created_at))
+        .limit(1)
+    )
+    if approval is None:
+        raise HTTPException(status_code=409, detail="The current version has no matching approval")
+    fact_check = _require_verified_fact_check(db, article)
+    legal_review = None
+    if article.risk_level in {"sensitive", "high"}:
+        legal_review = _require_legal_clearance(db, article, fact_check)
+    reviewers = {article.author_user_id, approval.approver_user_id, fact_check.reviewer_user_id}
+    if legal_review is not None:
+        reviewers.add(legal_review.reviewer_user_id)
+    if publisher_user_id in reviewers:
+        raise HTTPException(
+            status_code=403,
+            detail="Publisher must be independent from the author and all required reviewers",
+        )
+    return approval
 
 
 def _require_verified_fact_check(db: Session, article: NewsArticle) -> NewsFactCheck:
@@ -246,7 +317,7 @@ def list_editorial_queue(
         raise HTTPException(status_code=422, detail="Queue status must be submitted or approved")
     articles = db.scalars(
         select(NewsArticle)
-        .where(NewsArticle.status == queue_status)
+        .where(NewsArticle.status.in_((queue_status, "correction_submitted") if queue_status == "submitted" else (queue_status, "correction_approved")))
         .order_by(desc(NewsArticle.updated_at))
         .limit(100)
     ).all()
@@ -326,7 +397,7 @@ def update_news_draft(
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
-    if article.status not in {"draft", "revision_required", "rejected"}:
+    if article.status not in {"draft", "revision_required", "rejected", "correction_draft", "correction_revision_required"}:
         raise HTTPException(status_code=409, detail="Only editable drafts can be changed")
 
     changes = payload.model_dump(exclude_unset=True)
@@ -341,7 +412,7 @@ def update_news_draft(
 
     next_version = article.current_version_number + 1
     article.current_version_number = next_version
-    article.status = "draft"
+    article.status = "correction_draft" if article.published_version_number is not None else "draft"
     article.updated_at = utc_now()
     db.add(
         NewsVersion(
@@ -424,7 +495,7 @@ def submit_news_draft(
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
-    if article.status not in {"draft", "revision_required", "rejected"}:
+    if article.status not in {"draft", "revision_required", "rejected", "correction_draft", "correction_revision_required"}:
         raise HTTPException(status_code=409, detail="This article cannot be submitted from its current state")
     source_count = db.scalar(
         select(func.count()).select_from(NewsSource).where(
@@ -434,11 +505,12 @@ def submit_news_draft(
     )
     if not source_count:
         raise HTTPException(status_code=409, detail="At least one traceable source must be attached before submission")
-    article.status = "submitted"
+    is_correction = article.published_version_number is not None
+    article.status = "correction_submitted" if is_correction else "submitted"
     article.updated_at = utc_now()
     add_audit_event(
         db,
-        action="news.submitted",
+        action="news.correction_submitted" if is_correction else "news.submitted",
         resource_type="news_article",
         resource_id=article.id,
         actor_user_id=user.id,
@@ -509,12 +581,15 @@ def create_fact_check(
     user: User = Depends(require_roles(*FACT_CHECK_ROLES)),
 ) -> NewsFactCheckResponse:
     article = _get_article(db, article_id, for_update=True)
-    if article.status != "submitted":
-        raise HTTPException(status_code=409, detail="Fact-check can only be recorded for a submitted story")
+    if article.status not in {"submitted", "correction_submitted"}:
+        raise HTTPException(status_code=409, detail="Fact-check can only be recorded for a submitted story or correction")
     if article.author_user_id == user.id:
         raise HTTPException(status_code=403, detail="Authors cannot fact-check their own stories")
     source_count = db.scalar(
-        select(func.count()).select_from(NewsSource).where(NewsSource.article_id == article.id)
+        select(func.count()).select_from(NewsSource).where(
+            NewsSource.article_id == article.id,
+            NewsSource.version_number == article.current_version_number,
+        )
     ) or 0
     if source_count == 0:
         raise HTTPException(status_code=409, detail="At least one story source must be recorded before fact-check")
@@ -564,8 +639,8 @@ def create_legal_review(
     user: User = Depends(require_roles(*LEGAL_REVIEW_ROLES)),
 ) -> NewsLegalReviewResponse:
     article = _get_article(db, article_id, for_update=True)
-    if article.status != "submitted":
-        raise HTTPException(status_code=409, detail="Legal review can only be recorded for a submitted story")
+    if article.status not in {"submitted", "correction_submitted"}:
+        raise HTTPException(status_code=409, detail="Legal review can only be recorded for a submitted story or correction")
     if article.author_user_id == user.id:
         raise HTTPException(status_code=403, detail="Authors cannot legally review their own stories")
     fact_check = _require_verified_fact_check(db, article)
@@ -615,8 +690,8 @@ def decide_news_draft(
     user: User = Depends(require_roles(*EDITOR_ROLES)),
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
-    if article.status != "submitted":
-        raise HTTPException(status_code=409, detail="Only submitted articles can receive an editorial decision")
+    if article.status not in {"submitted", "correction_submitted"}:
+        raise HTTPException(status_code=409, detail="Only submitted articles or corrections can receive an editorial decision")
     if article.author_user_id == user.id:
         raise HTTPException(status_code=403, detail="Authors cannot make editorial decisions on their own articles")
     if payload.decision == "approved":
@@ -643,8 +718,11 @@ def decide_news_draft(
             note=payload.note,
         )
     )
+    is_correction = article.published_version_number is not None
     if payload.decision == "approved":
-        article.status = "approved"
+        article.status = "correction_approved" if is_correction else "approved"
+    elif is_correction:
+        article.status = "correction_revision_required" if payload.decision == "revision_required" else "correction_rejected"
     else:
         article.status = payload.decision
     article.updated_at = utc_now()
@@ -670,50 +748,29 @@ def publish_news_article(
     user: User = Depends(require_roles(*PUBLISH_ROLES)),
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
-    if article.status != "approved":
-        raise HTTPException(status_code=409, detail="The article must be approved before publication")
+    if article.status not in {"approved", "correction_approved"}:
+        raise HTTPException(status_code=409, detail="The current version must be approved before publication")
 
-    approval = db.scalar(
-        select(NewsApproval)
-        .where(
-            NewsApproval.article_id == article.id,
-            NewsApproval.version_number == article.current_version_number,
-            NewsApproval.decision == "approved",
-            NewsApproval.approver_user_id != article.author_user_id,
-        )
-        .order_by(desc(NewsApproval.created_at))
-        .limit(1)
-    )
-    if approval is None:
-        raise HTTPException(status_code=409, detail="The current version has no matching approval")
-    if approval.approver_user_id == user.id:
-        raise HTTPException(status_code=409, detail="Publisher must be independent from the editorial approver")
-    if user.id in {article.author_user_id, approval.approver_user_id}:
-        raise HTTPException(
-            status_code=403,
-            detail="Publisher must be independent from the author and editorial approver",
-        )
-    fact_check = _require_verified_fact_check(db, article)
-    if fact_check.reviewer_user_id == user.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Publisher must be independent from the fact-check reviewer",
-        )
-    if article.risk_level in {"sensitive", "high"}:
-        legal_review = _require_legal_clearance(db, article, fact_check)
-        if legal_review.reviewer_user_id == user.id:
-            raise HTTPException(
-                status_code=403,
-                detail="Publisher must be independent from the legal reviewer",
-            )
+    is_correction = article.published_version_number is not None
+    was_scheduled = article.status == "scheduled"
+    _ensure_publication_gates(db, article, publisher_user_id=user.id)
 
     article.status = "published"
     article.published_version_number = article.current_version_number
+    article.scheduled_publish_at = None
+    article.scheduled_by_user_id = None
     article.published_at = datetime.now(timezone.utc)
     article.updated_at = utc_now()
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="correction_published" if is_correction else "scheduled_publish" if was_scheduled else "scheduled_publish",
+        actor_user_id=user.id,
+        note="Correction version published." if is_correction else "Approved version published.",
+    )
     add_audit_event(
         db,
-        action="news.published",
+        action="news.correction_published" if is_correction else "news.published",
         resource_type="news_article",
         resource_id=article.id,
         actor_user_id=user.id,
@@ -737,7 +794,7 @@ def list_fact_check_queue(
 ) -> list[NewsDraftResponse]:
     articles = db.scalars(
         select(NewsArticle)
-        .where(NewsArticle.status == "submitted")
+        .where(NewsArticle.status.in_(("submitted", "correction_submitted")))
         .order_by(desc(NewsArticle.updated_at))
         .limit(limit)
     ).all()
@@ -758,7 +815,7 @@ def list_legal_review_queue(
     articles = db.scalars(
         select(NewsArticle)
         .where(
-            NewsArticle.status == "submitted",
+            NewsArticle.status.in_(("submitted", "correction_submitted")),
             NewsArticle.risk_level.in_(("sensitive", "high")),
         )
         .order_by(desc(NewsArticle.updated_at))
