@@ -42,8 +42,14 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add interactive first-super-admin provisioning without a built-in password.
 - [x] Add Alembic migrations for the identity/session and initial CMS schemas.
 - [x] Run migration upgrade/downgrade checks and API tests in GitHub Actions.
-- [ ] Implement email verification, password reset, MFA, device/session management and login history.
-- [ ] Add distributed rate limiting, account lockout policy and abuse monitoring.
+- [x] Implement expiring one-time email-verification tokens and SMTP delivery.
+- [x] Implement generic password-reset request responses and one-time reset tokens.
+- [x] Revoke all active sessions after a password reset.
+- [x] Add per-IP and per-account login rate limiting in Production.
+- [x] Add device/session listing and user-initiated session revocation.
+- [ ] Implement MFA and recovery codes.
+- [x] Add Redis-backed distributed rate limiting for registration, login, verification, password reset and public tip flows.
+- [ ] Add account lockout policy and abuse monitoring.
 - [ ] Replace the starter single-role field with full RBAC/permission and resource-level authorization.
 - [ ] Add audit events for all security-sensitive actions.
 - [ ] Complete production secret management, key rotation and session concurrency tests on PostgreSQL.

@@ -75,7 +75,7 @@ npm run dev
 - POST /api/auth/logout
 - GET /api/auth/me
 
-The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. See docs/AUTHENTICATION.md.
+The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. Email verification and one-time password-reset flows use expiring, digest-only tokens delivered through SMTP. Users can inspect and revoke their own sessions. See docs/AUTHENTICATION.md.
 
 ### News and editorial workflow
 
@@ -99,7 +99,7 @@ The initial state machine and its limitations are documented in docs/NEWS_WORKFL
 - Never commit .env, provider credentials, signing keys or production secrets.
 - Production requires REDIS_URL for distributed limits on public tip submission and tracking. If Redis is unavailable in production, those endpoints fail closed.
 - Keep TIP_PII_ENCRYPTION_KEY outside GitHub. It encrypts tip identity and content fields; losing or rotating it without a re-encryption plan makes those encrypted fields unreadable.
-- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, and HTTPS before deployment.
+- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true and an HTTPS PUBLIC_APP_URL before deployment.
 - The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, distributed rate limiting, full RBAC, audit trails and production operational hardening remain open.
 - A source URL being recorded does not prove that its content is accurate. The Fact Checking workflow remains a planned subsystem.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
