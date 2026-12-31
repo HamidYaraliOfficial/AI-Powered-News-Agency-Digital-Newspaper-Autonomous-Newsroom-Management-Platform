@@ -64,6 +64,8 @@ def seed_roles(db: Session) -> dict[str, Role]:
     fact = db.scalar(select(Permission).where(Permission.slug == "news.fact_check"))
     db.add(RolePermission(role_id=roles["editor_in_chief"].id, permission_id=publish.id))
     db.add(RolePermission(role_id=roles["fact_checker"].id, permission_id=fact.id))
+    db.add(RolePermission(role_id=roles["super_admin"].id, permission_id=publish.id))
+    db.add(RolePermission(role_id=roles["super_admin"].id, permission_id=fact.id))
     db.commit()
     return roles
 
@@ -147,8 +149,8 @@ def test_assign_user_roles_revokes_removed_roles_and_records_grants():
             roles = seed_roles(db)
             admin = make_user(db, "rbac-admin@example.com", "super_admin")
             target = make_user(db, "rbac-target@example.com", "reader")
-            db.add(UserRole(user_id=admin.id, role_id=roles["super_admin"].id))
-            db.add(UserRole(user_id=target.id, role_id=roles["reader"].id))
+            db.add(UserRole(user_id=admin.id, role_id=role_ids["super_admin"]))
+            db.add(UserRole(user_id=target.id, role_id=role_ids["reader"]))
             db.commit()
 
             expiry = datetime.now(timezone.utc) + timedelta(days=14)
@@ -214,6 +216,7 @@ def test_rbac_admin_api_assigns_multiple_roles_and_rejects_last_super_admin_remo
     try:
         with factory() as db:
             roles = seed_roles(db)
+            role_ids = {slug: role.id for slug, role in roles.items()}
 
         admin_headers, admin_id = create_account(
             client, factory, "rbac-root@example.com", "super_admin"
@@ -351,10 +354,12 @@ def test_last_active_super_admin_cannot_be_removed_by_legacy_primary_role_admin(
     try:
         with factory() as db:
             roles = seed_roles(db)
+            super_admin_role_id = roles["super_admin"].id
             # The actor is temporarily represented by the legacy primary field.
             # The only normalized super_admin assignment belongs to the target.
             target = make_user(db, "last-super-admin@example.com", "super_admin")
-            db.add(UserRole(user_id=target.id, role_id=roles["super_admin"].id))
+            target_id = target.id
+            db.add(UserRole(user_id=target_id, role_id=super_admin_role_id))
             db.commit()
 
         actor_headers, actor_id = create_account(
@@ -364,7 +369,7 @@ def test_last_active_super_admin_cannot_be_removed_by_legacy_primary_role_admin(
             "super_admin",
         )
         response = client.put(
-            f"/api/admin/rbac/users/{target.id}/roles",
+            f"/api/admin/rbac/users/{target_id}/roles",
             headers=actor_headers,
             json={"roles": ["reader"], "primary_role": "reader"},
         )
