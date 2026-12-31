@@ -25,7 +25,7 @@ The initial authentication slice is implemented in backend/app/. The repository 
 5. The user is persisted with the low-privilege reader role.
 6. Registration does not automatically grant newsroom privileges.
 
-Email verification and invitation-only staff onboarding are not implemented yet.
+Email verification and staff invitation workflows are not implemented yet. The initial `super_admin` can be created through the interactive backend command `PYTHONPATH=backend python -m app.admin_cli`; it prompts for credentials and refuses to overwrite an existing account.
 
 ## Login flow
 

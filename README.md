@@ -39,6 +39,14 @@ PYTHONPATH=backend pytest backend/tests -q
 PYTHONPATH=backend uvicorn app.main:app --reload --app-dir backend
 ~~~
 
+Create the first administrator interactively after applying the database migration:
+
+~~~bash
+PYTHONPATH=backend python -m app.admin_cli
+~~~
+
+The command prompts for an email and password; it does not use a built-in default account or password.
+
 For the frontend:
 
 ~~~bash

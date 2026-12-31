@@ -159,3 +159,37 @@ def test_logout_revokes_access_token_and_sets_cookie_scopes():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_initial_super_admin_creation_is_cli_only_and_hashes_password():
+    import pytest
+    from sqlalchemy.orm import sessionmaker
+
+    from app.admin_cli import create_initial_super_admin
+    from app.security import verify_password
+
+    client, engine = build_client()
+    try:
+        testing_session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+        with testing_session_local() as db:
+            admin = create_initial_super_admin(
+                db,
+                "FIRST.ADMIN@example.com",
+                "a-very-long-administrator-password",
+            )
+            assert admin.email == "first.admin@example.com"
+            assert admin.role == "super_admin"
+            assert admin.password_hash != "a-very-long-administrator-password"
+            assert verify_password("a-very-long-administrator-password", admin.password_hash)
+
+            with pytest.raises(ValueError, match="already exists"):
+                create_initial_super_admin(
+                    db,
+                    "first.admin@example.com",
+                    "another-very-long-password",
+                )
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
