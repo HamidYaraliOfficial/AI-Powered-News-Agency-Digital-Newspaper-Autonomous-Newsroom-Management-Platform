@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
+from app.audit_service import add_audit_event
 from app.models import User
 from app.security import hash_password
 
@@ -36,6 +37,15 @@ def create_initial_super_admin(db: Session, email: str, password: str) -> User:
         email_verified=True,
     )
     db.add(user)
+    db.flush()
+    add_audit_event(
+        db,
+        action="identity.initial_super_admin_created",
+        resource_type="user",
+        resource_id=user.id,
+        actor_type="system",
+        metadata={"role": "super_admin", "email_verified": True},
+    )
     db.commit()
     db.refresh(user)
     return user
