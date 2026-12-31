@@ -5,6 +5,8 @@ import {
   ApiError,
   EditorialPerformanceSummary,
   EditorialPerformanceSnapshotListItem,
+  EditorialPerformanceSnapshotComparison,
+  comparePerformanceSnapshots,
   createPerformanceSnapshot,
   getPerformanceSnapshot,
   getPerformanceSnapshots,
@@ -77,6 +79,9 @@ export function PerformanceDashboard() {
   const [data, setData] = useState<EditorialPerformanceSummary | null>(null);
   const [snapshots, setSnapshots] = useState<EditorialPerformanceSnapshotListItem[]>([]);
   const [selectedSnapshot, setSelectedSnapshot] = useState<EditorialPerformanceSnapshotListItem | null>(null);
+  const [baselineSnapshotId, setBaselineSnapshotId] = useState("");
+  const [comparisonSnapshotId, setComparisonSnapshotId] = useState("");
+  const [comparisonResult, setComparisonResult] = useState<EditorialPerformanceSnapshotComparison | null>(null);
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [snapshotMessage, setSnapshotMessage] = useState("");
   const [loading, setLoading] = useState(true);
@@ -119,7 +124,20 @@ export function PerformanceDashboard() {
     let active = true;
     getPerformanceSnapshots(20)
       .then((items) => {
-        if (active) setSnapshots(items);
+        if (!active) return;
+        setSnapshots(items);
+        const firstPair = items.find((baseline) =>
+          items.some((candidate) => candidate.id !== baseline.id && candidate.window_days === baseline.window_days),
+        );
+        if (firstPair) {
+          const second = items.find((candidate) =>
+            candidate.id !== firstPair.id && candidate.window_days === firstPair.window_days,
+          );
+          if (second) {
+            setBaselineSnapshotId(firstPair.id);
+            setComparisonSnapshotId(second.id);
+          }
+        }
       })
       .catch((reason: unknown) => {
         if (active) setSnapshotMessage(
@@ -146,6 +164,7 @@ export function PerformanceDashboard() {
         },
         ...current.filter((item) => item.id !== snapshot.id),
       ].slice(0, 20));
+      setComparisonResult(null);
       setSelectedSnapshot({
         id: snapshot.id,
         window_days: snapshot.window_days,
@@ -178,6 +197,30 @@ export function PerformanceDashboard() {
       setSnapshotMessage(
         reason instanceof ApiError ? reason.message : "بازیابی Snapshot گزارش انجام نشد.",
       );
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }
+
+  async function runSnapshotComparison() {
+    if (!baselineSnapshotId || !comparisonSnapshotId || baselineSnapshotId === comparisonSnapshotId) {
+      setSnapshotMessage("برای مقایسه، دو نسخهٔ متفاوت را انتخاب کنید.");
+      return;
+    }
+    const baseline = snapshots.find((item) => item.id === baselineSnapshotId);
+    const comparison = snapshots.find((item) => item.id === comparisonSnapshotId);
+    if (!baseline || !comparison || baseline.window_days !== comparison.window_days) {
+      setSnapshotMessage("فقط Snapshotهای دارای بازهٔ یکسان قابل مقایسه‌اند.");
+      return;
+    }
+    setSnapshotBusy(true);
+    setSnapshotMessage("");
+    setComparisonResult(null);
+    try {
+      const result = await comparePerformanceSnapshots(baselineSnapshotId, comparisonSnapshotId);
+      setComparisonResult(result);
+    } catch (reason) {
+      setSnapshotMessage(reason instanceof ApiError ? reason.message : "مقایسهٔ Snapshotها انجام نشد.");
     } finally {
       setSnapshotBusy(false);
     }
@@ -249,6 +292,89 @@ export function PerformanceDashboard() {
                 {selectedSnapshot?.id === item.id && <strong>در حال نمایش</strong>}
               </button>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="newsroom-panel performance-snapshots-panel">
+        <div className="performance-section-heading">
+          <h2>مقایسهٔ دو نسخهٔ تاریخی</h2>
+          <p>فقط KPIهای عددی با بازهٔ یکسان مقایسه می‌شوند. درصد تغییر برای مقدار پایهٔ صفر تعریف نمی‌شود.</p>
+        </div>
+        <div className="performance-header-actions">
+          <label className="performance-period">
+            نسخهٔ مبنا
+            <select value={baselineSnapshotId} onChange={(event) => {
+              const nextBaselineId = event.target.value;
+              setBaselineSnapshotId(nextBaselineId);
+              setComparisonResult(null);
+              const nextBaseline = snapshots.find((item) => item.id === nextBaselineId);
+              if (nextBaseline && !snapshots.some((item) =>
+                item.id === comparisonSnapshotId && item.id !== nextBaseline.id && item.window_days === nextBaseline.window_days
+              )) {
+                const replacement = snapshots.find((item) => item.id !== nextBaseline.id && item.window_days === nextBaseline.window_days);
+                setComparisonSnapshotId(replacement?.id ?? "");
+              }
+            }}>
+              <option value="">انتخاب نسخهٔ مبنا</option>
+              {snapshots.map((item) => (
+                <option key={item.id} value={item.id}>{item.window_days} روزه · {date(item.generated_at)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="performance-period">
+            نسخهٔ مقایسه
+            <select value={comparisonSnapshotId} onChange={(event) => {
+              setComparisonSnapshotId(event.target.value);
+              setComparisonResult(null);
+            }}>
+              <option value="">انتخاب نسخهٔ دوم</option>
+              {snapshots
+                .filter((item) => {
+                  const baseline = snapshots.find((candidate) => candidate.id === baselineSnapshotId);
+                  return baseline && item.id !== baseline.id && item.window_days === baseline.window_days;
+                })
+                .map((item) => (
+                  <option key={item.id} value={item.id}>{item.window_days} روزه · {date(item.generated_at)}</option>
+                ))}
+            </select>
+          </label>
+          <button type="button" className="newsroom-primary-button"
+            disabled={snapshotBusy || !baselineSnapshotId || !comparisonSnapshotId || baselineSnapshotId === comparisonSnapshotId}
+            onClick={() => void runSnapshotComparison()}>
+            مقایسهٔ KPIها
+          </button>
+        </div>
+        {comparisonResult && (
+          <div className="performance-comparison-result">
+            <p className="tip-privacy-note">
+              مبنا: {date(comparisonResult.baseline.generated_at)} · مقایسه: {date(comparisonResult.comparison.generated_at)}
+              · بازهٔ هر دو: {comparisonResult.baseline.window_days} روز
+            </p>
+            <div className="performance-table-wrap">
+              <table className="performance-table">
+                <thead>
+                  <tr>
+                    <th>شاخص</th>
+                    <th>مبنا</th>
+                    <th>نسخهٔ جدید</th>
+                    <th>اختلاف</th>
+                    <th>درصد تغییر</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparisonResult.metrics.map((metric) => (
+                    <tr key={metric.metric}>
+                      <td dir="ltr">{metric.metric}</td>
+                      <td>{number(metric.baseline_value, 2)}</td>
+                      <td>{number(metric.comparison_value, 2)}</td>
+                      <td>{number(metric.absolute_change, 2)}</td>
+                      <td>{metric.percent_change === null ? "—" : percent(metric.percent_change)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>
