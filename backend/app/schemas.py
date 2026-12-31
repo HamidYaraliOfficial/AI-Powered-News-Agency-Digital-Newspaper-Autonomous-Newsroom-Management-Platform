@@ -675,3 +675,58 @@ class NewsPublicNoticeResponse(BaseModel):
     message: str
     notice_at: datetime
     public_version_number: int | None
+
+
+
+class NewsAssignmentCreate(BaseModel):
+    assigned_to_user_id: str = Field(min_length=1, max_length=36)
+    assignment_type: Literal[
+        "reporting", "editing", "copy_edit", "fact_check", "legal_review", "publication"
+    ]
+    priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    due_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=5000)
+
+
+class NewsAssignmentStatusUpdate(BaseModel):
+    status: Literal[
+        "accepted", "in_progress", "blocked", "completed", "cancelled"
+    ]
+    note: str | None = Field(default=None, max_length=5000)
+
+
+class NewsAssignmentResponse(BaseModel):
+    id: str
+    article_id: str
+    article_slug: str
+    article_title: str
+    assigned_to_user_id: str
+    assigned_to_email: EmailStr
+    assigned_by_user_id: str
+    assigned_by_email: EmailStr
+    assignment_type: str
+    status: str
+    priority: str
+    due_at: datetime | None
+    note: str | None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class NewsAssignmentEventResponse(BaseModel):
+    id: str
+    assignment_id: str
+    actor_user_id: str | None
+    event_type: str
+    from_status: str | None
+    to_status: str | None
+    note: str | None
+    details_json: dict
+    created_at: datetime
+
+
+class NewsAssignmentStaffCandidate(BaseModel):
+    id: str
+    email: EmailStr
+    roles: list[str]
