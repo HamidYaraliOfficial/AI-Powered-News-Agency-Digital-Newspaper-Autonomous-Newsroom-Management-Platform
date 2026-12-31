@@ -58,10 +58,18 @@ def seed_roles(db: Session) -> dict[str, Role]:
             action="fact_check",
             description="Record fact-check evidence",
         ),
+        Permission(
+            slug="users.roles.manage",
+            resource="users",
+            action="roles_manage",
+            description="Manage normalized user role assignments",
+        ),
     ])
     db.flush()
     publish = db.scalar(select(Permission).where(Permission.slug == "news.publish"))
     fact = db.scalar(select(Permission).where(Permission.slug == "news.fact_check"))
+    manage_roles = db.scalar(select(Permission).where(Permission.slug == "users.roles.manage"))
+    db.add(RolePermission(role_id=roles["super_admin"].id, permission_id=manage_roles.id))
     db.add(RolePermission(role_id=roles["editor_in_chief"].id, permission_id=publish.id))
     db.add(RolePermission(role_id=roles["fact_checker"].id, permission_id=fact.id))
     db.add(RolePermission(role_id=roles["super_admin"].id, permission_id=publish.id))
