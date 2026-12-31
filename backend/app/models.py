@@ -697,10 +697,14 @@ class AIAgentTask(Base):
         CheckConstraint("attempts >= 0", name="ck_ai_agent_task_attempts"),
         Index("ix_ai_agent_tasks_owner_status", "requested_by_user_id", "status"),
         Index("ix_ai_agent_tasks_created", "created_at"),
+        Index("ix_ai_agent_tasks_retry_of_task_id", "retry_of_task_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     correlation_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=lambda: str(uuid4()))
+    retry_of_task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("ai_agent_tasks.id", ondelete="SET NULL"), nullable=True
+    )
     agent_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_definitions.id", ondelete="RESTRICT"), nullable=False)
     requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     task_type: Mapped[str] = mapped_column(String(80), nullable=False)
