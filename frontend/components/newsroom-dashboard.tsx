@@ -617,6 +617,7 @@ export function NewsroomDashboard() {
             <>
               <a className="account-security-link" href="/admin/ai">AI Model Control Center</a>
               <a className="account-security-link" href="/admin/rbac">مدیریت نقش‌ها و مجوزها (RBAC)</a>
+              <a className="account-security-link" href="/admin/categories">مدیریت دسته‌بندی‌های خبری</a>
             </>
           )}
           <span className="eyebrow">Newsroom Workspace</span>

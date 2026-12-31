@@ -1352,3 +1352,59 @@ export async function updateNewsSourceLifecycle(
     { method: "PATCH", body: JSON.stringify({ lifecycle_status: lifecycleStatus, reason }) },
   );
 }
+
+
+export type ManagedNewsCategory = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  parent_id: string | null;
+  image_url: string | null;
+  responsible_user_id: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  display_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NewsCategoryPayload = {
+  name: string;
+  slug: string;
+  description: string | null;
+  parent_id: string | null;
+  image_url: string | null;
+  responsible_user_id: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  display_order: number;
+};
+
+export async function getManagedNewsCategories(): Promise<ManagedNewsCategory[]> {
+  return request<ManagedNewsCategory[]>("/api/news/categories/manage");
+}
+
+export async function createNewsCategory(payload: NewsCategoryPayload): Promise<ManagedNewsCategory> {
+  return request<ManagedNewsCategory>("/api/news/categories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateNewsCategory(
+  id: string,
+  payload: NewsCategoryPayload,
+): Promise<ManagedNewsCategory> {
+  return request<ManagedNewsCategory>("/api/news/categories/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateNewsCategory(id: string): Promise<ManagedNewsCategory> {
+  return request<ManagedNewsCategory>("/api/news/categories/" + encodeURIComponent(id), {
+    method: "DELETE",
+  });
+}
