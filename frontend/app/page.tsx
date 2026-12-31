@@ -19,6 +19,7 @@ export default function HomePage() {
         <p className="brand-subtitle">روزنامهٔ دیجیتال و تحریریهٔ هوشمند</p>
         <nav className="section-nav" aria-label="دسته‌بندی‌ها">
           {sections.map((section) => <a href="#" key={section}>{section}</a>)}
+          <a className="account-link" href="/login">ورود / عضویت</a>
         </nav>
       </header>
       <div className="breaking-line">
