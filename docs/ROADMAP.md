@@ -325,6 +325,8 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [ ] Complete full dynamic agent registry CRUD, model assignment, scoped tool permissions, supervisor policy and task reassignment.
 - [x] Add multi-agent DAG workflow definitions and a Control Center UI with cycle/dependency validation, idempotent run keys, encrypted workflow input, output SHA-256 integrity checks, node-level independent approval gates, run cancellation and emergency-stop enforcement; CI and integration tests pass.
 - [x] Add bounded, audited manual retry for failed standalone AI tasks using immutable linked task records, owner/agent/policy/input-digest revalidation and human-review enforcement.
+- [x] Add individual cooperative stop requests for running tasks, distinct audit provenance from Workflow cancellation and output discard on late provider completion.
+- [x] Add an admin task-operations panel to run/cancel queued tasks, stop running tasks and retry failed standalone tasks.
 - [ ] Add bounded automatic retry/backoff policies and tested crash recovery for workflow runs, including provider-side idempotency and partial completion reconciliation.
 - [ ] Add supervisor reassignment/delegation, reviewer reassignment and safe run resumption after a revision request; every override must be separately audited.
 - [ ] Complete sustained concurrency, queue scale, monitoring and incident-response exercise.
