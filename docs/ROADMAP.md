@@ -298,6 +298,17 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 | 2026-12-31 | Appended requirements 36–38 to the full Persian master prompt and added explicit acceptance tracking for newsroom completeness and the Autonomous Newsroom Control Center. |
 
 
+### Requirement 36.7 — reader corrections and complaints (implementation record)
+
+- [x] Public correction/complaint intake supports article slug, optional contact email and explicit follow-up consent.
+- [x] Return a 256-bit random tracking code once and persist only its SHA-256 digest.
+- [x] Encrypt submitted title, description, contact details and internal notes with a dedicated feedback Fernet key; Production fails closed without it.
+- [x] Public tracking uses non-enumerating responses, rate limits and data minimization; it never exposes PII, owner IDs, internal notes or the tracking digest.
+- [x] Provide a paginated, permission-protected management inbox, role-eligible assignee lookup, explicit lifecycle transitions, reopen flow and required public resolution.
+- [x] Preserve public and private event history, assignment notifications and audit events without placing raw PII/tracking codes in audit metadata.
+- [x] Add automated tests for encryption, public disclosure boundaries, tracking, unauthorized access, transitions, notifications and missing-key fail-closed behaviour.
+- [ ] Complete manual browser/responsive accessibility acceptance and production key-rotation/recovery exercise.
+
 ### Requirement 36.5 — breaking-news desk (implementation record)
 
 - [x] Preserve four priority levels and a published-only public ticker with start/end windows.
