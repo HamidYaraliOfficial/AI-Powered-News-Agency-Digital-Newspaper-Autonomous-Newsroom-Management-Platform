@@ -255,6 +255,10 @@ class NewsVersion(Base):
     __table_args__ = (
         UniqueConstraint("article_id", "version_number", name="uq_news_version_number"),
         CheckConstraint("version_number > 0", name="ck_news_version_positive"),
+        CheckConstraint(
+            "content_type IN ('news', 'report', 'analysis', 'opinion', 'interview', 'feature', 'investigative', 'photo_gallery', 'video', 'podcast', 'announcement', 'newsletter')",
+            name="ck_news_versions_content_type",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))

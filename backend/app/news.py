@@ -1,7 +1,10 @@
-from datetime import timedelta, datetime, timezone
+from datetime import date, timedelta, datetime, timezone
+from difflib import get_close_matches
+import re
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import Integer, and_, cast, desc, extract, func, or_, select
+from sqlalchemy import Integer, and_, asc, case, cast, desc, extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -39,8 +42,11 @@ from app.schemas import (
     NewsCorrectionCreate,
     NewsRetractionRequest,
     NewsSearchResponse,
+    NewsAdminSearchResponse,
+    NewsAdminSearchItemResponse,
     NewsArchiveBucketResponse,
     NewsSearchItemResponse,
+    NewsSearchSuggestionResponse,
     NewsSitemapItemResponse,
     NewsTagInput,
     NewsTagResponse,
@@ -464,37 +470,156 @@ def manage_categories(
 
 
 
+def _public_search_conditions():
+    return [
+        NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+        NewsArticle.published_version_number.is_not(None),
+        NewsArticle.published_at.is_not(None),
+    ]
+
+
+def _search_term_suggestions(db: Session, query_text: str) -> list[str]:
+    tokens = re.findall(r"[\\w-]{4,}", query_text.casefold())
+    if not tokens:
+        return []
+    recent_titles = db.scalars(
+        select(NewsVersion.title)
+        .join(
+            NewsArticle,
+            and_(
+                NewsArticle.id == NewsVersion.article_id,
+                NewsArticle.published_version_number == NewsVersion.version_number,
+            ),
+        )
+        .where(
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+            NewsArticle.published_at.is_not(None),
+        )
+        .order_by(desc(NewsArticle.published_at))
+        .limit(400)
+    ).all()
+    vocabulary: set[str] = set()
+    for title in recent_titles:
+        vocabulary.update(token.casefold() for token in re.findall(r"[\\w-]{4,}", title))
+    suggestions: list[str] = []
+    corrected_tokens = list(tokens)
+    changed = False
+    for index, token in enumerate(tokens):
+        if token in vocabulary:
+            continue
+        matches = get_close_matches(token, sorted(vocabulary), n=1, cutoff=0.78)
+        if matches:
+            corrected_tokens[index] = matches[0]
+            changed = True
+    if changed:
+        suggestions.append(" ".join(corrected_tokens))
+    return suggestions
+
+
+def _search_item(article: NewsArticle, version: NewsVersion) -> NewsSearchItemResponse:
+    return NewsSearchItemResponse(
+        id=article.id,
+        slug=article.slug,
+        title=version.title,
+        subtitle=version.subtitle,
+        summary=version.summary,
+        category_id=article.category_id,
+        author_user_id=article.author_user_id,
+        content_type=version.content_type,
+        tags=[NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug) for tag in version.tags],
+        published_at=article.published_at,
+        version_number=version.version_number,
+    )
+
+
+@router.get("/tags", response_model=list[NewsTagResponse])
+def list_public_news_tags(db: Session = Depends(get_db)) -> list[NewsTagResponse]:
+    tags = db.scalars(
+        select(NewsTag)
+        .join(NewsTag.versions)
+        .join(NewsVersion.article)
+        .where(
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+            NewsArticle.published_version_number == NewsVersion.version_number,
+            NewsArticle.published_at.is_not(None),
+        )
+        .distinct()
+        .order_by(NewsTag.name)
+    ).all()
+    return [NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug) for tag in tags]
+
+
+@router.get("/search/suggestions", response_model=list[NewsSearchSuggestionResponse])
+def search_published_news_suggestions(
+    q: str = Query(min_length=2, max_length=120),
+    db: Session = Depends(get_db),
+) -> list[NewsSearchSuggestionResponse]:
+    pattern = f"%{q.strip()}%"
+    rows = db.execute(
+        select(NewsArticle, NewsVersion)
+        .join(
+            NewsVersion,
+            and_(
+                NewsVersion.article_id == NewsArticle.id,
+                NewsVersion.version_number == NewsArticle.published_version_number,
+            ),
+        )
+        .where(*_public_search_conditions(), NewsVersion.title.ilike(pattern))
+        .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
+        .limit(6)
+    ).all()
+    return [
+        NewsSearchSuggestionResponse(
+            title=version.title,
+            slug=article.slug,
+            category_id=article.category_id,
+            published_at=article.published_at,
+        )
+        for article, version in rows
+    ]
+
+
 @router.get("/search", response_model=NewsSearchResponse)
 def search_published_news(
     q: str | None = Query(default=None, min_length=1, max_length=120),
     category: str | None = Query(default=None, min_length=1, max_length=160),
+    author_id: str | None = Query(default=None, min_length=1, max_length=36),
+    tag: str | None = Query(default=None, min_length=1, max_length=80),
+    content_type: str | None = Query(default=None, min_length=1, max_length=32),
+    from_date: date | None = None,
+    to_date: date | None = None,
     year: int | None = Query(default=None, ge=1900, le=2200),
     month: int | None = Query(default=None, ge=1, le=12),
+    sort_by: Literal["date", "title", "relevance"] = "date",
+    sort_order: Literal["asc", "desc"] = "desc",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> NewsSearchResponse:
     if month is not None and year is None:
         raise HTTPException(status_code=422, detail="A year is required when filtering by month")
+    if from_date and to_date and to_date < from_date:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date")
+    valid_content_types = {
+        "news", "report", "analysis", "opinion", "interview", "feature",
+        "investigative", "photo_gallery", "video", "podcast", "announcement", "newsletter",
+    }
+    if content_type is not None and content_type not in valid_content_types:
+        raise HTTPException(status_code=422, detail="Unsupported content type")
 
-    conditions = [
-        NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
-        NewsArticle.published_version_number.is_not(None),
-        NewsArticle.published_at.is_not(None),
-    ]
+    conditions = _public_search_conditions()
+    query_text = q.strip() if q else ""
 
-    if q is not None:
-        query_text = q.strip()
-        if query_text:
-            pattern = f"%{query_text}%"
-            conditions.append(
-                or_(
-                    NewsVersion.title.ilike(pattern),
-                    NewsVersion.subtitle.ilike(pattern),
-                    NewsVersion.summary.ilike(pattern),
-                    NewsVersion.body.ilike(pattern),
-                )
+    if query_text:
+        pattern = f"%{query_text}%"
+        conditions.append(
+            or_(
+                NewsVersion.title.ilike(pattern),
+                NewsVersion.subtitle.ilike(pattern),
+                NewsVersion.summary.ilike(pattern),
+                NewsVersion.body.ilike(pattern),
             )
+        )
 
     if category is not None:
         category_record = db.scalar(
@@ -507,6 +632,18 @@ def search_published_news(
             raise HTTPException(status_code=404, detail="News category not found")
         conditions.append(NewsArticle.category_id == category_record.id)
 
+    if author_id is not None:
+        conditions.append(NewsArticle.author_user_id == author_id)
+
+    if content_type is not None:
+        conditions.append(NewsVersion.content_type == content_type)
+
+    if tag is not None:
+        tag_record = db.scalar(select(NewsTag).where(NewsTag.slug == tag))
+        if tag_record is None:
+            raise HTTPException(status_code=404, detail="News tag not found")
+        conditions.append(NewsVersion.tags.any(NewsTag.id == tag_record.id))
+
     if year is not None:
         if month is None:
             start = datetime(year, 1, 1, tzinfo=timezone.utc)
@@ -514,12 +651,15 @@ def search_published_news(
         else:
             start = datetime(year, month, 1, tzinfo=timezone.utc)
             end = datetime(year + 1, 1, 1, tzinfo=timezone.utc) if month == 12 else datetime(year, month + 1, 1, tzinfo=timezone.utc)
-        conditions.extend((
-            NewsArticle.published_at >= start,
-            NewsArticle.published_at < end,
-        ))
+        conditions.extend((NewsArticle.published_at >= start, NewsArticle.published_at < end))
 
-    from_statement = (
+    if from_date is not None:
+        conditions.append(NewsArticle.published_at >= datetime.combine(from_date, datetime.min.time(), tzinfo=timezone.utc))
+    if to_date is not None:
+        end_exclusive = to_date + timedelta(days=1)
+        conditions.append(NewsArticle.published_at < datetime.combine(end_exclusive, datetime.min.time(), tzinfo=timezone.utc))
+
+    statement = (
         select(NewsArticle, NewsVersion)
         .join(
             NewsVersion,
@@ -544,23 +684,138 @@ def search_published_news(
             .where(*conditions)
         ) or 0
     )
+
+    if sort_by == "title":
+        order_expression = asc(NewsVersion.title) if sort_order == "asc" else desc(NewsVersion.title)
+        statement = statement.order_by(order_expression, desc(NewsArticle.published_at), desc(NewsArticle.id))
+    elif sort_by == "relevance" and query_text:
+        exact_rank = case(
+            (func.lower(NewsVersion.title) == query_text.casefold(), 0),
+            (NewsVersion.title.ilike(query_text + "%"), 1),
+            (NewsVersion.summary.ilike("%" + query_text + "%"), 2),
+            else_=3,
+        )
+        statement = statement.order_by(asc(exact_rank), desc(NewsArticle.published_at), desc(NewsArticle.id))
+    else:
+        order_expression = asc(NewsArticle.published_at) if sort_order == "asc" else desc(NewsArticle.published_at)
+        statement = statement.order_by(order_expression, desc(NewsArticle.id))
+
     rows = db.execute(
-        from_statement
-        .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
-        .offset((page - 1) * page_size)
-        .limit(page_size)
+        statement.offset((page - 1) * page_size).limit(page_size)
     ).all()
+    suggestions = _search_term_suggestions(db, query_text) if total == 0 and query_text else []
     return NewsSearchResponse(
+        items=[_search_item(article, version) for article, version in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+        page_count=(total + page_size - 1) // page_size,
+        suggestions=suggestions,
+    )
+
+
+@router.get("/search/manage", response_model=NewsAdminSearchResponse)
+def search_newsroom_records(
+    q: str | None = Query(default=None, min_length=1, max_length=120),
+    status_filter: str | None = Query(default=None, min_length=1, max_length=32),
+    category: str | None = Query(default=None, min_length=1, max_length=160),
+    author_id: str | None = Query(default=None, min_length=1, max_length=36),
+    content_type: str | None = Query(default=None, min_length=1, max_length=32),
+    tag: str | None = Query(default=None, min_length=1, max_length=80),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*EDITOR_ROLES)),
+) -> NewsAdminSearchResponse:
+    if from_date and to_date and to_date < from_date:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date")
+    conditions = []
+    if status_filter is not None:
+        allowed_statuses = {
+            "draft", "submitted", "initial_review", "editing", "fact_checking",
+            "legal_review", "section_approval", "chief_editor_review", "final_approval",
+            "scheduled", "published", "revision_required", "rejected", "on_hold",
+            "needs_evidence", "suspended", "retracted", "archived",
+            "correction_draft", "correction_submitted", "correction_approved",
+            "correction_revision_required", "correction_rejected",
+        }
+        if status_filter not in allowed_statuses:
+            raise HTTPException(status_code=422, detail="Unsupported newsroom status")
+        conditions.append(NewsArticle.status == status_filter)
+    if category is not None:
+        category_record = db.scalar(select(NewsCategory).where(NewsCategory.slug == category))
+        if category_record is None:
+            raise HTTPException(status_code=404, detail="News category not found")
+        conditions.append(NewsArticle.category_id == category_record.id)
+    if author_id is not None:
+        conditions.append(NewsArticle.author_user_id == author_id)
+    if content_type is not None:
+        conditions.append(NewsVersion.content_type == content_type)
+    if tag is not None:
+        tag_record = db.scalar(select(NewsTag).where(NewsTag.slug == tag))
+        if tag_record is None:
+            raise HTTPException(status_code=404, detail="News tag not found")
+        conditions.append(NewsVersion.tags.any(NewsTag.id == tag_record.id))
+    if from_date is not None:
+        conditions.append(NewsArticle.updated_at >= datetime.combine(from_date, datetime.min.time(), tzinfo=timezone.utc))
+    if to_date is not None:
+        conditions.append(NewsArticle.updated_at < datetime.combine(to_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
+    if q:
+        pattern = f"%{q.strip()}%"
+        conditions.append(
+            or_(
+                NewsVersion.title.ilike(pattern),
+                NewsVersion.subtitle.ilike(pattern),
+                NewsVersion.summary.ilike(pattern),
+                NewsVersion.body.ilike(pattern),
+            )
+        )
+
+    statement = (
+        select(NewsArticle, NewsVersion)
+        .join(
+            NewsVersion,
+            and_(
+                NewsVersion.article_id == NewsArticle.id,
+                NewsVersion.version_number == NewsArticle.current_version_number,
+            ),
+        )
+        .where(*conditions)
+    )
+    total = int(
+        db.scalar(
+            select(func.count(NewsArticle.id))
+            .select_from(NewsArticle)
+            .join(
+                NewsVersion,
+                and_(
+                    NewsVersion.article_id == NewsArticle.id,
+                    NewsVersion.version_number == NewsArticle.current_version_number,
+                ),
+            )
+            .where(*conditions)
+        ) or 0
+    )
+    rows = db.execute(
+        statement.order_by(desc(NewsArticle.updated_at), desc(NewsArticle.id))
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    return NewsAdminSearchResponse(
         items=[
-            NewsSearchItemResponse(
+            NewsAdminSearchItemResponse(
                 id=article.id,
                 slug=article.slug,
                 title=version.title,
-                subtitle=version.subtitle,
-                summary=version.summary,
+                status=article.status,
                 category_id=article.category_id,
-                published_at=article.published_at,
-                version_number=version.version_number,
+                author_user_id=article.author_user_id,
+                content_type=version.content_type,
+                tags=[NewsTagResponse(id=tag_item.id, name=tag_item.name, slug=tag_item.slug) for tag_item in version.tags],
+                current_version_number=article.current_version_number,
+                published_version_number=article.published_version_number,
+                updated_at=article.updated_at,
             )
             for article, version in rows
         ],
@@ -569,9 +824,6 @@ def search_published_news(
         page_size=page_size,
         page_count=(total + page_size - 1) // page_size,
     )
-
-
-
 
 
 @router.get("/feed", response_model=list[NewsSearchItemResponse])

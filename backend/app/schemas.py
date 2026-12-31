@@ -797,8 +797,40 @@ class NewsSearchItemResponse(BaseModel):
     subtitle: str | None
     summary: str
     category_id: str | None
+    author_user_id: str
+    content_type: str
+    tags: list[NewsTagResponse] = Field(default_factory=list)
     published_at: datetime
     version_number: int
+
+
+class NewsSearchSuggestionResponse(BaseModel):
+    title: str
+    slug: str
+    category_id: str | None
+    published_at: datetime
+
+
+class NewsAdminSearchItemResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    status: str
+    category_id: str | None
+    author_user_id: str
+    content_type: str
+    tags: list[NewsTagResponse] = Field(default_factory=list)
+    current_version_number: int
+    published_version_number: int | None
+    updated_at: datetime
+
+
+class NewsAdminSearchResponse(BaseModel):
+    items: list[NewsAdminSearchItemResponse]
+    total: int
+    page: int
+    page_size: int
+    page_count: int
 
 
 class NewsSitemapItemResponse(BaseModel):
@@ -812,6 +844,7 @@ class NewsSearchResponse(BaseModel):
     page: int
     page_size: int
     page_count: int
+    suggestions: list[str] = Field(default_factory=list)
 
 
 class NewsArchiveBucketResponse(BaseModel):
