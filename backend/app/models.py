@@ -615,3 +615,18 @@ class NewsLifecycleEvent(Base):
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     details_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+
+class UserSavedArticle(Base):
+    __tablename__ = "user_saved_articles"
+    __table_args__ = (
+        UniqueConstraint("user_id", "article_id", name="uq_user_saved_article"),
+        Index("ix_user_saved_articles_user_saved", "user_id", "saved_at"),
+        Index("ix_user_saved_articles_article", "article_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

@@ -644,3 +644,22 @@ class NewsArchiveBucketResponse(BaseModel):
     year: int
     month: int
     article_count: int
+
+
+
+class SavedNewsItemResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    subtitle: str | None
+    summary: str
+    category_id: str | None
+    published_at: datetime
+    version_number: int
+    saved_at: datetime
+
+
+class SavedNewsStatusResponse(BaseModel):
+    saved: bool
+    saved_at: datetime | None = None
+    message: str
