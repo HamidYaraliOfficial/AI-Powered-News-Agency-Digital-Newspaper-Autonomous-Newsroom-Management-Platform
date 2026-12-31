@@ -73,7 +73,7 @@ export async function login(email: string, password: string): Promise<LoginResul
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
-  if ("mfa_required" in result && result.mfa_required) return result;
+  if ("challenge_token" in result) return result;
   accessToken = result.access_token;
   return { user: result.user };
 }
