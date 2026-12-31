@@ -986,3 +986,77 @@ class ReaderFeedbackEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+    __table_args__ = (
+        CheckConstraint("media_type IN ('image','video','audio','document','illustration','infographic','other')", name="ck_media_asset_type"),
+        CheckConstraint("license_code IN ('public_domain','cc0','cc_by_4_0','cc_by_sa_4_0','cc_by_nc_4_0','cc_by_nd_4_0','cc_by_nc_sa_4_0','editorial_permission','direct_permission','all_rights_reserved','custom','unknown')", name="ck_media_asset_license"),
+        CheckConstraint("rights_status IN ('pending','cleared','restricted','disputed','rejected')", name="ck_media_asset_rights_status"),
+        Index("ix_media_assets_rights_active_updated", "rights_status", "is_active", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    storage_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    origin_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    creator_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    rights_holder: Mapped[str] = mapped_column(String(180), nullable=False)
+    license_code: Mapped[str] = mapped_column(String(40), default="unknown", nullable=False)
+    license_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    permitted_uses: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    publication_restrictions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    required_attribution: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    evidence_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    rights_status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    rights_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rights_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rights_review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class NewsMediaAttachment(Base):
+    __tablename__ = "news_media_attachments"
+    __table_args__ = (
+        ForeignKeyConstraint(["article_id", "version_number"], ["news_versions.article_id", "news_versions.version_number"], ondelete="CASCADE"),
+        UniqueConstraint("asset_id", "article_id", "version_number", name="uq_news_media_attachment_asset_version"),
+        CheckConstraint("usage_context IN ('web','print','social','newsletter','broadcast','archive','internal')", name="ck_news_media_attachment_usage"),
+        CheckConstraint("display_order >= 0 AND display_order <= 10000", name="ck_news_media_attachment_order"),
+        Index("ix_news_media_attachments_article_version", "article_id", "version_number", "display_order"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    asset_id: Mapped[str] = mapped_column(ForeignKey("media_assets.id", ondelete="CASCADE"), nullable=False)
+    article_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    usage_context: Mapped[str] = mapped_column(String(24), default="web", nullable=False)
+    alt_text: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    caption: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(default=0, nullable=False)
+    attached_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class MediaRightsEvent(Base):
+    __tablename__ = "media_rights_events"
+    __table_args__ = (
+        CheckConstraint("event_type IN ('created','metadata_updated','rights_reviewed','attached','detached','deactivated')", name="ck_media_rights_event_type"),
+        Index("ix_media_rights_events_asset_created", "asset_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    asset_id: Mapped[str] = mapped_column(ForeignKey("media_assets.id", ondelete="CASCADE"), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    changed_fields: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

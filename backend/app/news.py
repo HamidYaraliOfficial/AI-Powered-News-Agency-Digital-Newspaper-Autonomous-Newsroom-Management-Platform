@@ -11,6 +11,7 @@ from app.database import get_db
 from app.rbac_service import active_role_slugs
 from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_permissions, require_roles
+from app.media_rights import ensure_version_media_rights, public_media_for_version
 from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsTag, ReporterProfile, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
@@ -163,6 +164,7 @@ def _public_response(article: NewsArticle, version: NewsVersion, db: Session | N
         category_id=article.category_id,
         published_at=article.published_at,
         reporter=_public_reporter_summary(db, article.author_user_id) if db is not None else None,
+        media_assets=public_media_for_version(db, article.id, version.version_number) if db is not None else [],
         version_number=version.version_number,
         public_notice_type="correction" if correction_event else None,
         public_notice=(
@@ -315,6 +317,7 @@ def _ensure_publication_gates(
             status_code=403,
             detail="Publisher must be independent from the author and all required reviewers",
         )
+    ensure_version_media_rights(db, article)
     return approval
 
 

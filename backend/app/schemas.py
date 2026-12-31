@@ -200,6 +200,138 @@ class ReporterProfileAdminResponse(ReporterProfileSelfResponse):
     email: EmailStr
 
 
+from typing import Literal
+from pydantic import HttpUrl
+
+MediaType = Literal["image", "video", "audio", "document", "illustration", "infographic", "other"]
+MediaLicenseCode = Literal["public_domain", "cc0", "cc_by_4_0", "cc_by_sa_4_0", "cc_by_nc_4_0", "cc_by_nd_4_0", "cc_by_nc_sa_4_0", "editorial_permission", "direct_permission", "all_rights_reserved", "custom", "unknown"]
+MediaUsage = Literal["web", "print", "social", "newsletter", "broadcast", "archive", "internal"]
+MediaRightsStatus = Literal["pending", "cleared", "restricted", "disputed", "rejected"]
+MediaRightsDecision = Literal["cleared", "restricted", "disputed", "rejected"]
+
+
+class MediaAssetCreateRequest(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    media_type: MediaType
+    storage_url: HttpUrl
+    origin_url: HttpUrl | None = None
+    creator_name: str = Field(min_length=2, max_length=180)
+    rights_holder: str = Field(min_length=2, max_length=180)
+    license_code: MediaLicenseCode = "unknown"
+    license_url: HttpUrl | None = None
+    permitted_uses: list[MediaUsage] = Field(default_factory=list, max_length=7)
+    publication_restrictions: str | None = Field(default=None, max_length=4000)
+    required_attribution: str | None = Field(default=None, max_length=1000)
+    evidence_url: HttpUrl | None = None
+    rights_expires_at: datetime | None = None
+    article_slug: str | None = Field(default=None, min_length=1, max_length=160)
+    version_number: int | None = Field(default=None, ge=1)
+    usage_context: MediaUsage = "web"
+    alt_text: str | None = Field(default=None, max_length=500)
+    caption: str | None = Field(default=None, max_length=2000)
+    display_order: int = Field(default=0, ge=0, le=10000)
+
+
+class MediaAssetUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    media_type: MediaType | None = None
+    storage_url: HttpUrl | None = None
+    origin_url: HttpUrl | None = None
+    creator_name: str | None = Field(default=None, min_length=2, max_length=180)
+    rights_holder: str | None = Field(default=None, min_length=2, max_length=180)
+    license_code: MediaLicenseCode | None = None
+    license_url: HttpUrl | None = None
+    permitted_uses: list[MediaUsage] | None = Field(default=None, max_length=7)
+    publication_restrictions: str | None = Field(default=None, max_length=4000)
+    required_attribution: str | None = Field(default=None, max_length=1000)
+    evidence_url: HttpUrl | None = None
+    rights_expires_at: datetime | None = None
+    is_active: bool | None = None
+
+
+class MediaAttachmentRequest(BaseModel):
+    article_slug: str = Field(min_length=1, max_length=160)
+    version_number: int = Field(ge=1)
+    usage_context: MediaUsage = "web"
+    alt_text: str | None = Field(default=None, max_length=500)
+    caption: str | None = Field(default=None, max_length=2000)
+    display_order: int = Field(default=0, ge=0, le=10000)
+
+
+class MediaRightsReviewRequest(BaseModel):
+    decision: MediaRightsDecision
+    note: str | None = Field(default=None, max_length=3000)
+    rights_expires_at: datetime | None = None
+
+
+class MediaAssetAttachmentResponse(BaseModel):
+    id: str
+    article_slug: str
+    version_number: int
+    usage_context: MediaUsage
+    alt_text: str | None
+    caption: str | None
+    display_order: int
+    created_at: datetime
+
+
+class MediaRightsEventResponse(BaseModel):
+    id: str
+    actor_user_id: str | None
+    event_type: str
+    from_status: MediaRightsStatus | None
+    to_status: MediaRightsStatus | None
+    note: str | None
+    changed_fields: list[str]
+    created_at: datetime
+
+
+class MediaAssetAdminResponse(BaseModel):
+    id: str
+    title: str
+    media_type: MediaType
+    storage_url: HttpUrl
+    origin_url: HttpUrl | None
+    creator_name: str
+    rights_holder: str
+    license_code: MediaLicenseCode
+    license_url: HttpUrl | None
+    permitted_uses: list[MediaUsage]
+    publication_restrictions: str | None
+    required_attribution: str | None
+    evidence_url: HttpUrl | None
+    rights_status: Literal["pending", "cleared", "restricted", "disputed", "rejected", "expired"]
+    rights_expires_at: datetime | None
+    rights_verified_at: datetime | None
+    rights_review_note: str | None
+    reviewed_by_user_id: str | None
+    is_active: bool
+    created_at: datetime
+    attachments: list[MediaAssetAttachmentResponse] = Field(default_factory=list)
+    history: list[MediaRightsEventResponse] = Field(default_factory=list)
+
+
+class MediaAssetListResponse(BaseModel):
+    items: list[MediaAssetAdminResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class PublishedMediaAssetResponse(BaseModel):
+    id: str
+    title: str
+    media_type: MediaType
+    media_url: HttpUrl
+    alt_text: str | None
+    caption: str | None
+    creator_name: str
+    rights_holder: str
+    license_code: MediaLicenseCode
+    attribution: str | None
+    usage_context: MediaUsage
+
+
 class NewsPublicResponse(BaseModel):
     id: str
     slug: str
@@ -212,6 +344,7 @@ class NewsPublicResponse(BaseModel):
     category_id: str | None
     published_at: datetime
     reporter: ReporterPublicSummary | None = None
+    media_assets: list[PublishedMediaAssetResponse] = Field(default_factory=list)
     version_number: int
     public_notice_type: str | None = None
     public_notice: str | None = None
