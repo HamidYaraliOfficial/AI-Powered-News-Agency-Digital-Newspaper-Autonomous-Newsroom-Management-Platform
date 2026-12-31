@@ -202,14 +202,14 @@ def create_article_assignment(
     if assignee is None or not assignee.is_active:
         raise HTTPException(status_code=404, detail="Active assignee not found")
 
+    if payload.assignment_type in {"fact_check", "legal_review"} and assignee.id == article.author_user_id:
+        raise HTTPException(status_code=409, detail="The article author cannot be assigned an independent review")
     required_permission = ASSIGNMENT_PERMISSION[payload.assignment_type]
     if required_permission not in active_permission_slugs(db, assignee):
         raise HTTPException(
             status_code=422,
             detail="The selected staff member does not have the permission required for this assignment type",
         )
-    if payload.assignment_type in {"fact_check", "legal_review"} and assignee.id == article.author_user_id:
-        raise HTTPException(status_code=409, detail="The article author cannot be assigned an independent review")
 
     due_at = payload.due_at
     if due_at is not None:
