@@ -209,6 +209,10 @@ export default async function HomePage() {
       <footer className="site-footer">
         <a className="footer-brand" href="/">دیدبان.</a>
         <p>انتشار مسئولانه با تفکیک روشن میان پیش‌نویس، شواهد و خبر تأییدشده.</p>
+        <nav className="reader-service-links" aria-label="خدمات خوانندگان">
+          <a href="/feedback">ثبت اصلاحیه یا شکایت</a>
+          <a href="/feedback#track">پیگیری درخواست خواننده</a>
+        </nav>
         <span>© {new Date().getFullYear().toLocaleString("fa-IR")} · دیدبان</span>
       </footer>
     </main>

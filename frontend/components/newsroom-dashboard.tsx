@@ -618,6 +618,9 @@ export function NewsroomDashboard() {
           {["editor_in_chief", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/reporters">مدیریت پروفایل خبرنگاران</a>
           )}
+          {["section_editor", "editor_in_chief", "super_admin"].includes(user.role) && (
+            <a className="account-security-link" href="/admin/feedback">صندوق اصلاحیه و شکایت خوانندگان</a>
+          )}
           {["editor_in_chief", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/breaking-news">مدیریت اخبار فوری</a>
           )}

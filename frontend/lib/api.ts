@@ -1338,7 +1338,7 @@ export type UserNotification = {
   id: string;
   actor_user_id: string | null;
   actor_email: string | null;
-  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled";
+  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned";
   title: string;
   message: string;
   resource_type: string;
@@ -1595,6 +1595,123 @@ export async function saveHomepageLayout(payload: HomepageLayoutInput): Promise<
 }
 
 
+
+
+
+
+export type ReaderFeedbackType = "correction" | "complaint";
+export type ReaderFeedbackStatus = "received" | "triaged" | "in_review" | "resolved" | "rejected";
+
+export type ReaderFeedbackCreateInput = {
+  feedback_type: ReaderFeedbackType;
+  article_slug: string | null;
+  title: string;
+  message: string;
+  contact_email: string | null;
+  contact_consent: boolean;
+};
+
+export type ReaderFeedbackCreated = {
+  tracking_code: string;
+  status: ReaderFeedbackStatus;
+  received_at: string;
+  message: string;
+};
+
+export type ReaderFeedbackPublic = {
+  feedback_type: ReaderFeedbackType;
+  article_slug: string | null;
+  status: ReaderFeedbackStatus;
+  received_at: string;
+  updated_at: string;
+  public_resolution: string | null;
+  history: { status: ReaderFeedbackStatus; message: string; created_at: string }[];
+};
+
+export type ReaderFeedbackAdminEvent = {
+  id: string;
+  actor_user_id: string | null;
+  event_type: string;
+  from_status: ReaderFeedbackStatus | null;
+  to_status: ReaderFeedbackStatus | null;
+  public_message: string | null;
+  internal_note: string | null;
+  created_at: string;
+};
+
+export type ReaderFeedbackAdminItem = {
+  id: string;
+  feedback_type: ReaderFeedbackType;
+  article_id: string | null;
+  article_slug: string | null;
+  title: string;
+  message: string;
+  contact_email: string | null;
+  status: ReaderFeedbackStatus;
+  assigned_to_user_id: string | null;
+  assigned_to_email: string | null;
+  public_resolution: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  history: ReaderFeedbackAdminEvent[];
+};
+
+export type ReaderFeedbackStaffCandidate = { id: string; email: string };
+export type ReaderFeedbackList = {
+  items: ReaderFeedbackAdminItem[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+export type ReaderFeedbackUpdateInput = {
+  status?: ReaderFeedbackStatus;
+  assigned_to_user_id?: string | null;
+  public_message?: string | null;
+  internal_note?: string | null;
+  public_resolution?: string | null;
+};
+
+export async function submitReaderFeedback(payload: ReaderFeedbackCreateInput): Promise<ReaderFeedbackCreated> {
+  return request<ReaderFeedbackCreated>("/api/reader-feedback", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function trackReaderFeedback(trackingCode: string): Promise<ReaderFeedbackPublic> {
+  return request<ReaderFeedbackPublic>("/api/reader-feedback/track", {
+    method: "POST",
+    body: JSON.stringify({ tracking_code: trackingCode }),
+  });
+}
+
+export async function getReaderFeedback(
+  status?: ReaderFeedbackStatus,
+  feedbackType?: ReaderFeedbackType,
+  limit = 50,
+): Promise<ReaderFeedbackList> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (status) params.set("status", status);
+  if (feedbackType) params.set("feedback_type", feedbackType);
+  return request<ReaderFeedbackList>("/api/reader-feedback?" + params.toString());
+}
+
+export async function getReaderFeedbackStaff(query = ""): Promise<ReaderFeedbackStaffCandidate[]> {
+  return request<ReaderFeedbackStaffCandidate[]>(
+    "/api/reader-feedback/staff?query=" + encodeURIComponent(query),
+  );
+}
+
+export async function updateReaderFeedback(
+  id: string,
+  payload: ReaderFeedbackUpdateInput,
+): Promise<ReaderFeedbackAdminItem> {
+  return request<ReaderFeedbackAdminItem>("/api/reader-feedback/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
 
 export type ReporterPublicSummary = {
   slug: string;
