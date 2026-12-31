@@ -20,10 +20,13 @@ def active_role_slugs(db: Session, user: User) -> set[str]:
             Role.is_active.is_(True),
         )
     ).all()
-    # The legacy primary role is retained during the transition for accounts
-    # created before the normalized assignment workflow.
+    # Legacy fallback is used only when no normalized assignment exists for
+    # this account. An expired/revoked primary role must not bypass expiry.
     roles = set(rows)
-    if user.role:
+    any_assignment = db.scalar(
+        select(UserRole.id).where(UserRole.user_id == user.id).limit(1)
+    )
+    if user.role and any_assignment is None:
         roles.add(user.role)
     return roles
 
