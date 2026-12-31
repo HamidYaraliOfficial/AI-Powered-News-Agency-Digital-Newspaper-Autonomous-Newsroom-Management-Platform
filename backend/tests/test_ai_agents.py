@@ -1157,3 +1157,102 @@ def test_workflow_cancellation_discards_late_provider_output_with_distinct_reaso
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_failed_standalone_ai_task_can_be_retried_with_bounded_linked_history(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "retry-admin@example.com", "a-very-long-retry-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "retry-reporter@example.com", "a-very-long-retry-reporter-password", "reporter"
+        )
+        other_reporter = create_user(
+            client, factory,
+            "retry-other-reporter@example.com", "a-very-long-other-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A source text for a manual retry regression test.",
+                "instruction": "Preserve the provided facts and flag missing evidence.",
+            },
+        )
+        assert created.status_code == 201, created.text
+        original_id = created.json()["id"]
+
+        with factory() as db:
+            original = db.get(AIAgentTask, original_id)
+            assert original is not None
+            original.status = "failed"
+            original.error_code = "provider_unavailable"
+            original.completed_at = utc_now()
+            db.commit()
+            original_digest = original.input_digest
+            original_ciphertext = original.input_ciphertext
+
+        denied = client.post(f"/api/ai/tasks/{original_id}/retry", headers=other_reporter)
+        assert denied.status_code == 403
+
+        parent_id = original_id
+        retry_ids = []
+        for retry_number in range(1, 4):
+            response = client.post(f"/api/ai/tasks/{parent_id}/retry", headers=reporter)
+            assert response.status_code == 201, response.text
+            retried = response.json()
+            assert retried["id"] != original_id
+            assert retried["status"] == "queued"
+            assert retried["attempts"] == 0
+            assert retried["retry_of_task_id"] == original_id
+            assert retried["requires_human_review"] is True
+            assert retried["input_digest"] == original_digest
+            retry_ids.append(retried["id"])
+
+            with factory() as db:
+                row = db.get(AIAgentTask, retried["id"])
+                assert row is not None
+                assert row.requested_by_user_id is not None
+                assert row.input_ciphertext == original_ciphertext
+                assert row.retry_of_task_id == original_id
+                assert row.status == "queued"
+
+                # Fail the queued retry locally; this test deliberately avoids a
+                # provider call so it cannot consume a real model budget.
+                row.status = "failed"
+                row.error_code = "provider_unavailable"
+                row.completed_at = utc_now()
+                db.commit()
+
+            parent_id = retried["id"]
+
+        exhausted = client.post(f"/api/ai/tasks/{parent_id}/retry", headers=reporter)
+        assert exhausted.status_code == 409
+        assert "maximum" in exhausted.json()["detail"].lower()
+
+        with factory() as db:
+            original = db.get(AIAgentTask, original_id)
+            assert original is not None
+            assert original.status == "failed"
+            assert original.input_digest == original_digest
+            assert original.retry_of_task_id is None
+            assert len(retry_ids) == 3
+            linked = db.scalars(
+                select(AIAgentTask).where(AIAgentTask.retry_of_task_id == original_id)
+            ).all()
+            assert len(linked) == 3
+
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
