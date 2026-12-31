@@ -918,3 +918,31 @@ a { color: inherit; text-decoration: none; }
 .ai-emergency-details textarea { width: 100%; padding: 10px; border: 1px solid var(--line); background: #fff; font: inherit; }
 .ai-emergency-stop-button { justify-self: start; padding: 10px 18px; border: 1px solid #a93232; background: #a93232; color: #fff; font: inherit; cursor: pointer; }
 .ai-emergency-stop-button:disabled { opacity: .5; cursor: not-allowed; }
+
+
+.performance-dashboard { display: grid; gap: 18px; }
+.performance-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.performance-period { display: grid; gap: 5px; font-size: 10px; }
+.performance-period select { min-width: 130px; padding: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; }
+.performance-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 9px; }
+.performance-kpi { min-width: 0; padding: 14px; border: 1px solid var(--line); background: #fff; display: grid; gap: 7px; }
+.performance-kpi-label { color: var(--muted); font-size: 10px; line-height: 1.6; }
+.performance-kpi-value { font-family: var(--font-serif); font-size: 25px; line-height: 1.1; overflow-wrap: anywhere; }
+.performance-kpi-note { color: var(--muted); font-size: 9px; }
+.performance-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+.performance-section-heading h2 { margin: 0; font: 500 19px var(--font-serif); }
+.performance-section-heading p { margin: 0; color: var(--muted); font-size: 9px; }
+.performance-table-wrap { width: 100%; overflow-x: auto; }
+.performance-table { width: 100%; border-collapse: collapse; min-width: 700px; font-size: 10px; }
+.performance-table th, .performance-table td { padding: 10px 11px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; }
+.performance-table th { color: var(--muted); font-weight: 500; background: #faf9f6; }
+.performance-table td:first-child { font-weight: 600; }
+.performance-table tfoot td { font-weight: 700; background: #faf9f6; }
+.performance-definition-note { padding: 12px; border: 1px solid var(--line); color: var(--muted); background: #faf9f6; font-size: 10px; line-height: 1.9; }
+.performance-empty { padding: 18px; color: var(--muted); font-size: 11px; text-align: center; }
+.performance-ai-status { display: inline-flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 9px; }
+@media (max-width: 650px) {
+  .performance-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .performance-kpi { padding: 11px; }
+  .performance-kpi-value { font-size: 21px; }
+}

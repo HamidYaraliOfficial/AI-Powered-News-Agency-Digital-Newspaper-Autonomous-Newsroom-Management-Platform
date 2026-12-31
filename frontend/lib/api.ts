@@ -1991,3 +1991,129 @@ export async function deactivateBreakingNews(id: string): Promise<BreakingNewsAd
     method: "DELETE",
   });
 }
+
+
+export type ReporterPerformanceMetric = {
+  user_id: string;
+  display_name: string;
+  articles_created: number;
+  articles_published: number;
+  corrected_published_articles: number;
+  versions_created: number;
+  average_hours_to_publish: number | null;
+  assignments_created: number;
+  assignments_completed_in_window: number;
+  assignments_overdue: number;
+};
+
+export type NewsSectionPerformanceMetric = {
+  category_id: string | null;
+  category_name: string;
+  articles_created: number;
+  articles_published: number;
+  corrected_published_articles: number;
+  versions_created: number;
+  average_hours_to_publish: number | null;
+};
+
+export type EditorialPerformanceKPI = {
+  articles_created: number;
+  articles_published: number;
+  published_articles_retracted: number;
+  corrected_published_articles: number;
+  correction_rate: number | null;
+  versions_created: number;
+  average_versions_per_article: number | null;
+  average_hours_to_publish: number | null;
+  scheduled_articles_published: number;
+  scheduled_publish_late: number;
+  scheduled_on_time_rate: number | null;
+  average_schedule_delay_hours: number | null;
+  assignments_created: number;
+  assignments_completed_in_window: number;
+  assignments_cancelled_in_window: number;
+  assignments_overdue_now: number;
+  assignment_completion_rate: number | null;
+  average_assignment_completion_hours: number | null;
+};
+
+export type AssignmentStaffPerformanceMetric = {
+  user_id: string;
+  display_name: string;
+  assignments_created: number;
+  assignments_completed_in_window: number;
+  assignments_overdue_now: number;
+  average_completion_hours: number | null;
+};
+
+export type AIAgentPerformanceMetric = {
+  agent_slug: string;
+  display_name: string;
+  tasks_total: number;
+  tasks_queued: number;
+  tasks_running: number;
+  tasks_completed: number;
+  tasks_failed: number;
+  tasks_cancelled: number;
+  success_rate: number | null;
+  average_attempts: number | null;
+  tasks_requiring_human_review: number;
+  provider_attempts: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  average_latency_ms: number | null;
+};
+
+export type AITaskTypePerformanceMetric = {
+  task_type: string;
+  provider_attempts: number;
+  successful_attempts: number;
+  failed_attempts: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  average_latency_ms: number | null;
+};
+
+export type AIPerformanceKPI = {
+  tasks_total: number;
+  tasks_queued: number;
+  tasks_running: number;
+  tasks_completed: number;
+  tasks_failed: number;
+  tasks_cancelled: number;
+  task_success_rate: number | null;
+  average_attempts_per_task: number | null;
+  tasks_requiring_human_review: number;
+  provider_attempts: number;
+  successful_provider_attempts: number;
+  failed_provider_attempts: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  average_latency_ms: number | null;
+  by_agent: AIAgentPerformanceMetric[];
+  by_task_type: AITaskTypePerformanceMetric[];
+};
+
+export type EditorialPerformanceSummary = {
+  window_days: number;
+  window_start: string;
+  generated_at: string;
+  editorial: EditorialPerformanceKPI;
+  reporters: ReporterPerformanceMetric[];
+  sections: NewsSectionPerformanceMetric[];
+  assignments_by_staff: AssignmentStaffPerformanceMetric[];
+  ai: AIPerformanceKPI;
+};
+
+export async function getPerformanceSummary(
+  days: 7 | 30 | 90 = 30,
+): Promise<EditorialPerformanceSummary> {
+  await refreshAccessToken();
+  return request<EditorialPerformanceSummary>(
+    "/api/performance/summary?days=" + String(days),
+  );
+}
+
