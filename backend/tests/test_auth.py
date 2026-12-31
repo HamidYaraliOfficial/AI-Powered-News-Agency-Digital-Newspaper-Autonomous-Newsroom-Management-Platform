@@ -168,11 +168,22 @@ def test_initial_super_admin_creation_is_cli_only_and_hashes_password():
 
     from app.admin_cli import create_initial_super_admin
     from app.security import verify_password
+    from app.models import Role, UserRole
 
     client, engine = build_client()
     try:
         testing_session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
         with testing_session_local() as db:
+            db.add(
+                Role(
+                    slug="super_admin",
+                    display_name="Super administrator",
+                    description="Initial administrator role",
+                    is_system=True,
+                    is_active=True,
+                )
+            )
+            db.commit()
             admin = create_initial_super_admin(
                 db,
                 "FIRST.ADMIN@example.com",
@@ -182,6 +193,7 @@ def test_initial_super_admin_creation_is_cli_only_and_hashes_password():
             assert admin.role == "super_admin"
             assert admin.password_hash != "a-very-long-administrator-password"
             assert verify_password("a-very-long-administrator-password", admin.password_hash)
+            assert db.query(UserRole).filter(UserRole.user_id == admin.id).count() == 1
 
             with pytest.raises(ValueError, match="already exists"):
                 create_initial_super_admin(
