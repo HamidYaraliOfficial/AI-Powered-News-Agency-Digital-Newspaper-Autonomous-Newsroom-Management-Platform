@@ -68,6 +68,9 @@ services:
 
   web:
     build: ./frontend
+    environment:
+      INTERNAL_API_BASE_URL: http://api:8000
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:3000:3000"
     depends_on:
