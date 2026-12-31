@@ -11,6 +11,16 @@ from app.models import Base, MfaLoginChallenge, MfaRecoveryCode, User
 from app.mfa_service import verify_totp_counter
 
 
+def fake_step_counter(sequence):
+    def verify(secret, code, *, last_counter=None, now=None, window=1):
+        if not code.isdigit() or len(code) != 6:
+            return None
+        next_counter = max(sequence[0] + 1, (last_counter if last_counter is not None else -1) + 1)
+        sequence[0] = next_counter
+        return next_counter
+    return verify
+
+
 def setup_client():
     engine = create_engine(
         "sqlite://",
@@ -76,6 +86,7 @@ def test_totp_enrollment_mfa_login_and_single_use_recovery_code(monkeypatch):
         "mfa_encryption_key",
         "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
     )
+    monkeypatch.setattr("app.auth.verify_totp_counter", fake_step_counter([0]))
     try:
         password, headers = register_and_login(client)
         secret, recovery_codes = start_and_enable_mfa(client, password, headers)
@@ -168,6 +179,7 @@ def test_mfa_disable_requires_password_and_valid_totp_and_revokes_sessions(monke
         "mfa_encryption_key",
         "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
     )
+    monkeypatch.setattr("app.auth.verify_totp_counter", fake_step_counter([0]))
     try:
         password, headers = register_and_login(client, "mfa-disable@example.com")
         secret, _ = start_and_enable_mfa(client, password, headers)
