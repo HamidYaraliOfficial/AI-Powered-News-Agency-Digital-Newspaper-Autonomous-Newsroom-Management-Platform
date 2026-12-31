@@ -13,6 +13,7 @@ from app.database import SessionLocal
 from app.models import NewsArticle, NewsLifecycleEvent, User, utc_now
 from app.news import PUBLISH_ROLES, _ensure_publication_gates, _record_lifecycle_event
 from app.config import settings
+from app.worker_status import set_worker_heartbeat
 
 
 logger = logging.getLogger("newsroom.publisher")
@@ -149,11 +150,14 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     logger.info("News publication scheduler started")
+    set_worker_heartbeat("news-publisher", "starting")
     while True:
         try:
             processed = run_one_due_publication()
+            set_worker_heartbeat("news-publisher", "busy" if processed else "idle")
         except Exception:
             logger.exception("News publication scheduler poll failed")
+            set_worker_heartbeat("news-publisher", "error")
             processed = False
         if not processed:
             time.sleep(settings.ai_worker_poll_seconds)
