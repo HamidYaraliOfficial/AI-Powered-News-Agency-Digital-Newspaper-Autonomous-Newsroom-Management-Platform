@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -12,6 +12,8 @@ from app.schemas import (
     NewsDraftCreate,
     NewsDraftResponse,
     NewsDraftUpdate,
+    NewsCategoryCreate,
+    NewsCategoryResponse,
     NewsPublicResponse,
     NewsSourceCreate,
     NewsVersionResponse,
@@ -107,6 +109,54 @@ def list_published_news(
         statement = statement.where(NewsArticle.category_id == category_id)
     rows = db.execute(statement).all()
     return [_public_response(article, version) for article, version in rows]
+
+
+
+
+@router.get("/categories", response_model=list[NewsCategoryResponse])
+def list_categories(db: Session = Depends(get_db)) -> list[NewsCategoryResponse]:
+    categories = db.scalars(
+        select(NewsCategory)
+        .where(NewsCategory.is_active.is_(True))
+        .order_by(NewsCategory.display_order, NewsCategory.name)
+    ).all()
+    return [
+        NewsCategoryResponse(
+            id=category.id,
+            name=category.name,
+            slug=category.slug,
+            description=category.description,
+            display_order=category.display_order,
+        )
+        for category in categories
+    ]
+
+
+@router.post("/categories", response_model=NewsCategoryResponse, status_code=status.HTTP_201_CREATED)
+def create_category(
+    payload: NewsCategoryCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("super_admin")),
+) -> NewsCategoryResponse:
+    if db.scalar(select(NewsCategory.id).where(NewsCategory.slug == payload.slug)):
+        raise HTTPException(status_code=409, detail="This category slug is already in use")
+    category = NewsCategory(
+        name=payload.name,
+        slug=payload.slug,
+        description=payload.description,
+        display_order=payload.display_order,
+        is_active=True,
+    )
+    db.add(category)
+    db.commit()
+    db.refresh(category)
+    return NewsCategoryResponse(
+        id=category.id,
+        name=category.name,
+        slug=category.slug,
+        description=category.description,
+        display_order=category.display_order,
+    )
 
 
 @router.get("/drafts/mine", response_model=list[NewsDraftResponse])
@@ -248,6 +298,11 @@ def submit_news_draft(
     _ensure_owner_or_admin(article, user)
     if article.status not in {"draft", "revision_required", "rejected"}:
         raise HTTPException(status_code=409, detail="This article cannot be submitted from its current state")
+    source_count = db.scalar(
+        select(func.count()).select_from(NewsSource).where(NewsSource.article_id == article.id)
+    )
+    if not source_count:
+        raise HTTPException(status_code=409, detail="At least one traceable source must be attached before submission")
     article.status = "submitted"
     article.updated_at = utc_now()
     db.commit()
