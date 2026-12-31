@@ -442,7 +442,8 @@ export function NewsroomDashboard() {
         <div>
           <a className="auth-back" href="/">← بازگشت به روزنامه</a>
           <a className="account-security-link" href="/newsroom/ai">فضای کار عامل‌های هوشمند</a>
-          {user.role === "super_admin" && <a className="account-security-link" href="/admin/ai">AI Model Control Center</a>}
+          {user.role === "super_admin" && <a className="account-security-link" href="/admin/ai">AI Model Control Center</a>
+          <a className="account-security-link" href="/admin/rbac">مدیریت نقش‌ها و مجوزها (RBAC)</a>}
           <span className="eyebrow">Newsroom Workspace</span>
           <h1>میز تحریریه</h1>
           <p>{user.email} · {roleLabel(user.role)}</p>
