@@ -1006,3 +1006,14 @@ def revoke_all_sessions(
 @router.get("/me", response_model=UserResponse)
 def me(user: User = Depends(get_current_user)) -> UserResponse:
     return UserResponse.model_validate(user)
+
+
+@router.get("/me/roles", response_model=list[str])
+def me_roles(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[str]:
+    """Return only the caller's active normalized roles for role-aware clients."""
+    from app.rbac_service import active_role_slugs
+
+    return sorted(active_role_slugs(db, user))
