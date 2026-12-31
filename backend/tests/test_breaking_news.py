@@ -92,7 +92,10 @@ def test_breaking_news_admin_create_priority_schedule_and_public_expiry():
         assert public.json()[0]["slug"] == "breaking-news-test"
         assert "internal_note" not in public.json()[0]
         expired = client.patch("/api/breaking-news/"+created.json()["id"], headers=admin, json={"ends_at": (datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()})
-        assert expired.status_code == 422, expired.text
+        assert expired.status_code == 200, expired.text
+        expired_public = client.get("/api/breaking-news")
+        assert expired_public.status_code == 200
+        assert expired_public.json() == []
         deactivated = client.delete("/api/breaking-news/"+created.json()["id"], headers=admin)
         assert deactivated.status_code == 200
         assert deactivated.json()["is_active"] is False
