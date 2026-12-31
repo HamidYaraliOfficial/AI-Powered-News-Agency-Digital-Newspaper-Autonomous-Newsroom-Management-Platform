@@ -240,3 +240,65 @@ export async function submitNewsTip(payload: NewsTipSubmitPayload): Promise<News
 export async function getNewsTipStatus(trackingCode: string): Promise<NewsTipStatus> {
   return request<NewsTipStatus>("/api/tips/status/" + encodeURIComponent(trackingCode));
 }
+
+export type NewsTipStatusCode =
+  | "received"
+  | "initial_review"
+  | "assigned"
+  | "under_investigation"
+  | "more_information_required"
+  | "accepted"
+  | "rejected"
+  | "closed";
+
+export type NewsTipQueueItem = {
+  id: string;
+  title: string | null;
+  category: string | null;
+  event_location: string | null;
+  confidentiality: boolean;
+  status: NewsTipStatusCode;
+  created_at: string;
+};
+
+export type NewsTipPrivateDetail = {
+  id: string;
+  reporter_name: string | null;
+  contact_email: string | null;
+  title: string;
+  description: string;
+  category: string | null;
+  event_location: string | null;
+  occurred_at: string | null;
+  confidentiality: boolean;
+  status: NewsTipStatusCode;
+  public_note: string | null;
+  internal_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function getNewsTipInbox(status?: NewsTipStatusCode): Promise<NewsTipQueueItem[]> {
+  const query = status ? "?status=" + encodeURIComponent(status) : "";
+  return request<NewsTipQueueItem[]>("/api/tips/inbox" + query);
+}
+
+export async function getNewsTipPrivateDetail(tipId: string): Promise<NewsTipPrivateDetail> {
+  return request<NewsTipPrivateDetail>("/api/tips/" + encodeURIComponent(tipId) + "/details");
+}
+
+export async function updateNewsTipStatus(
+  tipId: string,
+  status: Exclude<NewsTipStatusCode, "received">,
+  publicNote: string,
+  internalNote: string,
+): Promise<NewsTipStatus> {
+  return request<NewsTipStatus>("/api/tips/" + encodeURIComponent(tipId) + "/status", {
+    method: "PATCH",
+    body: JSON.stringify({
+      status,
+      public_note: publicNote || null,
+      internal_note: internalNote || null,
+    }),
+  });
+}
