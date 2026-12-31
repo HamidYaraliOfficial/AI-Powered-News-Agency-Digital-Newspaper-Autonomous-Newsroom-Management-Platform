@@ -339,3 +339,20 @@ export async function getNewsEditorialDetail(articleId: string): Promise<NewsEdi
     "/api/news/" + encodeURIComponent(articleId) + "/editorial-detail",
   );
 }
+
+export type AuditEvent = {
+  id: string;
+  actor_user_id: string | null;
+  actor_type: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  outcome: "success" | "failure" | "denied";
+  metadata_json: Record<string, unknown>;
+  request_id: string | null;
+  created_at: string;
+};
+
+export async function getAuditEvents(limit = 50): Promise<AuditEvent[]> {
+  return request<AuditEvent[]>("/api/audit/events?limit=" + encodeURIComponent(String(limit)));
+}
