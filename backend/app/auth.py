@@ -405,6 +405,7 @@ def complete_mfa_login(
         raise HTTPException(status_code=401, detail="MFA challenge is invalid or expired")
 
     verified_by_recovery = False
+    accepted_counter: int | None = None
     try:
         if user.mfa_secret_ciphertext:
             totp_secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
@@ -616,7 +617,10 @@ def disable_mfa(
         secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
     except MfaConfigurationError:
         raise HTTPException(status_code=503, detail="MFA secret is unavailable")
-    if not verify_totp(secret, payload.code):
+    accepted_counter = verify_totp_counter(
+        secret, payload.code, last_counter=user.mfa_last_counter
+    )
+    if accepted_counter is None:
         raise HTTPException(status_code=401, detail="Authenticator code is invalid")
 
     user.mfa_enabled = False
