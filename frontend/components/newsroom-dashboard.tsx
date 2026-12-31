@@ -23,11 +23,21 @@ import {
   NewsTipStatusCode,
   AuditEvent,
   getAuditEvents,
+  NewsRiskLevel,
+  FactCheckDecision,
+  LegalReviewDecision,
+  updateNewsRisk,
+  getFactCheckQueue,
+  getLegalReviewQueue,
+  submitFactCheck,
+  submitLegalReview,
 } from "@/lib/api";
 
 const AUTHOR_ROLES = ["reporter", "section_editor", "editor_in_chief", "super_admin"];
 const EDITOR_ROLES = ["section_editor", "editor_in_chief", "super_admin"];
 const PUBLISH_ROLES = ["editor_in_chief", "super_admin"];
+const FACT_CHECK_ROLES = ["fact_checker", "editor_in_chief", "super_admin"];
+const LEGAL_REVIEW_ROLES = ["legal_reviewer", "editor_in_chief", "super_admin"];
 
 function roleLabel(role: string): string {
   const labels: Record<string, string> = {
@@ -36,8 +46,19 @@ function roleLabel(role: string): string {
     section_editor: "دبیر سرویس",
     editor_in_chief: "سردبیر ارشد",
     super_admin: "مدیر کل",
+    fact_checker: "راستی‌آزما",
+    legal_reviewer: "بازبین حقوقی",
   };
   return labels[role] ?? role;
+}
+
+function riskLabel(risk: string): string {
+  const labels: Record<string, string> = {
+    routine: "عادی",
+    sensitive: "حساس",
+    high: "پرریسک",
+  };
+  return labels[risk] ?? risk;
 }
 
 function statusLabel(status: string): string {
@@ -48,6 +69,10 @@ function statusLabel(status: string): string {
     revision_required: "نیازمند اصلاح",
     rejected: "ردشده",
     published: "منتشرشده",
+    verified: "راستی‌آزمایی‌شده",
+    disputed: "مورد اختلاف",
+    cleared: "تأیید حقوقی",
+    hold: "توقف حقوقی",
   };
   return labels[status] ?? status;
 }
@@ -57,6 +82,21 @@ export function NewsroomDashboard() {
   const [mine, setMine] = useState<NewsDraftItem[]>([]);
   const [pending, setPending] = useState<NewsDraftItem[]>([]);
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
+  const [factQueue, setFactQueue] = useState<NewsDraftItem[]>([]);
+  const [legalQueue, setLegalQueue] = useState<NewsDraftItem[]>([]);
+  const [riskLevel, setRiskLevel] = useState<NewsRiskLevel>("routine");
+  const [riskRationale, setRiskRationale] = useState("");
+  const [factFormArticleId, setFactFormArticleId] = useState<string | null>(null);
+  const [factClaim, setFactClaim] = useState("");
+  const [factSourceTitle, setFactSourceTitle] = useState("");
+  const [factSourceUrl, setFactSourceUrl] = useState("");
+  const [factFinding, setFactFinding] = useState("");
+  const [factNote, setFactNote] = useState("");
+  const [factDecision, setFactDecision] = useState<FactCheckDecision>("verified");
+  const [legalFormArticleId, setLegalFormArticleId] = useState<string | null>(null);
+  const [legalArea, setLegalArea] = useState("privacy");
+  const [legalRationale, setLegalRationale] = useState("");
+  const [legalDecision, setLegalDecision] = useState<LegalReviewDecision>("cleared");
   const [editorialDetail, setEditorialDetail] = useState<NewsEditorialDetail | null>(null);
   const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
@@ -81,6 +121,7 @@ export function NewsroomDashboard() {
   async function loadWorkspace(currentUser: ApiUser) {
     const ownItems = await getMyDrafts();
     setMine(ownItems);
+
     if (EDITOR_ROLES.includes(currentUser.role)) {
       const [submittedItems, approvedItems, tipItems] = await Promise.all([
         getEditorialQueue("submitted"),
@@ -90,13 +131,27 @@ export function NewsroomDashboard() {
       setPending(submittedItems);
       setApproved(approvedItems);
       setTips(tipItems);
-      if (currentUser.role === "super_admin") {
-        setAuditEvents(await getAuditEvents(30).catch(() => []));
-      }
     } else {
       setPending([]);
       setApproved([]);
       setTips([]);
+    }
+
+    if (FACT_CHECK_ROLES.includes(currentUser.role)) {
+      setFactQueue(await getFactCheckQueue());
+    } else {
+      setFactQueue([]);
+    }
+
+    if (LEGAL_REVIEW_ROLES.includes(currentUser.role)) {
+      setLegalQueue(await getLegalReviewQueue());
+    } else {
+      setLegalQueue([]);
+    }
+
+    if (currentUser.role === "super_admin") {
+      setAuditEvents(await getAuditEvents(30).catch(() => []));
+    } else {
       setAuditEvents([]);
     }
   }
@@ -138,6 +193,9 @@ export function NewsroomDashboard() {
         body,
         edit_note: "Initial newsroom draft",
       });
+      if (canSetRisk && riskLevel !== "routine") {
+        await updateNewsRisk(draft.id, riskLevel, riskRationale);
+      }
       await addNewsSource(draft.id, {
         title: sourceTitle,
         url: sourceUrl,
@@ -154,6 +212,8 @@ export function NewsroomDashboard() {
       setSourceTitle("");
       setSourceUrl("");
       setSourceNote("");
+      setRiskLevel("routine");
+      setRiskRationale("");
       setFormOpen(false);
       await reload();
       setMine((current) => [submittedItem, ...current.filter((item) => item.id !== submittedItem.id)]);
@@ -166,6 +226,66 @@ export function NewsroomDashboard() {
   }
 
 
+
+
+
+  async function recordFactCheck(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!factFormArticleId) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await submitFactCheck(
+        factFormArticleId,
+        factDecision,
+        [{
+          claim: factClaim,
+          source_title: factSourceTitle,
+          source_url: factSourceUrl,
+          finding: factFinding,
+        }],
+        factNote || undefined,
+      );
+      setMessage("گزارش راستی‌آزمایی برای همین نسخه ثبت شد.");
+      setFactFormArticleId(null);
+      setFactClaim("");
+      setFactSourceTitle("");
+      setFactSourceUrl("");
+      setFactFinding("");
+      setFactNote("");
+      setFactDecision("verified");
+      await reload();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ثبت راستی‌آزمایی انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function recordLegalReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!legalFormArticleId) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await submitLegalReview(
+        legalFormArticleId,
+        legalDecision,
+        [legalArea],
+        legalRationale,
+      );
+      setMessage("تصمیم بازبینی حقوقی برای نسخهٔ جاری ثبت شد.");
+      setLegalFormArticleId(null);
+      setLegalArea("privacy");
+      setLegalRationale("");
+      setLegalDecision("cleared");
+      await reload();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ثبت بازبینی حقوقی انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function showEditorialDetail(articleId: string) {
     setBusy(true);
@@ -273,8 +393,11 @@ export function NewsroomDashboard() {
   const canWrite = AUTHOR_ROLES.includes(user.role);
   const canReview = EDITOR_ROLES.includes(user.role);
   const canPublish = PUBLISH_ROLES.includes(user.role);
+  const canSetRisk = canPublish;
+  const canFactCheck = FACT_CHECK_ROLES.includes(user.role);
+  const canLegalReview = LEGAL_REVIEW_ROLES.includes(user.role);
 
-  if (!canWrite && !canReview) {
+  if (!canWrite && !canReview && !canFactCheck && !canLegalReview) {
     return (
       <main className="newsroom-shell">
         <a className="auth-back" href="/">← بازگشت به روزنامه</a>
@@ -318,6 +441,20 @@ export function NewsroomDashboard() {
               <label className="full-span">زیرعنوان<input maxLength={500} value={subtitle} onChange={(event) => setSubtitle(event.target.value)} /></label>
               <label className="full-span">خلاصهٔ خبر<textarea required minLength={20} maxLength={3000} rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} /></label>
               <label className="full-span">متن خبر<textarea required minLength={50} maxLength={100000} rows={8} value={body} onChange={(event) => setBody(event.target.value)} /></label>
+              {canSetRisk && (
+                <>
+                  <label>سطح ریسک
+                    <select value={riskLevel} onChange={(event) => setRiskLevel(event.target.value as NewsRiskLevel)}>
+                      <option value="routine">عادی</option>
+                      <option value="sensitive">حساس — نیازمند بررسی حقوقی</option>
+                      <option value="high">پرریسک — نیازمند بررسی حقوقی</option>
+                    </select>
+                  </label>
+                  <label>دلیل ارزیابی ریسک
+                    <input minLength={riskLevel === "routine" ? 0 : 10} maxLength={2000} value={riskRationale} onChange={(event) => setRiskRationale(event.target.value)} placeholder="برای خبرهای حساس و پرریسک الزامی است" />
+                  </label>
+                </>
+              )}
             </div>
             <div className="newsroom-source-block">
               <h3>منبع اولیه</h3>
@@ -334,6 +471,121 @@ export function NewsroomDashboard() {
           </form>
         </section>
       )}
+
+
+
+      {canFactCheck && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Independent verification</span><h2>صف راستی‌آزمایی خبر</h2></div>
+            <span className="newsroom-count">{factQueue.length} مورد</span>
+          </div>
+          {factQueue.length === 0 ? <p className="news-empty">خبر نیازمند راستی‌آزمایی وجود ندارد.</p> : (
+            <div className="newsroom-list">
+              {factQueue.map((item) => (
+                <article className="newsroom-review-item" key={item.id}>
+                  <div>
+                    <span className={"newsroom-risk risk-" + item.risk_level}>{riskLabel(item.risk_level)}</span>
+                    <h3>{item.title}</h3>
+                    <p>{item.summary}</p>
+                    <small>نسخه {item.current_version_number} · نویسنده: {item.author_user_id}</small>
+                  </div>
+                  <div className="newsroom-actions">
+                    <button disabled={busy} onClick={() => showEditorialDetail(item.id)}>مشاهدهٔ پرونده</button>
+                    <button disabled={busy} onClick={() => setFactFormArticleId(factFormArticleId === item.id ? null : item.id)}>ثبت نتیجهٔ بررسی</button>
+                  </div>
+                  {factFormArticleId === item.id && (
+                    <form className="review-evidence-form" onSubmit={recordFactCheck}>
+                      <div className="newsroom-form-grid">
+                        <label className="full-span">ادعای مورد بررسی
+                          <textarea required minLength={8} maxLength={1000} rows={2} value={factClaim} onChange={(event) => setFactClaim(event.target.value)} />
+                        </label>
+                        <label>عنوان منبع مستقلی که بررسی شد
+                          <input required minLength={2} maxLength={250} value={factSourceTitle} onChange={(event) => setFactSourceTitle(event.target.value)} />
+                        </label>
+                        <label>نشانی شواهد
+                          <input required type="url" dir="ltr" value={factSourceUrl} onChange={(event) => setFactSourceUrl(event.target.value)} placeholder="https://example.com/evidence" />
+                        </label>
+                        <label className="full-span">یافتهٔ راستی‌آزمایی
+                          <textarea required minLength={10} maxLength={2000} rows={3} value={factFinding} onChange={(event) => setFactFinding(event.target.value)} />
+                        </label>
+                        <label>نتیجه
+                          <select value={factDecision} onChange={(event) => setFactDecision(event.target.value as FactCheckDecision)}>
+                            <option value="verified">تأیید شواهد</option>
+                            <option value="revision_required">نیازمند اصلاح</option>
+                            <option value="disputed">مورد اختلاف / تأییدنشده</option>
+                          </select>
+                        </label>
+                        <label>یادداشت تکمیلی
+                          <input maxLength={10000} value={factNote} onChange={(event) => setFactNote(event.target.value)} />
+                        </label>
+                      </div>
+                      <button className="newsroom-primary-button" type="submit" disabled={busy}>{busy ? "در حال ثبت..." : "ثبت راستی‌آزمایی نسخهٔ جاری"}</button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {canLegalReview && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Legal clearance</span><h2>صف بازبینی حقوقی</h2></div>
+            <span className="newsroom-count">{legalQueue.length} پرونده</span>
+          </div>
+          {legalQueue.length === 0 ? <p className="news-empty">خبر حساس یا پرریسک آمادهٔ بررسی حقوقی نیست.</p> : (
+            <div className="newsroom-list">
+              {legalQueue.map((item) => (
+                <article className="newsroom-review-item" key={item.id}>
+                  <div>
+                    <span className={"newsroom-risk risk-" + item.risk_level}>{riskLabel(item.risk_level)}</span>
+                    <h3>{item.title}</h3>
+                    <p>{item.summary}</p>
+                    <small>نسخه {item.current_version_number} · ارزیابی ریسک: {item.risk_assessment_note || "بدون یادداشت"}</small>
+                  </div>
+                  <div className="newsroom-actions">
+                    <button disabled={busy} onClick={() => showEditorialDetail(item.id)}>پرونده و شواهد</button>
+                    <button disabled={busy} onClick={() => setLegalFormArticleId(legalFormArticleId === item.id ? null : item.id)}>ثبت نظر حقوقی</button>
+                  </div>
+                  {legalFormArticleId === item.id && (
+                    <form className="review-evidence-form" onSubmit={recordLegalReview}>
+                      <div className="newsroom-form-grid">
+                        <label>حوزهٔ بررسی
+                          <select value={legalArea} onChange={(event) => setLegalArea(event.target.value)}>
+                            <option value="defamation">افترا و ادعاهای آسیب‌زننده</option>
+                            <option value="privacy">حریم خصوصی</option>
+                            <option value="copyright">حق نشر و مالکیت فکری</option>
+                            <option value="court_order">دستور قضایی / محدودیت انتشار</option>
+                            <option value="election_sensitivity">حساسیت انتخاباتی</option>
+                            <option value="minors">اطلاعات مربوط به افراد زیر سن قانونی</option>
+                            <option value="national_security">امنیت ملی و ریسک عمومی</option>
+                            <option value="other">سایر</option>
+                          </select>
+                        </label>
+                        <label>نتیجه
+                          <select value={legalDecision} onChange={(event) => setLegalDecision(event.target.value as LegalReviewDecision)}>
+                            <option value="cleared">مجاز برای انتشار</option>
+                            <option value="revision_required">نیازمند اصلاح حقوقی</option>
+                            <option value="hold">توقف انتشار</option>
+                          </select>
+                        </label>
+                        <label className="full-span">استدلال و دامنهٔ بررسی
+                          <textarea required minLength={20} maxLength={10000} rows={4} value={legalRationale} onChange={(event) => setLegalRationale(event.target.value)} />
+                        </label>
+                      </div>
+                      <button className="newsroom-primary-button" type="submit" disabled={busy}>{busy ? "در حال ثبت..." : "ثبت تصمیم حقوقی نسخهٔ جاری"}</button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
 
       <section className="newsroom-panel">
         <div className="newsroom-panel-heading">
@@ -415,6 +667,43 @@ export function NewsroomDashboard() {
               </article>
             ))}
           </div>
+
+          <div className="editorial-detail-subheading">تاریخچهٔ راستی‌آزمایی</div>
+          {editorialDetail.fact_checks.length === 0 ? (
+            <p className="news-empty">برای نسخه‌های این خبر راستی‌آزمایی ثبت نشده است.</p>
+          ) : (
+            <div className="editorial-review-history">
+              {editorialDetail.fact_checks.map((record) => (
+                <article key={record.id}>
+                  <strong>نسخه {record.version_number} · {statusLabel(record.decision)}</strong>
+                  <small>بازبین: {record.reviewer_user_id} · {new Date(record.created_at).toLocaleString("fa-IR")}</small>
+                  {record.note && <p>{record.note}</p>}
+                  {record.evidence_items.map((evidence, index) => (
+                    <div className="editorial-evidence-item" key={index}>
+                      <strong>{evidence.claim}</strong>
+                      <a href={evidence.source_url} target="_blank" rel="noopener noreferrer">{evidence.source_title}</a>
+                      <p>{evidence.finding}</p>
+                    </div>
+                  ))}
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="editorial-detail-subheading">بازبینی حقوقی</div>
+          {editorialDetail.legal_reviews.length === 0 ? (
+            <p className="news-empty">تصمیم حقوقی برای نسخه‌های این خبر ثبت نشده است.</p>
+          ) : (
+            <div className="editorial-review-history">
+              {editorialDetail.legal_reviews.map((record) => (
+                <article key={record.id}>
+                  <strong>نسخه {record.version_number} · {statusLabel(record.decision)}</strong>
+                  <small>بازبین: {record.reviewer_user_id} · حوزه‌ها: {record.areas_reviewed.join("، ")}</small>
+                  <p>{record.rationale}</p>
+                </article>
+              ))}
+            </div>
+          )}
+
           <div className="editorial-detail-subheading">تاریخچهٔ تصمیم‌ها</div>
           {editorialDetail.approvals.length === 0 ? (
             <p className="news-empty">هنوز تصمیمی ثبت نشده است.</p>
