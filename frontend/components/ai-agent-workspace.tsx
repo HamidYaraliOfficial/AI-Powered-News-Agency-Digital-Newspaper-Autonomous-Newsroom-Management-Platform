@@ -15,6 +15,10 @@ import {
   refreshAccessToken,
 } from "@/lib/api";
 
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat("fa-IR").format(value);
+}
+
 const TASK_LABELS: Record<string, string> = {
   draft: "پیش‌نویس خبر",
   copy_edit: "ویرایش متن",
