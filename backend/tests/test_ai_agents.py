@@ -1,0 +1,395 @@
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.ai_adapters import ChatCompletion, AIProviderExecutionError
+from app.ai_security import decrypt_ai_task_data
+from app.config import settings
+from app.database import get_db
+from app.main import app
+from app.models import (
+    AIModel,
+    AIProvider,
+    AIAgentDefinition,
+    AIAgentRun,
+    AIAgentTask,
+    AIGatewayPolicy,
+    AIUsageRecord,
+    Base,
+    NewsArticle,
+    User,
+)
+
+
+TEST_FERNET_KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+
+
+def setup_client():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    return TestClient(app), engine, TestingSessionLocal
+
+
+def create_user(client, factory, email, password, role):
+    created = client.post(
+        "/api/auth/register",
+        json={"email": email, "password": password},
+    )
+    assert created.status_code == 201
+    with factory() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.role = role
+        db.commit()
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login.status_code == 200
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def configure_gateway(client, factory, admin_headers, *, daily_request_limit=10):
+    client.get("/api/ai/admin/policy", headers=admin_headers)
+
+    provider = client.post(
+        "/api/ai/admin/providers",
+        headers=admin_headers,
+        json={
+            "slug": "mock-compatible-provider",
+            "display_name": "Mock compatible provider",
+            "provider_type": "openai_compatible",
+            "base_url": "https://api.groq.com/openai/v1",
+            "api_key": "test-provider-key-123456789",
+            "enabled": True,
+        },
+    )
+    assert provider.status_code == 201, provider.text
+    provider_id = provider.json()["id"]
+
+    model = client.post(
+        "/api/ai/admin/models",
+        headers=admin_headers,
+        json={
+            "provider_id": provider_id,
+            "model_key": "mock-model",
+            "display_name": "Mock Free Model",
+            "max_context_tokens": 8192,
+            "capabilities": ["text", "reasoning"],
+            "supported_tasks": ["draft", "copy_edit"],
+            "billing_tier": "free",
+            "license_name": "Synthetic test license",
+            "commercial_use_allowed": True,
+            "enabled": True,
+        },
+    )
+    assert model.status_code == 201, model.text
+    model_id = model.json()["id"]
+
+    policy = client.patch(
+        "/api/ai/admin/policy",
+        headers=admin_headers,
+        json={
+            "ai_enabled": True,
+            "autonomy_level": 1,
+            "allow_paid_models": False,
+            "daily_request_limit": daily_request_limit,
+            "daily_token_limit": 100000,
+            "monthly_budget_usd": 0,
+            "max_output_tokens": 512,
+            "default_model_id": model_id,
+            "fallback_model_id": None,
+            "task_routes": {
+                "draft": model_id,
+                "copy_edit": model_id,
+            },
+        },
+    )
+    assert policy.status_code == 200, policy.text
+    return provider_id, model_id
+
+
+def test_agent_task_is_encrypted_runs_through_mock_adapter_and_needs_human_review(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "agent-admin@example.com", "a-very-long-agent-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "agent-reporter@example.com", "a-very-long-agent-reporter-password", "reporter"
+        )
+        _, model_id = configure_gateway(client, factory, admin)
+
+        agents = client.get("/api/ai/agents", headers=reporter)
+        assert agents.status_code == 200
+        assert any(item["slug"] == "reporter-assistant" for item in agents.json())
+
+        content = "A fictional city council published a synthetic report on Tuesday."
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": content,
+                "instruction": "Create a neutral short draft; flag any missing evidence.",
+            },
+        )
+        assert created.status_code == 201, created.text
+        task = created.json()
+        assert task["status"] == "queued"
+        assert task["requires_human_review"] is True
+        assert task["attempts"] == 0
+        task_id = task["id"]
+
+        with factory() as db:
+            stored_task = db.get(AIAgentTask, task_id)
+            assert stored_task is not None
+            assert content not in stored_task.input_ciphertext
+            decrypted = decrypt_ai_task_data(stored_task.input_ciphertext)
+            assert content in decrypted
+            agent = db.get(AIAgentDefinition, stored_task.agent_id)
+            assert agent is not None
+            assert agent.allowed_tools == []
+            assert content not in agent.system_prompt_ciphertext
+            assert decrypt_ai_task_data(agent.system_prompt_ciphertext)
+
+        calls = []
+
+        async def fake_complete(provider, model, **kwargs):
+            calls.append((provider.slug, model.id, kwargs))
+            assert model.id == model_id
+            assert "UNTRUSTED SOURCE MATERIAL START" in kwargs["user_content"]
+            assert "do not browse" in kwargs["system_prompt"].lower() or "do not" in kwargs["system_prompt"].lower()
+            return ChatCompletion(
+                content="پیش‌نویس ساختگی: شورای شهر گزارشی منتشر کرد. [نیازمند راستی‌آزمایی]",
+                input_tokens=80,
+                output_tokens=30,
+            )
+
+        monkeypatch.setattr("app.ai_tasks.complete_chat", fake_complete)
+        executed = client.post(f"/api/ai/tasks/{task_id}/execute", headers=reporter)
+        assert executed.status_code == 200, executed.text
+        result = executed.json()
+        assert result["status"] == "completed"
+        assert result["requires_human_review"] is True
+        assert result["attempts"] == 1
+        assert result["output_text"].startswith("پیش‌نویس ساختگی")
+        assert result["runs"][0]["status"] == "succeeded"
+        assert result["runs"][0]["model_id"] == model_id
+        assert len(calls) == 1
+
+        # The task result is not automatically copied to the public newsroom.
+        public_news = client.get("/api/news")
+        assert public_news.status_code == 200
+        assert public_news.json() == []
+
+        with factory() as db:
+            stored_task = db.get(AIAgentTask, task_id)
+            assert stored_task is not None
+            assert result["output_text"] not in stored_task.output_ciphertext
+            assert decrypt_ai_task_data(stored_task.output_ciphertext) == result["output_text"]
+            usage = db.scalar(
+                select(AIUsageRecord).where(AIUsageRecord.request_id == stored_task.correlation_id)
+            )
+            assert usage is not None
+            assert usage.status == "succeeded"
+            assert usage.input_tokens == 80
+            assert usage.output_tokens == 30
+            assert usage.estimated_cost_usd == Decimal("0.000000")
+            runs = db.scalars(
+                select(AIAgentRun).where(AIAgentRun.task_id == task_id)
+            ).all()
+            assert len(runs) == 1
+
+        other_reporter = create_user(
+            client, factory,
+            "agent-other-reporter@example.com", "a-very-long-other-reporter-password", "reporter"
+        )
+        denied = client.get(f"/api/ai/tasks/{task_id}", headers=other_reporter)
+        assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_daily_request_limit_blocks_second_execution_before_adapter(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "agent-budget-admin@example.com", "a-very-long-agent-budget-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "agent-budget-reporter@example.com", "a-very-long-agent-budget-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin, daily_request_limit=1)
+
+        first = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A first fictional report used for the request limit test.",
+            },
+        )
+        second = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A second fictional report used for the request limit test.",
+            },
+        )
+        assert first.status_code == 201
+        assert second.status_code == 201
+
+        async def fake_complete(provider, model, **kwargs):
+            return ChatCompletion("A generated draft for the first task.", 40, 20)
+
+        monkeypatch.setattr("app.ai_tasks.complete_chat", fake_complete)
+        completed = client.post(
+            f"/api/ai/tasks/{first.json()['id']}/execute",
+            headers=reporter,
+        )
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "completed"
+
+        def unexpected_network_call(*args, **kwargs):
+            raise AssertionError("The provider adapter must not be called after budget exhaustion.")
+
+        async def no_call_complete(*args, **kwargs):
+            unexpected_network_call()
+        monkeypatch.setattr("app.ai_tasks.complete_chat", no_call_complete)
+
+        blocked = client.post(
+            f"/api/ai/tasks/{second.json()['id']}/execute",
+            headers=reporter,
+        )
+        assert blocked.status_code == 200
+        assert blocked.json()["status"] == "failed"
+        assert blocked.json()["error_code"] == "ai_budget_or_policy_blocked"
+
+        with factory() as db:
+            usages = db.scalars(select(AIUsageRecord)).all()
+            assert len(usages) == 1
+            assert usages[0].status == "succeeded"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_disabled_global_ai_policy_prevents_task_submission(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        reporter = create_user(
+            client, factory,
+            "agent-off-reporter@example.com", "a-very-long-agent-off-password", "reporter"
+        )
+        response = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "This task must not be accepted while AI is disabled.",
+            },
+        )
+        assert response.status_code == 409
+        with factory() as db:
+            assert db.scalars(select(AIAgentTask)).all() == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_model_with_unknown_billing_or_unconfirmed_commercial_license_is_blocked(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "agent-license-admin@example.com", "a-very-long-license-admin-password", "super_admin"
+        )
+        client.get("/api/ai/admin/policy", headers=admin)
+        provider = client.post(
+            "/api/ai/admin/providers",
+            headers=admin,
+            json={
+                "slug": "license-provider",
+                "display_name": "License Provider",
+                "provider_type": "openai_compatible",
+                "base_url": "https://api.groq.com/openai/v1",
+                "api_key": "test-license-provider-key",
+                "enabled": True,
+            },
+        )
+        provider_id = provider.json()["id"]
+
+        model = client.post(
+            "/api/ai/admin/models",
+            headers=admin,
+            json={
+                "provider_id": provider_id,
+                "model_key": "license-unknown",
+                "display_name": "Unknown Terms Model",
+                "max_context_tokens": 8192,
+                "supported_tasks": ["draft"],
+                "billing_tier": "unknown",
+                "commercial_use_allowed": None,
+                "enabled": True,
+            },
+        )
+        assert model.status_code == 201
+        selected = client.patch(
+            "/api/ai/admin/policy",
+            headers=admin,
+            json={
+                "ai_enabled": True,
+                "autonomy_level": 1,
+                "allow_paid_models": True,
+                "daily_request_limit": 20,
+                "daily_token_limit": 10000,
+                "monthly_budget_usd": 5,
+                "max_output_tokens": 256,
+                "default_model_id": model.json()["id"],
+                "fallback_model_id": None,
+                "task_routes": {"draft": model.json()["id"]},
+            },
+        )
+        assert selected.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
