@@ -6,8 +6,12 @@ import {
   NewsArchiveBucket,
   NewsCategoryItem,
   NewsSearchResult,
+  NewsSearchSuggestion,
+  NewsTag,
   getPublicNewsArchive,
   getPublicNewsCategories,
+  getPublicNewsSearchSuggestions,
+  getPublicNewsTags,
   searchPublishedNews,
 } from "@/lib/api";
 
@@ -15,30 +19,51 @@ type BrowserMode = "search" | "archive";
 type Filters = {
   q: string;
   category: string;
+  author_id: string;
+  tag: string;
+  content_type: string;
+  from_date: string;
+  to_date: string;
   year: string;
   month: string;
+  sort_by: "date" | "title" | "relevance";
+  sort_order: "asc" | "desc";
 };
 
 const MONTH_NAMES = [
-  "ژانویه",
-  "فوریه",
-  "مارس",
-  "آوریل",
-  "مه",
-  "ژوئن",
-  "ژوئیه",
-  "اوت",
-  "سپتامبر",
-  "اکتبر",
-  "نوامبر",
-  "دسامبر",
+  "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
+  "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر",
 ];
+
+const CONTENT_TYPES = [
+  ["news", "خبر"],
+  ["report", "گزارش"],
+  ["analysis", "تحلیل"],
+  ["opinion", "یادداشت و دیدگاه"],
+  ["interview", "مصاحبه"],
+  ["feature", "گزارش ویژه"],
+  ["investigative", "گزارش تحقیقی"],
+  ["photo_gallery", "گزارش تصویری"],
+  ["video", "ویدئو"],
+  ["podcast", "پادکست"],
+  ["announcement", "اطلاعیه"],
+  ["newsletter", "خبرنامه"],
+] as const;
+
+const CONTENT_TYPE_LABELS = Object.fromEntries(CONTENT_TYPES) as Record<string, string>;
 
 const INITIAL_FILTERS: Filters = {
   q: "",
   category: "",
+  author_id: "",
+  tag: "",
+  content_type: "",
+  from_date: "",
+  to_date: "",
   year: "",
   month: "",
+  sort_by: "date",
+  sort_order: "desc",
 };
 
 export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; initialCategorySlug?: string }) {
@@ -47,8 +72,10 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
     category: initialCategorySlug ?? "",
   }));
   const [categories, setCategories] = useState<NewsCategoryItem[]>([]);
+  const [tags, setTags] = useState<NewsTag[]>([]);
   const [archive, setArchive] = useState<NewsArchiveBucket[]>([]);
   const [result, setResult] = useState<NewsSearchResult | null>(null);
+  const [suggestions, setSuggestions] = useState<NewsSearchSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [metaLoading, setMetaLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,7 +84,6 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
     () => new Map(categories.map((category) => [category.id, category.name])),
     [categories],
   );
-
   const years = useMemo(
     () => [...new Set(archive.map((bucket) => bucket.year))].sort((a, b) => b - a),
     [archive],
@@ -71,8 +97,15 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
       const response = await searchPublishedNews({
         q: nextFilters.q || undefined,
         category: nextFilters.category || undefined,
+        author_id: nextFilters.author_id || undefined,
+        tag: nextFilters.tag || undefined,
+        content_type: nextFilters.content_type || undefined,
+        from_date: nextFilters.from_date || undefined,
+        to_date: nextFilters.to_date || undefined,
         year: nextFilters.year ? Number(nextFilters.year) : undefined,
         month: nextFilters.month ? Number(nextFilters.month) : undefined,
+        sort_by: nextFilters.sort_by,
+        sort_order: nextFilters.sort_order,
         page: nextPage,
         page_size: 12,
       });
@@ -87,41 +120,69 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
 
   useEffect(() => {
     let active = true;
-    Promise.all([getPublicNewsCategories(), getPublicNewsArchive()])
-      .then(([categoryRows, archiveRows]) => {
+    Promise.all([getPublicNewsCategories(), getPublicNewsArchive(), getPublicNewsTags()])
+      .then(([categoryRows, archiveRows, tagRows]) => {
         if (!active) return;
         setCategories(categoryRows);
         setArchive(archiveRows);
+        setTags(tagRows);
       })
       .catch(() => {
-        if (active) setError("دریافت دسته‌بندی‌ها یا آرشیو ممکن نشد.");
+        if (active) setError("دریافت دسته‌بندی‌ها، برچسب‌ها یا آرشیو ممکن نشد.");
       })
       .finally(() => {
         if (active) setMetaLoading(false);
       });
     runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "" });
+    return () => { active = false; };
+  }, [initialCategorySlug]);
+
+  useEffect(() => {
+    const query = filters.q.trim();
+    if (query.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      getPublicNewsSearchSuggestions(query)
+        .then((rows) => { if (active) setSuggestions(rows); })
+        .catch(() => { if (active) setSuggestions([]); });
+    }, 250);
     return () => {
       active = false;
+      window.clearTimeout(timeout);
     };
-  }, [initialCategorySlug]);
+  }, [filters.q]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void runSearch(1);
+    setSuggestions([]);
   }
 
   function clearFilters() {
-    void runSearch(1, INITIAL_FILTERS);
+    void runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "" });
   }
 
   function selectArchiveBucket(bucket: NewsArchiveBucket) {
     void runSearch(1, {
-      q: "",
-      category: "",
+      ...INITIAL_FILTERS,
       year: String(bucket.year),
       month: String(bucket.month),
     });
   }
+
+  function useSuggestion(value: string) {
+    const next = { ...filters, q: value };
+    setSuggestions([]);
+    void runSearch(1, next);
+  }
+
+  const hasActiveFilters = Boolean(
+    filters.q || filters.category || filters.author_id || filters.tag ||
+    filters.content_type || filters.from_date || filters.to_date || filters.year || filters.month,
+  );
 
   return (
     <main className="site-shell browser-shell">
@@ -130,8 +191,8 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
         <span className="eyebrow">{mode === "archive" ? "Newspaper archive" : "News discovery"}</span>
         <h1>{initialCategorySlug ? (categories.find((category) => category.slug === initialCategorySlug)?.name ?? "دسته‌بندی خبرها") : mode === "archive" ? "آرشیو روزنامه" : "جست‌وجوی خبرها"}</h1>
         <p>
-          جست‌وجو فقط در نسخه‌های منتشرشده انجام می‌شود. پیش‌نویس‌ها و اصلاحیه‌هایی که هنوز تأیید نشده‌اند
-          در نتایج عمومی نمایش داده نمی‌شوند.
+          جست‌وجو بر اساس تیتر، متن، نویسنده، دسته‌بندی، برچسب، نوع محتوا و تاریخ انجام می‌شود.
+          فقط نسخه‌های منتشرشده در دسترس عموم قرار می‌گیرند.
         </p>
       </header>
 
@@ -151,11 +212,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
                 <button
                   type="button"
                   key={bucket.year + "-" + bucket.month}
-                  className={
-                    filters.year === String(bucket.year) && filters.month === String(bucket.month)
-                      ? "archive-item selected"
-                      : "archive-item"
-                  }
+                  className={filters.year === String(bucket.year) && filters.month === String(bucket.month) ? "archive-item selected" : "archive-item"}
                   onClick={() => selectArchiveBucket(bucket)}
                 >
                   <span>{MONTH_NAMES[bucket.month - 1]} {bucket.year}</span>
@@ -178,42 +235,82 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
                   maxLength={120}
                   onChange={(event) => setFilters({ ...filters, q: event.target.value })}
                   placeholder="عنوان، خلاصه یا متن خبر..."
+                  aria-describedby="news-search-help"
                 />
+                <small id="news-search-help">پیشنهاد عنوان‌ها هنگام تایپ نمایش داده می‌شود.</small>
               </label>
+              {suggestions.length > 0 && (
+                <div className="news-search-autocomplete" role="listbox" aria-label="پیشنهادهای جست‌وجو">
+                  {suggestions.map((item) => (
+                    <button type="button" key={item.slug} onClick={() => useSuggestion(item.title)}>
+                      <strong>{item.title}</strong>
+                      <small>{new Date(item.published_at).toLocaleDateString("fa-IR")}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="browser-filter-grid">
                 <label>
                   دسته‌بندی
-                  <select
-                    value={filters.category}
-                    onChange={(event) => setFilters({ ...filters, category: event.target.value })}
-                  >
+                  <select value={filters.category} onChange={(event) => setFilters({ ...filters, category: event.target.value })}>
                     <option value="">همهٔ دسته‌ها</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.slug}>{category.name}</option>
-                    ))}
+                    {categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}
                   </select>
                 </label>
                 <label>
+                  نوع محتوا
+                  <select value={filters.content_type} onChange={(event) => setFilters({ ...filters, content_type: event.target.value })}>
+                    <option value="">همهٔ انواع محتوا</option>
+                    {CONTENT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  برچسب
+                  <select value={filters.tag} onChange={(event) => setFilters({ ...filters, tag: event.target.value })}>
+                    <option value="">همهٔ برچسب‌ها</option>
+                    {tags.map((tag) => <option key={tag.id} value={tag.slug}>{tag.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  شناسهٔ خبرنگار
+                  <input dir="ltr" value={filters.author_id} onChange={(event) => setFilters({ ...filters, author_id: event.target.value.trim() })} placeholder="UUID خبرنگار" />
+                  <small>فیلتر شناسه‌ای؛ پروفایل عمومی خبرنگاران در ماژول جداگانه تکمیل می‌شود.</small>
+                </label>
+                <label>
+                  از تاریخ انتشار
+                  <input type="date" value={filters.from_date} onChange={(event) => setFilters({ ...filters, from_date: event.target.value })} />
+                </label>
+                <label>
+                  تا تاریخ انتشار
+                  <input type="date" value={filters.to_date} onChange={(event) => setFilters({ ...filters, to_date: event.target.value })} />
+                </label>
+                <label>
                   سال انتشار
-                  <select
-                    value={filters.year}
-                    onChange={(event) => setFilters({ ...filters, year: event.target.value, month: "" })}
-                  >
+                  <select value={filters.year} onChange={(event) => setFilters({ ...filters, year: event.target.value, month: "" })}>
                     <option value="">همهٔ سال‌ها</option>
                     {years.map((year) => <option key={year} value={year}>{year}</option>)}
                   </select>
                 </label>
                 <label>
                   ماه انتشار
-                  <select
-                    value={filters.month}
-                    disabled={!filters.year}
-                    onChange={(event) => setFilters({ ...filters, month: event.target.value })}
-                  >
+                  <select value={filters.month} disabled={!filters.year} onChange={(event) => setFilters({ ...filters, month: event.target.value })}>
                     <option value="">همهٔ ماه‌ها</option>
-                    {MONTH_NAMES.map((month, index) => (
-                      <option key={month} value={index + 1}>{month}</option>
-                    ))}
+                    {MONTH_NAMES.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
+                  </select>
+                </label>
+                <label>
+                  مرتب‌سازی
+                  <select value={filters.sort_by} onChange={(event) => setFilters({ ...filters, sort_by: event.target.value as Filters["sort_by"] })}>
+                    <option value="date">تاریخ انتشار</option>
+                    <option value="title">عنوان</option>
+                    <option value="relevance">ارتباط با عبارت</option>
+                  </select>
+                </label>
+                <label>
+                  جهت مرتب‌سازی
+                  <select value={filters.sort_order} onChange={(event) => setFilters({ ...filters, sort_order: event.target.value as Filters["sort_order"] })}>
+                    <option value="desc">نزولی</option>
+                    <option value="asc">صعودی</option>
                   </select>
                 </label>
               </div>
@@ -226,7 +323,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
 
           <section className="browser-results" aria-live="polite">
             <div className="browser-results-heading">
-              <h2>{filters.q || filters.category || filters.year ? "نتایج جست‌وجو" : "آخرین خبرهای منتشرشده"}</h2>
+              <h2>{hasActiveFilters ? "نتایج جست‌وجو" : "آخرین خبرهای منتشرشده"}</h2>
               {result && <span>{new Intl.NumberFormat("fa-IR").format(result.total)} نتیجه</span>}
             </div>
             {loading ? (
@@ -234,7 +331,17 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
             ) : error ? (
               <p className="news-error">{error}</p>
             ) : !result || result.items.length === 0 ? (
-              <p className="news-empty">خبری با این معیارها پیدا نشد.</p>
+              <>
+                <p className="news-empty">خبری با این معیارها پیدا نشد.</p>
+                {result?.suggestions?.length ? (
+                  <div className="search-correction-suggestions">
+                    <strong>شاید منظورتان این عبارت بوده است:</strong>
+                    {result.suggestions.map((value) => (
+                      <button type="button" key={value} onClick={() => useSuggestion(value)}>{value}</button>
+                    ))}
+                  </div>
+                ) : null}
+              </>
             ) : (
               <>
                 <div className="browser-news-list">
@@ -243,11 +350,17 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
                       <a href={"/news/" + item.slug}>
                         <span className="eyebrow">
                           {item.category_id ? categoryNames.get(item.category_id) ?? "خبر" : "عمومی"}
+                          {" · " + (CONTENT_TYPE_LABELS[item.content_type] ?? item.content_type)}
                         </span>
                         <h3>{item.title}</h3>
                         {item.subtitle && <h4>{item.subtitle}</h4>}
                         <p>{item.summary}</p>
                       </a>
+                      {item.tags.length > 0 && (
+                        <div className="browser-news-tags">
+                          {item.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}
+                        </div>
+                      )}
                       <div className="browser-news-meta">
                         <time dateTime={item.published_at}>
                           {new Date(item.published_at).toLocaleDateString("fa-IR")}
@@ -260,19 +373,11 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
                 </div>
                 {result.page_count > 1 && (
                   <nav className="browser-pagination" aria-label="صفحه‌بندی نتایج">
-                    <button
-                      type="button"
-                      disabled={loading || result.page <= 1}
-                      onClick={() => void runSearch(result.page - 1)}
-                    >
+                    <button type="button" disabled={loading || result.page <= 1} onClick={() => void runSearch(result.page - 1)}>
                       صفحهٔ قبل
                     </button>
                     <span>صفحه {new Intl.NumberFormat("fa-IR").format(result.page)} از {new Intl.NumberFormat("fa-IR").format(result.page_count)}</span>
-                    <button
-                      type="button"
-                      disabled={loading || result.page >= result.page_count}
-                      onClick={() => void runSearch(result.page + 1)}
-                    >
+                    <button type="button" disabled={loading || result.page >= result.page_count} onClick={() => void runSearch(result.page + 1)}>
                       صفحهٔ بعد
                     </button>
                   </nav>

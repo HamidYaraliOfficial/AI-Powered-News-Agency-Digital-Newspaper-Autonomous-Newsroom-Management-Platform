@@ -1023,13 +1023,33 @@ export type NewsArchiveBucket = {
   article_count: number;
 };
 
+export type NewsTag = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
 export type NewsSearchQuery = {
   q?: string;
   category?: string;
+  author_id?: string;
+  tag?: string;
+  content_type?: string;
+  from_date?: string;
+  to_date?: string;
   year?: number;
   month?: number;
+  sort_by?: "date" | "title" | "relevance";
+  sort_order?: "asc" | "desc";
   page?: number;
   page_size?: number;
+};
+
+export type NewsSearchSuggestion = {
+  title: string;
+  slug: string;
+  category_id: string | null;
+  published_at: string;
 };
 
 export type NewsSearchResult = {
@@ -1038,10 +1058,15 @@ export type NewsSearchResult = {
   page: number;
   page_size: number;
   page_count: number;
+  suggestions: string[];
 };
 
 export async function getPublicNewsCategories(): Promise<NewsCategoryItem[]> {
   return request<NewsCategoryItem[]>("/api/news/categories");
+}
+
+export async function getPublicNewsTags(): Promise<NewsTag[]> {
+  return request<NewsTag[]>("/api/news/tags");
 }
 
 export async function getPublicNewsArchive(year?: number): Promise<NewsArchiveBucket[]> {
@@ -1053,11 +1078,70 @@ export async function searchPublishedNews(query: NewsSearchQuery = {}): Promise<
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set("q", query.q.trim());
   if (query.category) params.set("category", query.category);
+  if (query.author_id) params.set("author_id", query.author_id.trim());
+  if (query.tag) params.set("tag", query.tag);
+  if (query.content_type) params.set("content_type", query.content_type);
+  if (query.from_date) params.set("from_date", query.from_date);
+  if (query.to_date) params.set("to_date", query.to_date);
   if (query.year !== undefined) params.set("year", String(query.year));
   if (query.month !== undefined) params.set("month", String(query.month));
+  if (query.sort_by) params.set("sort_by", query.sort_by);
+  if (query.sort_order) params.set("sort_order", query.sort_order);
   params.set("page", String(query.page ?? 1));
   params.set("page_size", String(query.page_size ?? 20));
   return request<NewsSearchResult>("/api/news/search?" + params.toString());
+}
+
+export async function getPublicNewsSearchSuggestions(query: string): Promise<NewsSearchSuggestion[]> {
+  return request<NewsSearchSuggestion[]>(
+    "/api/news/search/suggestions?q=" + encodeURIComponent(query.trim()),
+  );
+}
+
+export type NewsAdminSearchItem = {
+  id: string;
+  slug: string;
+  title: string;
+  status: string;
+  category_id: string | null;
+  author_user_id: string;
+  content_type: string;
+  tags: NewsTag[];
+  current_version_number: number;
+  published_version_number: number | null;
+  updated_at: string;
+};
+
+export type NewsAdminSearchResult = {
+  items: NewsAdminSearchItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  page_count: number;
+};
+
+export type NewsroomSearchQuery = {
+  q?: string;
+  status_filter?: string;
+  category?: string;
+  author_id?: string;
+  content_type?: string;
+  tag?: string;
+  from_date?: string;
+  to_date?: string;
+  page?: number;
+  page_size?: number;
+};
+
+export async function searchNewsroomRecords(query: NewsroomSearchQuery = {}): Promise<NewsAdminSearchResult> {
+  const params = new URLSearchParams();
+  for (const key of ["q", "status_filter", "category", "author_id", "content_type", "tag", "from_date", "to_date"] as const) {
+    const value = query[key];
+    if (value) params.set(key, value);
+  }
+  params.set("page", String(query.page ?? 1));
+  params.set("page_size", String(query.page_size ?? 20));
+  return request<NewsAdminSearchResult>("/api/news/search/manage?" + params.toString());
 }
 
 
@@ -1068,6 +1152,9 @@ export type NewsSearchItem = {
   subtitle: string | null;
   summary: string;
   category_id: string | null;
+  author_user_id: string;
+  content_type: string;
+  tags: NewsTag[];
   published_at: string;
   version_number: number;
 };
