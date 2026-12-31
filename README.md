@@ -2,7 +2,7 @@
 
 A modular platform for a professional digital newspaper, newsroom operations, and a supervised AI newsroom. The three product surfaces share an API, domain model, authorization system, content platform and workflow engine.
 
-**Current delivery status:** this repository started as an empty scaffold. The foundation and first authentication slice are being established; this is not yet a production-ready news platform. See docs/ROADMAP.md.
+**Current delivery status:** the repository started as an empty scaffold and now contains a working foundation plus an initial CMS/news publishing slice. This is not yet a production-ready news platform. The implementation status and open requirements are tracked in docs/ROADMAP.md.
 
 ## Product areas
 
@@ -13,8 +13,8 @@ A modular platform for a professional digital newspaper, newsroom operations, an
 ## Repository layout
 
 - frontend/ — Next.js App Router application.
-- backend/ — FastAPI modular API and authentication foundation.
-- docs/ — architecture, security, roadmap and the original master prompt.
+- backend/ — FastAPI modular API, identity, CMS and editorial workflow foundation.
+- docs/ — architecture, API workflow, security, roadmap and original Persian master prompt.
 - .github/workflows/ — continuous integration.
 
 ## Local development
@@ -55,7 +55,9 @@ npm install
 npm run dev
 ~~~
 
-## Authentication endpoints currently implemented
+## Current API surface
+
+### Authentication
 
 - POST /api/auth/register
 - POST /api/auth/login
@@ -65,16 +67,34 @@ npm run dev
 
 The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. See docs/AUTHENTICATION.md.
 
+### News and editorial workflow
+
+- GET /api/news — published stories only.
+- GET /api/news/{slug} — published article detail.
+- GET /api/news/categories — active categories.
+- POST /api/news/categories — initial category creation by super_admin.
+- GET /api/news/drafts/mine — current user's drafts and editorial items.
+- POST /api/news/drafts — create a draft for newsroom roles.
+- PATCH /api/news/{id} — create a new draft version.
+- POST /api/news/{id}/sources — attach a traceable source record.
+- POST /api/news/{id}/submit — submit only after at least one source is attached.
+- POST /api/news/{id}/decision — approve, request revision or reject.
+- POST /api/news/{id}/publish — publish only the currently approved version.
+- GET /api/news/{id}/versions — inspect version history with authorization.
+
+The initial state machine and its limitations are documented in docs/NEWS_WORKFLOW.md.
+
 ## Security notes
 
 - Never commit .env, provider credentials, signing keys or production secrets.
 - Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, and HTTPS before deployment.
-- The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, rate limiting, migrations, observability and operational hardening remain explicitly tracked in the roadmap.
+- The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, distributed rate limiting, full RBAC, audit trails and production operational hardening remain open.
+- A source URL being recorded does not prove that its content is accurate. The Fact Checking workflow remains a planned subsystem.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
 
 ## Project governance
 
-The Persian master prompt supplied for this project is preserved at docs/MASTER_PROMPT_FA.md. The implementation sequence and acceptance criteria are tracked in docs/ROADMAP.md. Update those documents as features are implemented; mark a feature complete only after tests and documented acceptance checks pass.
+The Persian master prompt supplied for this project is preserved in docs/MASTER_PROMPT_FA.md. The implementation sequence and acceptance criteria are tracked in docs/ROADMAP.md. Update those documents as features are implemented; mark a feature complete only after tests and documented acceptance checks pass.
 
 ## License
 

@@ -37,37 +37,46 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Store refresh-token digests, rotate tokens, and revoke session families on replay.
 - [x] Add CSRF double-submit validation for refresh and logout.
 - [x] Add active-session checks and initial role guard dependency.
-- [x] Add automated authentication tests and CI workflow.
-- [ ] Implement Alembic migrations and production deployment migration policy.
+- [x] Add interactive first-super-admin provisioning without a built-in password.
+- [x] Add Alembic migrations for the identity/session and initial CMS schemas.
+- [x] Run migration upgrade/downgrade checks and API tests in GitHub Actions.
 - [ ] Implement email verification, password reset, MFA, device/session management and login history.
 - [ ] Add distributed rate limiting, account lockout policy and abuse monitoring.
 - [ ] Replace the starter single-role field with full RBAC/permission and resource-level authorization.
 - [ ] Add audit events for all security-sensitive actions.
+- [ ] Complete production secret management, key rotation and session concurrency tests on PostgreSQL.
 
 ### Phase 3 — Public digital newspaper
-- [x] Add the initial Persian-first, RTL editorial home-page shell.
-- [ ] Add API-backed homepage sections and administrator-controlled layout.
-- [ ] Add news detail, category, archive, journalist and long-form story pages.
+- [x] Add the Persian-first, RTL editorial home-page shell.
+- [x] Connect the latest-news section to the published-news API.
+- [x] Add a public news detail page that reads only published content.
+- [ ] Add administrator-controlled homepage layout, category pages and archives.
 - [ ] Add search, tags, related stories, timeline and correction displays.
-- [ ] Add media player, galleries, podcast and video surfaces.
+- [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
 - [ ] Add SEO metadata, structured data, sitemap, RSS and canonical URLs.
 - [ ] Complete responsive, accessibility, performance and browser testing.
 
 ### Phase 4 — Newsroom management and CMS
-- [ ] Implement news, categories, tags, authors and editorial sections.
+- [x] Add initial news article, category, author, source and version data models.
+- [x] Add draft creation and editing endpoints with role checks.
+- [x] Add category listing and initial super-admin category creation.
+- [x] Add source records with validated HTTP(S) URLs.
+- [ ] Add tags, editorial sections and newsroom staff directory.
 - [ ] Implement assignments and Kanban/calendar views.
-- [ ] Implement sources, evidence records and source confidentiality.
+- [ ] Add source confidentiality, source lifecycle and evidence quality review.
 - [ ] Implement media library, upload validation, rights and deduplication.
-- [ ] Implement dashboards driven by persisted data.
-- [ ] Implement newsroom staff directory and configurable roles.
+- [ ] Implement dashboards driven by persisted data and configurable roles.
 
 ### Phase 5 — Editorial workflow and publishing controls
+- [x] Add initial Draft → Submitted → Approved/Revision Required/Rejected → Published transitions.
+- [x] Bind editorial decisions to a specific article version.
+- [x] Create a new version on material draft edits; old-version approval cannot publish the new version.
+- [x] Require at least one source record before submission.
 - [ ] Implement configurable workflow definitions and workflow instances.
-- [ ] Implement review, copy editing, fact-check and legal review records.
-- [ ] Bind approvals to immutable news-version identifiers.
-- [ ] Invalidate approvals when a material content version changes.
+- [ ] Implement independent fact-check and legal review records and gates.
 - [ ] Implement scheduling, publish/unpublish and post-publication review.
 - [ ] Implement correction, retraction and append-only editorial history.
+- [ ] Implement role separation and dual-control policies for sensitive stories.
 
 ### Phase 6 — Audience and reader services
 - [ ] Implement reader accounts, bookmarks and newsletter subscriptions.
@@ -111,7 +120,7 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ### Phase 11 — Deployment and operations
 - [ ] Complete production Docker images, reverse proxy and TLS.
-- [ ] Add deployment environments, secret manager integration and migration jobs.
+- [ ] Add deployment environments, secret manager integration and production migration runbooks.
 - [ ] Add monitoring, logs, metrics, tracing and incident runbooks.
 - [ ] Add scheduled backup, restore verification and retention policy.
 - [ ] Complete administrator, editor, reporter, fact-checker, AI-manager and developer manuals.
@@ -119,10 +128,14 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The initial repository slice provides a FastAPI backend, a Persian RTL homepage shell, Docker Compose, a CI workflow and an authentication foundation. It does not yet provide a complete CMS, newsroom workflow, AI provider gateway, autonomous agents, production-grade RBAC, MFA, email verification or deployment hardening.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, and an initial version-bound editorial approval/publish flow. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+
+This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, MFA, abuse controls, audit trails, source verification, fact/legal review, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
 
 ## Change log
 
 | Date (UTC) | Change |
 |---|---|
-| 2026-12-31 | Initial architecture, roadmap, frontend shell, API foundation, authentication slice and CI baseline. |
+| 2026-12-31 | Preserved the original 2,069-line Persian master prompt; added architecture and phased roadmap. |
+| 2026-12-31 | Added API/authentication foundation, rotating refresh sessions, Persian RTL frontend, CI and container setup. |
+| 2026-12-31 | Added Alembic identity/CMS migrations, interactive initial super-admin provisioning, news versions, sources and initial editorial approval/publishing flow. |
