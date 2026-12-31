@@ -1,0 +1,412 @@
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from statistics import mean
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import require_roles
+from app.models import (
+    AIUsageRecord, AIAgentDefinition, AIAgentTask, NewsArticle,
+    NewsAssignment, NewsCategory, NewsLifecycleEvent, NewsVersion,
+    ReporterProfile, User, utc_now,
+)
+from app.schemas import (
+    AIAgentPerformanceMetric, AIPerformanceKPI, AITaskTypePerformanceMetric,
+    AssignmentStaffPerformanceMetric, EditorialPerformanceKPI,
+    EditorialPerformanceSummary, NewsSectionPerformanceMetric,
+    ReporterPerformanceMetric,
+)
+
+
+router = APIRouter(prefix="/api/performance", tags=["editorial-performance"])
+PERFORMANCE_ROLES = ("editor_in_chief", "super_admin")
+TERMINAL_ASSIGNMENT_STATES = {"completed", "cancelled"}
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _hours(start: datetime | None, end: datetime | None) -> float | None:
+    left, right = _utc(start), _utc(end)
+    if left is None or right is None:
+        return None
+    return max(0.0, (right - left).total_seconds() / 3600.0)
+
+
+def _average(values: list[float]) -> float | None:
+    return round(mean(values), 2) if values else None
+
+
+def _rate(numerator: int, denominator: int) -> float | None:
+    return round(100.0 * numerator / denominator, 2) if denominator else None
+
+
+def _money(value: float | None) -> float:
+    return round(float(value or 0), 6)
+
+
+def _staff_names(db: Session, user_ids: set[str]) -> dict[str, str]:
+    if not user_ids:
+        return {}
+    labels = {
+        row.id: row.email
+        for row in db.scalars(select(User).where(User.id.in_(user_ids))).all()
+    }
+    for profile in db.scalars(
+        select(ReporterProfile).where(ReporterProfile.user_id.in_(user_ids))
+    ).all():
+        if profile.display_name.strip():
+            labels[profile.user_id] = profile.display_name
+    return labels
+
+
+@router.get("/summary", response_model=EditorialPerformanceSummary)
+def get_editorial_performance_summary(
+    days: int = Query(default=30, ge=7, le=90),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> EditorialPerformanceSummary:
+    now = utc_now()
+    start = now - timedelta(days=days)
+
+    # Select metadata only; article bodies and private editorial notes are not returned.
+    article_rows = db.execute(
+        select(
+            NewsArticle.id, NewsArticle.author_user_id, NewsArticle.category_id,
+            NewsArticle.created_at, NewsArticle.published_at, NewsArticle.scheduled_publish_at,
+            NewsArticle.published_version_number, NewsArticle.retracted_at,
+        ).where(or_(NewsArticle.created_at >= start, NewsArticle.published_at >= start))
+    ).all()
+    created_rows = [
+        row for row in article_rows
+        if _utc(row.created_at) is not None and _utc(row.created_at) >= start
+    ]
+    published_rows = [
+        row for row in article_rows
+        if row.published_version_number is not None
+        and row.published_at is not None
+        and _utc(row.published_at) >= start
+        and row.retracted_at is None
+    ]
+    retracted_rows = [
+        row for row in article_rows
+        if row.published_version_number is not None
+        and row.published_at is not None
+        and _utc(row.published_at) >= start
+        and row.retracted_at is not None
+    ]
+    published_ids = {row.id for row in published_rows}
+
+    version_rows = db.execute(
+        select(NewsVersion.article_id, NewsArticle.author_user_id, NewsArticle.category_id)
+        .join(NewsArticle, NewsArticle.id == NewsVersion.article_id)
+        .where(NewsVersion.created_at >= start)
+    ).all()
+    correction_rows = db.execute(
+        select(NewsLifecycleEvent.article_id, NewsArticle.author_user_id, NewsArticle.category_id)
+        .join(NewsArticle, NewsArticle.id == NewsLifecycleEvent.article_id)
+        .where(
+            NewsLifecycleEvent.event_type == "correction_published",
+            NewsLifecycleEvent.created_at >= start,
+        )
+    ).all()
+    corrected_published_ids = {
+        row.article_id for row in correction_rows if row.article_id in published_ids
+    }
+
+    assignment_rows = db.scalars(
+        select(NewsAssignment).where(
+            or_(
+                NewsAssignment.created_at >= start,
+                NewsAssignment.completed_at >= start,
+                and_(
+                    NewsAssignment.status.notin_(tuple(TERMINAL_ASSIGNMENT_STATES)),
+                    NewsAssignment.due_at.is_not(None),
+                    NewsAssignment.due_at < now,
+                ),
+            )
+        )
+    ).all()
+    assignment_created_in_window = [
+        item for item in assignment_rows if _utc(item.created_at) >= start
+    ]
+    assignment_completed_in_window = [
+        item for item in assignment_rows
+        if item.completed_at is not None and _utc(item.completed_at) >= start
+    ]
+    overdue_ids = {
+        item.id for item in assignment_rows
+        if item.status not in TERMINAL_ASSIGNMENT_STATES
+        and item.due_at is not None and _utc(item.due_at) < now
+    }
+    completed_cohort = [
+        item for item in assignment_created_in_window if item.status == "completed"
+    ]
+    cancelled_cohort = [
+        item for item in assignment_created_in_window if item.status == "cancelled"
+    ]
+    assignment_completion_hours = [
+        duration for item in assignment_completed_in_window
+        if (duration := _hours(item.created_at, item.completed_at)) is not None
+    ]
+
+    category_names = {
+        row.id: row.name for row in db.scalars(select(NewsCategory)).all()
+    }
+    category_acc = defaultdict(lambda: {
+        "created": 0, "published": 0, "corrected": set(),
+        "versions": 0, "publish_hours": [],
+    })
+    reporter_acc = defaultdict(lambda: {
+        "created": 0, "published": 0, "corrected": set(),
+        "versions": 0, "publish_hours": [],
+    })
+    staff_acc = defaultdict(lambda: {
+        "created": 0, "completed": 0, "cancelled": 0,
+        "overdue": 0, "completion_hours": [],
+    })
+    staff_ids: set[str] = set()
+
+    for row in created_rows:
+        reporter_acc[row.author_user_id]["created"] += 1
+        category_acc[row.category_id]["created"] += 1
+        staff_ids.add(row.author_user_id)
+    for row in published_rows:
+        reporter_acc[row.author_user_id]["published"] += 1
+        category_acc[row.category_id]["published"] += 1
+        duration = _hours(row.created_at, row.published_at)
+        if duration is not None:
+            reporter_acc[row.author_user_id]["publish_hours"].append(duration)
+            category_acc[row.category_id]["publish_hours"].append(duration)
+    for row in version_rows:
+        reporter_acc[row.author_user_id]["versions"] += 1
+        category_acc[row.category_id]["versions"] += 1
+        staff_ids.add(row.author_user_id)
+    for row in correction_rows:
+        if row.article_id in published_ids:
+            reporter_acc[row.author_user_id]["corrected"].add(row.article_id)
+            category_acc[row.category_id]["corrected"].add(row.article_id)
+            staff_ids.add(row.author_user_id)
+
+    for assignment in assignment_rows:
+        staff_ids.add(assignment.assigned_to_user_id)
+        metrics = staff_acc[assignment.assigned_to_user_id]
+        if _utc(assignment.created_at) >= start:
+            metrics["created"] += 1
+            if assignment.status == "cancelled":
+                metrics["cancelled"] += 1
+        if assignment.completed_at is not None and _utc(assignment.completed_at) >= start:
+            metrics["completed"] += 1
+            duration = _hours(assignment.created_at, assignment.completed_at)
+            if duration is not None:
+                metrics["completion_hours"].append(duration)
+        if assignment.id in overdue_ids:
+            metrics["overdue"] += 1
+
+    labels = _staff_names(db, staff_ids)
+    reporters = [
+        ReporterPerformanceMetric(
+            user_id=user_id, display_name=labels.get(user_id, "کاربر نامشخص"),
+            articles_created=metrics["created"], articles_published=metrics["published"],
+            corrected_published_articles=len(metrics["corrected"]),
+            versions_created=metrics["versions"],
+            average_hours_to_publish=_average(metrics["publish_hours"]),
+            assignments_created=staff_acc[user_id]["created"],
+            assignments_completed_in_window=staff_acc[user_id]["completed"],
+            assignments_overdue=staff_acc[user_id]["overdue"],
+        )
+        for user_id, metrics in reporter_acc.items()
+    ]
+    reporters.sort(key=lambda item: (-item.articles_published, -item.articles_created, item.display_name))
+
+    sections = [
+        NewsSectionPerformanceMetric(
+            category_id=category_id,
+            category_name=category_names.get(category_id, "بدون دسته‌بندی"),
+            articles_created=metrics["created"], articles_published=metrics["published"],
+            corrected_published_articles=len(metrics["corrected"]),
+            versions_created=metrics["versions"],
+            average_hours_to_publish=_average(metrics["publish_hours"]),
+        )
+        for category_id, metrics in category_acc.items()
+    ]
+    sections.sort(key=lambda item: (-item.articles_published, -item.articles_created, item.category_name))
+
+    assignments_by_staff = [
+        AssignmentStaffPerformanceMetric(
+            user_id=user_id, display_name=labels.get(user_id, "کاربر نامشخص"),
+            assignments_created=metrics["created"],
+            assignments_completed_in_window=metrics["completed"],
+            assignments_overdue_now=metrics["overdue"],
+            average_completion_hours=_average(metrics["completion_hours"]),
+        )
+        for user_id, metrics in staff_acc.items()
+    ]
+    assignments_by_staff.sort(key=lambda item: (-item.assignments_completed_in_window, item.display_name))
+
+    scheduled_rows = [row for row in published_rows if row.scheduled_publish_at is not None]
+    schedule_delays = [
+        _hours(row.scheduled_publish_at, row.published_at) or 0.0
+        for row in scheduled_rows
+        if _utc(row.published_at) > _utc(row.scheduled_publish_at)
+    ]
+    schedule_on_time = len(scheduled_rows) - len(schedule_delays)
+
+    # Provider usage links to an agent through the task's unique correlation_id.
+    task_rows = db.execute(
+        select(
+            AIAgentTask.task_type, AIAgentTask.status, AIAgentTask.attempts,
+            AIAgentTask.requires_human_review, AIAgentTask.correlation_id,
+            AIAgentDefinition.slug, AIAgentDefinition.display_name,
+        )
+        .join(AIAgentDefinition, AIAgentDefinition.id == AIAgentTask.agent_id)
+        .where(AIAgentTask.created_at >= start)
+    ).all()
+    agent_acc = defaultdict(lambda: {
+        "display_name": "", "total": 0, "queued": 0, "running": 0,
+        "completed": 0, "failed": 0, "cancelled": 0,
+        "attempts": [], "human_review": 0, "provider_attempts": 0,
+        "input_tokens": 0, "output_tokens": 0, "cost": 0.0, "latencies": [],
+    })
+    for task in task_rows:
+        metrics = agent_acc[task.slug]
+        metrics["display_name"] = task.display_name
+        metrics["total"] += 1
+        metrics[task.status] = metrics.get(task.status, 0) + 1
+        metrics["attempts"].append(float(task.attempts))
+        if task.requires_human_review:
+            metrics["human_review"] += 1
+
+    usage_rows = db.execute(
+        select(
+            AIAgentDefinition.slug, AIUsageRecord.task_type, AIUsageRecord.status,
+            AIUsageRecord.input_tokens, AIUsageRecord.output_tokens,
+            AIUsageRecord.estimated_cost_usd, AIUsageRecord.latency_ms,
+        )
+        .join(AIAgentTask, AIUsageRecord.request_id == AIAgentTask.correlation_id)
+        .join(AIAgentDefinition, AIAgentDefinition.id == AIAgentTask.agent_id)
+        .where(AIUsageRecord.created_at >= start)
+    ).all()
+    usage_acc = defaultdict(lambda: {
+        "attempts": 0, "succeeded": 0, "failed": 0, "input_tokens": 0,
+        "output_tokens": 0, "cost": 0.0, "latencies": [],
+    })
+    for usage in usage_rows:
+        agent_metrics = agent_acc[usage.slug]
+        agent_metrics["provider_attempts"] += 1
+        agent_metrics["input_tokens"] += usage.input_tokens
+        agent_metrics["output_tokens"] += usage.output_tokens
+        agent_metrics["cost"] += float(usage.estimated_cost_usd or 0)
+        if usage.latency_ms is not None:
+            agent_metrics["latencies"].append(float(usage.latency_ms))
+        task_metrics = usage_acc[usage.task_type]
+        task_metrics["attempts"] += 1
+        if usage.status == "succeeded":
+            task_metrics["succeeded"] += 1
+        elif usage.status == "failed":
+            task_metrics["failed"] += 1
+        task_metrics["input_tokens"] += usage.input_tokens
+        task_metrics["output_tokens"] += usage.output_tokens
+        task_metrics["cost"] += float(usage.estimated_cost_usd or 0)
+        if usage.latency_ms is not None:
+            task_metrics["latencies"].append(float(usage.latency_ms))
+
+    agent_metrics_list = []
+    for slug, metrics in agent_acc.items():
+        terminal = metrics["completed"] + metrics["failed"] + metrics["cancelled"]
+        agent_metrics_list.append(
+            AIAgentPerformanceMetric(
+                agent_slug=slug, display_name=metrics["display_name"] or slug,
+                tasks_total=metrics["total"], tasks_queued=metrics["queued"],
+                tasks_running=metrics["running"], tasks_completed=metrics["completed"],
+                tasks_failed=metrics["failed"], tasks_cancelled=metrics["cancelled"],
+                success_rate=_rate(metrics["completed"], terminal),
+                average_attempts=_average(metrics["attempts"]),
+                tasks_requiring_human_review=metrics["human_review"],
+                provider_attempts=metrics["provider_attempts"],
+                input_tokens=metrics["input_tokens"], output_tokens=metrics["output_tokens"],
+                estimated_cost_usd=_money(metrics["cost"]),
+                average_latency_ms=_average(metrics["latencies"]),
+            )
+        )
+    agent_metrics_list.sort(key=lambda item: (-item.tasks_total, item.agent_slug))
+
+    task_type_metrics = [
+        AITaskTypePerformanceMetric(
+            task_type=task_type, provider_attempts=metrics["attempts"],
+            successful_attempts=metrics["succeeded"], failed_attempts=metrics["failed"],
+            input_tokens=metrics["input_tokens"], output_tokens=metrics["output_tokens"],
+            estimated_cost_usd=_money(metrics["cost"]),
+            average_latency_ms=_average(metrics["latencies"]),
+        )
+        for task_type, metrics in usage_acc.items()
+    ]
+    task_type_metrics.sort(key=lambda item: (-item.provider_attempts, item.task_type))
+
+    total_tasks = len(task_rows)
+    completed_tasks = sum(1 for row in task_rows if row.status == "completed")
+    failed_tasks = sum(1 for row in task_rows if row.status == "failed")
+    cancelled_tasks = sum(1 for row in task_rows if row.status == "cancelled")
+    terminal_tasks = completed_tasks + failed_tasks + cancelled_tasks
+    usage_attempts = len(usage_rows)
+    ai = AIPerformanceKPI(
+        tasks_total=total_tasks,
+        tasks_queued=sum(1 for row in task_rows if row.status == "queued"),
+        tasks_running=sum(1 for row in task_rows if row.status == "running"),
+        tasks_completed=completed_tasks, tasks_failed=failed_tasks,
+        tasks_cancelled=cancelled_tasks,
+        task_success_rate=_rate(completed_tasks, terminal_tasks),
+        average_attempts_per_task=_average([float(row.attempts) for row in task_rows]),
+        tasks_requiring_human_review=sum(1 for row in task_rows if row.requires_human_review),
+        provider_attempts=usage_attempts,
+        successful_provider_attempts=sum(1 for row in usage_rows if row.status == "succeeded"),
+        failed_provider_attempts=sum(1 for row in usage_rows if row.status == "failed"),
+        input_tokens=sum(row.input_tokens for row in usage_rows),
+        output_tokens=sum(row.output_tokens for row in usage_rows),
+        estimated_cost_usd=_money(sum(float(row.estimated_cost_usd or 0) for row in usage_rows)),
+        average_latency_ms=_average([float(row.latency_ms) for row in usage_rows if row.latency_ms is not None]),
+        by_agent=agent_metrics_list, by_task_type=task_type_metrics,
+    )
+
+    total_created = len(created_rows)
+    total_published = len(published_rows)
+    assignment_cohort_count = len(assignment_created_in_window)
+    editorial = EditorialPerformanceKPI(
+        articles_created=total_created, articles_published=total_published,
+        published_articles_retracted=len(retracted_rows),
+        corrected_published_articles=len(corrected_published_ids),
+        correction_rate=_rate(len(corrected_published_ids), total_published),
+        versions_created=len(version_rows),
+        average_versions_per_article=(
+            round(len(version_rows) / len({row.article_id for row in version_rows}), 2)
+            if version_rows else None
+        ),
+        average_hours_to_publish=_average([
+            duration for row in published_rows
+            if (duration := _hours(row.created_at, row.published_at)) is not None
+        ]),
+        scheduled_articles_published=len(scheduled_rows),
+        scheduled_publish_late=len(schedule_delays),
+        scheduled_on_time_rate=_rate(schedule_on_time, len(scheduled_rows)),
+        average_schedule_delay_hours=_average(schedule_delays),
+        assignments_created=assignment_cohort_count,
+        assignments_completed_in_window=len(assignment_completed_in_window),
+        assignments_cancelled_in_window=len(cancelled_cohort),
+        assignments_overdue_now=len(overdue_ids),
+        assignment_completion_rate=_rate(len(completed_cohort), assignment_cohort_count),
+        average_assignment_completion_hours=_average(assignment_completion_hours),
+    )
+
+    return EditorialPerformanceSummary(
+        window_days=days, window_start=start, generated_at=now,
+        editorial=editorial, reporters=reporters, sections=sections,
+        assignments_by_staff=assignments_by_staff, ai=ai,
+    )

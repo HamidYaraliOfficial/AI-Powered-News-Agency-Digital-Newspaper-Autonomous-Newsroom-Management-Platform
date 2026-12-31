@@ -18,6 +18,7 @@ from app.newsletter import router as newsletter_router
 from app.notifications import router as notifications_router
 from app.saved_news import router as saved_news_router
 from app.operations import router as operations_router
+from app.performance import router as performance_router
 from app.tips import router as tips_router
 from app.config import settings
 from app.database import get_db
@@ -95,3 +96,4 @@ async def request_id_middleware(request, call_next):
 from app.rbac import router as rbac_router
 app.include_router(rbac_router)
 app.include_router(operations_router)
+app.include_router(performance_router)

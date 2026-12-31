@@ -1333,3 +1333,119 @@ class ReaderFeedbackListResponse(BaseModel):
 class ReaderFeedbackStaffCandidate(BaseModel):
     id: str
     email: EmailStr
+
+
+class ReporterPerformanceMetric(BaseModel):
+    user_id: str
+    display_name: str
+    articles_created: int
+    articles_published: int
+    corrected_published_articles: int
+    versions_created: int
+    average_hours_to_publish: float | None
+    assignments_created: int
+    assignments_completed_in_window: int
+    assignments_overdue: int
+
+
+class NewsSectionPerformanceMetric(BaseModel):
+    category_id: str | None
+    category_name: str
+    articles_created: int
+    articles_published: int
+    corrected_published_articles: int
+    versions_created: int
+    average_hours_to_publish: float | None
+
+
+class EditorialPerformanceKPI(BaseModel):
+    articles_created: int
+    articles_published: int
+    published_articles_retracted: int
+    corrected_published_articles: int
+    correction_rate: float | None
+    versions_created: int
+    average_versions_per_article: float | None
+    average_hours_to_publish: float | None
+    scheduled_articles_published: int
+    scheduled_publish_late: int
+    scheduled_on_time_rate: float | None
+    average_schedule_delay_hours: float | None
+    assignments_created: int
+    assignments_completed_in_window: int
+    assignments_cancelled_in_window: int
+    assignments_overdue_now: int
+    assignment_completion_rate: float | None
+    average_assignment_completion_hours: float | None
+
+
+class AssignmentStaffPerformanceMetric(BaseModel):
+    user_id: str
+    display_name: str
+    assignments_created: int
+    assignments_completed_in_window: int
+    assignments_overdue_now: int
+    average_completion_hours: float | None
+
+
+class AIAgentPerformanceMetric(BaseModel):
+    agent_slug: str
+    display_name: str
+    tasks_total: int
+    tasks_queued: int
+    tasks_running: int
+    tasks_completed: int
+    tasks_failed: int
+    tasks_cancelled: int
+    success_rate: float | None
+    average_attempts: float | None
+    tasks_requiring_human_review: int
+    provider_attempts: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    average_latency_ms: float | None
+
+
+class AITaskTypePerformanceMetric(BaseModel):
+    task_type: str
+    provider_attempts: int
+    successful_attempts: int
+    failed_attempts: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    average_latency_ms: float | None
+
+
+class AIPerformanceKPI(BaseModel):
+    tasks_total: int
+    tasks_queued: int
+    tasks_running: int
+    tasks_completed: int
+    tasks_failed: int
+    tasks_cancelled: int
+    task_success_rate: float | None
+    average_attempts_per_task: float | None
+    tasks_requiring_human_review: int
+    provider_attempts: int
+    successful_provider_attempts: int
+    failed_provider_attempts: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    average_latency_ms: float | None
+    by_agent: list[AIAgentPerformanceMetric] = Field(default_factory=list)
+    by_task_type: list[AITaskTypePerformanceMetric] = Field(default_factory=list)
+
+
+class EditorialPerformanceSummary(BaseModel):
+    window_days: int
+    window_start: datetime
+    generated_at: datetime
+    editorial: EditorialPerformanceKPI
+    reporters: list[ReporterPerformanceMetric] = Field(default_factory=list)
+    sections: list[NewsSectionPerformanceMetric] = Field(default_factory=list)
+    assignments_by_staff: list[AssignmentStaffPerformanceMetric] = Field(default_factory=list)
+    ai: AIPerformanceKPI
+
