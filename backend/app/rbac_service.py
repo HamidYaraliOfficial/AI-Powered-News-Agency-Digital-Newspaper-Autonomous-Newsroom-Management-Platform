@@ -169,20 +169,31 @@ def get_user_role_assignments(db: Session, target: User) -> list[dict]:
         .where(UserRole.user_id == target.id)
         .order_by(Role.slug)
     ).all()
-    return [
-        {
-            "id": user_role.id,
-            "role_slug": role.slug,
-            "display_name": role.display_name,
-            "is_active": (
-                user_role.revoked_at is None
-                and (user_role.expires_at is None or user_role.expires_at > now)
-                and role.is_active
-            ),
-            "granted_by_user_id": user_role.granted_by_user_id,
-            "created_at": user_role.created_at,
-            "expires_at": user_role.expires_at,
-            "revoked_at": user_role.revoked_at,
-        }
-        for user_role, role in rows
-    ]
+    assignments = []
+    for user_role, role in rows:
+        expires_at = user_role.expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        revoked_at = user_role.revoked_at
+        if revoked_at is not None and revoked_at.tzinfo is None:
+            revoked_at = revoked_at.replace(tzinfo=timezone.utc)
+        created_at = user_role.created_at
+        if created_at is not None and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        assignments.append(
+            {
+                "id": user_role.id,
+                "role_slug": role.slug,
+                "display_name": role.display_name,
+                "is_active": (
+                    revoked_at is None
+                    and (expires_at is None or expires_at > now)
+                    and role.is_active
+                ),
+                "granted_by_user_id": user_role.granted_by_user_id,
+                "created_at": created_at,
+                "expires_at": expires_at,
+                "revoked_at": revoked_at,
+            }
+        )
+    return assignments
