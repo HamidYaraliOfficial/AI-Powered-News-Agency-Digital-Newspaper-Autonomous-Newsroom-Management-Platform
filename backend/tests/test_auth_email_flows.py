@@ -34,7 +34,11 @@ def setup_client():
 def extract_token(email_message: str) -> str:
     links = [word for word in email_message.split() if "/verify-email?" in word or "/reset-password?" in word]
     assert links, "Email body must contain the expected one-time link"
-    return parse_qs(urlparse(links[-1]).query)["token"][0]
+    token = parse_qs(urlparse(links[-1]).query)["token"][0]
+    assert len(token) >= 40
+    assert "\\" not in token
+    assert "If you did not" not in token
+    return token
 
 
 def test_email_verification_requires_valid_one_time_token(monkeypatch):
