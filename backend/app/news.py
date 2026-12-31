@@ -11,7 +11,7 @@ from app.database import get_db
 from app.rbac_service import active_role_slugs
 from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_permissions, require_roles
-from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsTag, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
+from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsTag, ReporterProfile, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
     NewsDraftCreate,
@@ -50,6 +50,7 @@ from app.schemas import (
     NewsSitemapItemResponse,
     NewsTagInput,
     NewsTagResponse,
+    ReporterPublicSummary,
     NewsPublicNoticeResponse,
 )
 
@@ -98,9 +99,40 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
         retraction_note=article.retraction_note,
         current_version_number=article.current_version_number,
         published_version_number=article.published_version_number,
-        author_user_id=article.author_user_id,
+        reporter=_public_reporter_summary(db, article.author_user_id) if db is not None else None,
         created_at=article.created_at,
         updated_at=article.updated_at,
+    )
+
+
+JOURNALIST_PUBLIC_ROLES = {
+    "reporter", "correspondent", "investigative_journalist", "political_reporter",
+    "economic_reporter", "technology_reporter", "sports_reporter", "international_reporter",
+    "social_reporter", "science_reporter", "culture_reporter", "photojournalist", "video_journalist",
+}
+
+
+def _public_reporter_summary(db: Session, user_id: str) -> ReporterPublicSummary | None:
+    profile = db.scalar(
+        select(ReporterProfile)
+        .join(User, User.id == ReporterProfile.user_id)
+        .where(
+            ReporterProfile.user_id == user_id,
+            ReporterProfile.is_public.is_(True),
+            User.is_active.is_(True),
+        )
+    )
+    if profile is None:
+        return None
+    staff_user = db.get(User, user_id)
+    if staff_user is None or not active_role_slugs(db, staff_user).intersection(JOURNALIST_PUBLIC_ROLES):
+        return None
+    return ReporterPublicSummary(
+        slug=profile.slug,
+        display_name=profile.display_name,
+        job_title=profile.job_title,
+        expertise=profile.expertise or [],
+        image_url=profile.image_url,
     )
 
 

@@ -50,6 +50,13 @@ export async function NewsReader({ slug }: { slug: string }) {
     description: article.summary,
     datePublished: article.published_at,
     dateModified: article.public_notice_at ?? article.published_at,
+    author: article.reporter
+      ? {
+          "@type": "Person",
+          name: article.reporter.display_name,
+          url: siteUrl + "/journalists/" + encodeURIComponent(article.reporter.slug),
+        }
+      : { "@type": "Organization", name: "دیدبان" },
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": canonicalUrl,
@@ -81,6 +88,12 @@ export async function NewsReader({ slug }: { slug: string }) {
         {article.subtitle && <p className="news-reader-subtitle">{article.subtitle}</p>}
         <div className="news-reader-meta">
           <time dateTime={article.published_at}>{new Date(article.published_at).toLocaleString("fa-IR")}</time>
+          {article.reporter ? (
+            <a className="news-reader-byline" href={"/journalists/" + encodeURIComponent(article.reporter.slug)}>
+              {article.reporter.display_name}
+              {article.reporter.job_title ? " · " + article.reporter.job_title : ""}
+            </a>
+          ) : <span className="news-reader-byline">تحریریهٔ دیدبان</span>}
         </div>
         {article.public_notice && (
           <aside className="public-correction-notice" aria-label="اطلاعیه اصلاح خبر">

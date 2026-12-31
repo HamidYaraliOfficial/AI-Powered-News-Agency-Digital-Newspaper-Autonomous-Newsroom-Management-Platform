@@ -831,3 +831,7 @@ a { color: inherit; text-decoration: none; }
   .breaking-story-search, .breaking-admin-row { flex-direction: column; }
   .breaking-admin-actions { flex-direction: row; }
 }
+
+
+.news-reader-byline { color: var(--accent); font-size: 10px; text-decoration: none; }
+.news-reader-byline:hover { text-decoration: underline; }
