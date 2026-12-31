@@ -590,3 +590,31 @@ a { color: inherit; text-decoration: none; }
 .lead-story h1 a, .side-story h2 a { color: inherit; text-decoration: none; }
 .lead-story h1 a:hover, .side-story h2 a:hover { color: var(--accent); }
 .side-story h2 { position: relative; z-index: 1; }
+
+
+.notifications-shell { padding-bottom: 36px; }
+.notifications-panel { margin: 24px 0 42px; }
+.notification-actions { display: flex; align-items: center; gap: 8px; }
+.notification-actions select, .notification-actions button, .notification-card-actions button {
+  padding: 8px 10px; border: 1px solid var(--line); background: white; color: var(--ink);
+  font: inherit; font-size: 10px; cursor: pointer;
+}
+.notification-actions button:disabled, .notification-card-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.notification-list { display: flex; flex-direction: column; gap: 8px; }
+.notification-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px; border: 1px solid var(--line); background: white; }
+.notification-card.unread { border-inline-start: 3px solid var(--accent); background: #fffdfa; }
+.notification-card.read { opacity: .8; }
+.notification-card-main { min-width: 0; }
+.notification-card-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.notification-card-heading strong { font-family: var(--font-serif); font-size: 17px; font-weight: 500; }
+.notification-unread-dot { padding: 3px 6px; background: #f5e6e2; color: var(--accent); font-size: 8px; }
+.notification-card-main p { margin: 7px 0; color: var(--ink); font-size: 11px; line-height: 1.9; }
+.notification-card-main small { color: var(--muted); font-size: 9px; direction: ltr; text-align: right; }
+.notification-card-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.notification-card-actions a { color: var(--accent); font-size: 10px; }
+@media (max-width: 620px) {
+  .notification-card { align-items: flex-start; flex-direction: column; }
+  .notification-card-actions { align-self: stretch; justify-content: flex-start; }
+  .notifications-panel .newsroom-panel-heading { align-items: flex-start; flex-direction: column; }
+  .notification-actions { width: 100%; }
+}
