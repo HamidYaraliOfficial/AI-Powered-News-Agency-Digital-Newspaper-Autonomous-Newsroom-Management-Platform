@@ -89,6 +89,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Separate public tracking responses from internal notes and private detail access.
 - [x] Add Redis-backed distributed rate limiting for tip intake and public tracking; fail closed on Redis outage in Production.
 - [x] Add an append-oriented audit event table, protected reader API and request-ID correlation.
+- [x] Add a super-admin audit feed to the newsroom workspace.
 - [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
 - [ ] Implement comment moderation, user reports, appeals and rate limits.
 - [ ] Implement notifications and internal newsroom messaging.

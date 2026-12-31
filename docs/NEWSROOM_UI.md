@@ -36,7 +36,7 @@ The server requires at least one source record before the submission transition.
 3. The editor can approve, request revision, or reject.
 4. The decision is stored against the exact current version.
 
-The reviewer dossier now exposes the current story, version history, recorded source links and prior approval decisions to editor roles. The first version still does not include a full rich-text editing experience, inline comments, independent fact-checking form, legal review interface, review assignment, or a full audit timeline.
+The reviewer dossier now exposes the current story, version history, recorded source links and prior approval decisions to editor roles. Super administrators also see the recent audit-event feed, including action, actor, resource, outcome, timestamp and non-sensitive metadata. The first version still does not include a full rich-text editing experience, inline comments, independent fact-checking form, legal review interface, review assignment, or a full audit timeline.
 
 ## Publishing flow
 
