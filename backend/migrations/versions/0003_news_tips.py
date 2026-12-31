@@ -23,6 +23,7 @@ def upgrade() -> None:
         sa.Column("event_location", sa.String(length=250), nullable=True),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("confidentiality", sa.Boolean(), nullable=False),
+        sa.Column("consent_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("status", sa.String(length=40), nullable=False),
         sa.Column("public_note", sa.String(length=1000), nullable=True),
         sa.Column("internal_note", sa.Text(), nullable=True),
