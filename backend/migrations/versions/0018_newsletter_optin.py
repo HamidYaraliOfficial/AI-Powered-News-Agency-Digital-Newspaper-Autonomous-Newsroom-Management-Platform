@@ -5,7 +5,7 @@ import sqlalchemy as sa
 
 
 revision = "0018_newsletter_optin"
-down_revision = "0017_editorial_assignments"
+down_revision = "0017_editorial_assign"
 branch_labels = None
 depends_on = None
 
