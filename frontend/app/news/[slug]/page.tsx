@@ -42,5 +42,5 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function NewsArticlePage({ params }: PageProps) {
   const { slug } = await params;
-  return <NewsReader slug={slug} siteUrl={getSiteUrl()} />;
+  return <NewsReader slug={slug} />;
 }
