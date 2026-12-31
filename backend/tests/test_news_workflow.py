@@ -282,7 +282,14 @@ def test_editorial_detail_exposes_version_and_source_history_only_to_editors():
         source = attach_source(client, article_id, author_headers, "editorial-review-evidence")
         assert source.status_code == 201
 
-        denied = client.get(f"/api/news/{article_id}/editorial-detail", headers=author_headers)
+        reader_headers = create_role_user(
+            client,
+            session_factory,
+            "editorial-reader@example.com",
+            "a-very-long-editorial-reader-password",
+            "reader",
+        )
+        denied = client.get(f"/api/news/{article_id}/editorial-detail", headers=reader_headers)
         assert denied.status_code == 403
 
         details = client.get(
