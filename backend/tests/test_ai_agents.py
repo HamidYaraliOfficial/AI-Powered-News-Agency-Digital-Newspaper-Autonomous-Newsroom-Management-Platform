@@ -1473,15 +1473,31 @@ def test_agent_specific_model_is_pinned_and_per_agent_budgets_are_enforced(monke
         assert updated_agent.json()["daily_request_limit"] == 2
         assert updated_agent.json()["daily_token_limit"] == 4000
 
+        cleared_agent = client.patch(
+            "/api/ai/admin/agents/agent-with-own-runtime-policy",
+            headers=admin,
+            json={
+                "assigned_model_id": None,
+                "daily_request_limit": None,
+                "daily_token_limit": None,
+                "monthly_budget_usd": None,
+            },
+        )
+        assert cleared_agent.status_code == 200, cleared_agent.text
+        assert cleared_agent.json()["assigned_model_id"] is None
+        assert cleared_agent.json()["daily_request_limit"] is None
+        assert cleared_agent.json()["daily_token_limit"] is None
+        assert cleared_agent.json()["monthly_budget_usd"] is None
+
         with factory() as db:
             persisted = db.scalar(
                 select(AIAgentDefinition).where(AIAgentDefinition.slug == "agent-with-own-runtime-policy")
             )
             assert persisted is not None
-            assert persisted.assigned_model_id == assigned_model_id
-            assert persisted.daily_request_limit == 2
-            assert persisted.daily_token_limit == 4000
-            assert persisted.monthly_budget_usd == Decimal("0")
+            assert persisted.assigned_model_id is None
+            assert persisted.daily_request_limit is None
+            assert persisted.daily_token_limit is None
+            assert persisted.monthly_budget_usd is None
             first_task_row = db.get(AIAgentTask, first_task["id"])
             second_task_row = db.get(AIAgentTask, second.json()["id"])
             assert first_task_row is not None and first_task_row.selected_model_id == assigned_model_id
