@@ -984,3 +984,51 @@ class NewsletterTokenRequest(BaseModel):
 
 class NewsletterMessageResponse(BaseModel):
     message: str
+
+
+class BreakingNewsPriority(str, Enum):
+    NORMAL = "normal"
+    IMPORTANT = "important"
+    URGENT = "urgent"
+    CRITICAL = "critical"
+
+
+class BreakingNewsCreate(BaseModel):
+    article_id: str
+    priority: BreakingNewsPriority = BreakingNewsPriority.URGENT
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    internal_note: str | None = Field(default=None, max_length=500)
+
+
+class BreakingNewsUpdate(BaseModel):
+    priority: BreakingNewsPriority | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    is_active: bool | None = None
+    internal_note: str | None = Field(default=None, max_length=500)
+
+
+class BreakingNewsAdminResponse(BaseModel):
+    id: str
+    article_id: str
+    article_slug: str
+    article_title: str
+    priority: str
+    is_active: bool
+    starts_at: datetime
+    ends_at: datetime | None
+    internal_note: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BreakingNewsPublicItem(BaseModel):
+    id: str
+    slug: str
+    title: str
+    summary: str
+    priority: str
+    starts_at: datetime
+    ends_at: datetime | None
+    published_at: datetime
