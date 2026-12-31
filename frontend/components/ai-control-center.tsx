@@ -1,0 +1,368 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import {
+  AIModelCreatePayload,
+  AIModelDto,
+  AIProviderCreatePayload,
+  AIProviderDto,
+  AIGatewayPolicyDto,
+  AIUsageSummaryDto,
+  ApiError,
+  ApiUser,
+  createAIModel,
+  createAIProvider,
+  getAIModels,
+  getAIProviders,
+  getAIGatewayPolicy,
+  getAIUsageSummary,
+  refreshAccessToken,
+  resolveAIModel,
+  rotateAIProviderKey,
+  updateAIModel,
+  updateAIProvider,
+  updateAIGatewayPolicy,
+} from "@/lib/api";
+
+const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
+
+function splitComma(input: string): string[] {
+  return [...new Set(input.split(",").map((value) => value.trim()).filter(Boolean))];
+}
+
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat("fa-IR").format(value);
+}
+
+export function AIControlCenter() {
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [providers, setProviders] = useState<AIProviderDto[]>([]);
+  const [models, setModels] = useState<AIModelDto[]>([]);
+  const [policyDraft, setPolicyDraft] = useState<AIGatewayPolicyDto | null>(null);
+  const [usage, setUsage] = useState<AIUsageSummaryDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [resolveTask, setResolveTask] = useState("draft");
+  const [resolvedModel, setResolvedModel] = useState<string | null>(null);
+
+  const [providerSlug, setProviderSlug] = useState("");
+  const [providerName, setProviderName] = useState("");
+  const [providerType, setProviderType] = useState<AIProviderCreatePayload["provider_type"]>("openai_compatible");
+  const [providerUrl, setProviderUrl] = useState("https://api.groq.com/openai/v1");
+  const [providerKey, setProviderKey] = useState("");
+  const [providerEnabled, setProviderEnabled] = useState(false);
+
+  const [modelProviderId, setModelProviderId] = useState("");
+  const [modelKey, setModelKey] = useState("");
+  const [modelName, setModelName] = useState("");
+  const [modelContext, setModelContext] = useState("8192");
+  const [modelCapabilities, setModelCapabilities] = useState("text");
+  const [modelTasks, setModelTasks] = useState("draft, summarize");
+  const [modelBilling, setModelBilling] = useState<AIModelDto["billing_tier"]>("unknown");
+  const [modelLicense, setModelLicense] = useState("");
+  const [modelCommercial, setModelCommercial] = useState("unknown");
+  const [modelInputCost, setModelInputCost] = useState("");
+  const [modelOutputCost, setModelOutputCost] = useState("");
+
+  const [routeJson, setRouteJson] = useState("{}");
+
+  async function loadAll() {
+    const [providerRows, modelRows, currentPolicy, usageSummary] = await Promise.all([
+      getAIProviders(),
+      getAIModels(),
+      getAIGatewayPolicy(),
+      getAIUsageSummary(),
+    ]);
+    setProviders(providerRows);
+    setModels(modelRows);
+    setPolicyDraft(currentPolicy);
+    setRouteJson(JSON.stringify(currentPolicy.task_routes ?? {}, null, 2));
+    setUsage(usageSummary);
+    if (!modelProviderId && providerRows[0]) setModelProviderId(providerRows[0].id);
+  }
+
+  useEffect(() => {
+    let active = true;
+    refreshAccessToken()
+      .then(async (currentUser) => {
+        if (!active) return;
+        setUser(currentUser);
+        if (currentUser.role === "super_admin") await loadAll();
+      })
+      .catch((error: unknown) => {
+        if (active) setMessage(error instanceof ApiError ? error.message : "ابتدا وارد حساب مدیر شوید.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function runAction(action: () => Promise<unknown>, success: string) {
+    setBusy(true);
+    setMessage("");
+    setResolvedModel(null);
+    try {
+      await action();
+      setMessage(success);
+      await loadAll();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "عملیات کامل نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitProvider(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const payload: AIProviderCreatePayload = {
+      slug: providerSlug,
+      display_name: providerName,
+      provider_type: providerType,
+      base_url: providerUrl || undefined,
+      api_key: providerKey || undefined,
+      enabled: providerEnabled,
+    };
+    await runAction(async () => {
+      await createAIProvider(payload);
+      setProviderSlug("");
+      setProviderName("");
+      setProviderKey("");
+      setProviderEnabled(false);
+    }, "ارائه‌دهنده ثبت شد؛ کلید فقط به‌صورت رمز‌شده ذخیره شده است.");
+  }
+
+  async function submitModel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!modelProviderId) {
+      setMessage("ابتدا یک ارائه‌دهنده ثبت کنید.");
+      return;
+    }
+    const commercial = modelCommercial === "unknown" ? null : modelCommercial === "true";
+    const payload: AIModelCreatePayload = {
+      provider_id: modelProviderId,
+      model_key: modelKey,
+      display_name: modelName,
+      max_context_tokens: Number(modelContext),
+      capabilities: splitComma(modelCapabilities),
+      supported_tasks: splitComma(modelTasks),
+      billing_tier: modelBilling,
+      license_name: modelLicense || null,
+      commercial_use_allowed: commercial,
+      input_cost_per_million: modelInputCost ? Number(modelInputCost) : null,
+      output_cost_per_million: modelOutputCost ? Number(modelOutputCost) : null,
+      enabled: false,
+    };
+    await runAction(async () => {
+      await createAIModel(payload);
+      setModelKey("");
+      setModelName("");
+      setModelLicense("");
+      setModelInputCost("");
+      setModelOutputCost("");
+    }, "مدل ثبت شد و تا فعال‌سازی مدیر غیرفعال باقی می‌ماند.");
+  }
+
+  async function savePolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!policyDraft) return;
+    let taskRoutes: Record<string, string>;
+    try {
+      const parsed: unknown = JSON.parse(routeJson);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Routes must be a JSON object.");
+      }
+      taskRoutes = parsed as Record<string, string>;
+    } catch {
+      setMessage("JSON مسیرهای وظیفه معتبر نیست.");
+      return;
+    }
+    await runAction(async () => {
+      await updateAIGatewayPolicy({
+        ai_enabled: policyDraft.ai_enabled,
+        autonomy_level: policyDraft.autonomy_level,
+        allow_paid_models: policyDraft.allow_paid_models,
+        daily_request_limit: policyDraft.daily_request_limit,
+        daily_token_limit: policyDraft.daily_token_limit,
+        monthly_budget_usd: policyDraft.monthly_budget_usd,
+        max_output_tokens: policyDraft.max_output_tokens,
+        default_model_id: policyDraft.default_model_id,
+        fallback_model_id: policyDraft.fallback_model_id,
+        task_routes: taskRoutes,
+      });
+    }, "سیاست AI Gateway ذخیره شد.");
+  }
+
+  async function testModelResolution() {
+    setBusy(true);
+    setMessage("");
+    setResolvedModel(null);
+    try {
+      const response = await resolveAIModel(resolveTask);
+      setResolvedModel(response.provider_slug + " / " + response.model_key + " · " + response.billing_tier);
+      setMessage("مسیر مدل برای این task در سیاست فعلی مجاز است. این آزمون، اجرای inference را فراخوانی نمی‌کند.");
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "انتخاب مدل انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <main className="ai-control-shell"><p className="news-empty">در حال بارگذاری AI Control Center...</p></main>;
+  if (!user || user.role !== "super_admin") {
+    return (
+      <main className="ai-control-shell">
+        <a className="auth-back" href="/">← بازگشت</a>
+        <section className="newsroom-empty">
+          <h1>دسترسی مدیرکل لازم است</h1>
+          <p>مدیریت providerها، کلیدها و سیاست مدل‌ها فقط برای super_admin مجاز است.</p>
+          <a className="newsroom-primary-link" href="/login">ورود</a>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="ai-control-shell">
+      <header className="ai-control-header">
+        <a className="auth-back" href="/newsroom">← بازگشت به میز تحریریه</a>
+        <span className="eyebrow">AI Model Control Center</span>
+        <h1>دروازهٔ مرکزی مدل‌های هوش مصنوعی</h1>
+        <p>مدیریت امن ارائه‌دهندگان، مدل‌ها، محدودیت مصرف و سیاست سطح خودمختاری تحریریه.</p>
+        <div className="ai-safety-banner">
+          <strong>وضعیت فعلی: رجیستری و سیاست مدیریتی</strong>
+          <span>ثبت provider/model و انتخاب سیاست فعال است؛ اتصال زنده و اجرای مدل تا تکمیل adapterها و آزمون شبکه فعال نیست. هیچ مدل یا سرویس پولی به‌عنوان رایگان فرض نمی‌شود.</span>
+        </div>
+      </header>
+
+      {message && <p className="newsroom-message" role="status">{message}</p>}
+      {resolvedModel && <p className="ai-resolved-model">{resolvedModel}</p>}
+
+      {usage && (
+        <section className="ai-usage-grid">
+          <article><span>درخواست امروز</span><strong>{formatNumber(usage.requests_today)}</strong><small>موفق {formatNumber(usage.successful_today)} · ناموفق {formatNumber(usage.failed_today)}</small></article>
+          <article><span>توکن ورودی امروز</span><strong>{formatNumber(usage.input_tokens_today)}</strong><small>از ledger ثبت‌شده</small></article>
+          <article><span>توکن خروجی امروز</span><strong>{formatNumber(usage.output_tokens_today)}</strong><small>از ledger ثبت‌شده</small></article>
+          <article><span>هزینهٔ تخمینی امروز</span><strong>{"$" + usage.estimated_cost_today_usd.toFixed(4)}</strong><small>{"ماه جاری: $" + usage.estimated_cost_this_month_usd.toFixed(4)}</small></article>
+        </section>
+      )}
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading"><div><span className="eyebrow">Providers</span><h2>ارائه‌دهندگان</h2></div><span className="newsroom-count">{providers.length} مورد</span></div>
+        {providers.length === 0 ? <p className="news-empty">ارائه‌دهنده‌ای ثبت نشده است.</p> : (
+          <div className="ai-provider-list">
+            {providers.map((provider) => (
+              <article className="ai-provider-item" key={provider.id}>
+                <div>
+                  <span className={provider.enabled ? "session-active" : "session-revoked"}>{provider.enabled ? "فعال" : "غیرفعال"}</span>
+                  <h3>{provider.display_name}</h3>
+                  <p>{provider.slug} · {provider.provider_type}</p>
+                  <code dir="ltr">{provider.base_url}</code>
+                  <small>{provider.has_credential ? "کلید رمز‌شده ثبت شده است" : "بدون کلید"}</small>
+                </div>
+                <div className="ai-provider-actions">
+                  <button disabled={busy} onClick={() => runAction(() => updateAIProvider(provider.id, { enabled: !provider.enabled }), "وضعیت provider تغییر کرد.")}>{provider.enabled ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
+                  <button disabled={busy} onClick={() => {
+                    const value = window.prompt("کلید جدید provider را وارد کنید؛ مقدار فقط برای جایگزینی ارسال می‌شود.");
+                    if (value) void runAction(() => rotateAIProviderKey(provider.id, value), "کلید provider رمزنگاری و جایگزین شد.");
+                  }}>چرخش کلید</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading"><div><span className="eyebrow">Provider registration</span><h2>ثبت ارائه‌دهندهٔ جدید</h2></div></div>
+        <form className="ai-form-grid" onSubmit={submitProvider}>
+          <label>شناسهٔ provider<input required minLength={2} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" dir="ltr" value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)} placeholder="my-groq" /></label>
+          <label>نام نمایشی<input required minLength={2} maxLength={160} value={providerName} onChange={(event) => setProviderName(event.target.value)} /></label>
+          <label>نوع اتصال<select value={providerType} onChange={(event) => {
+            const next = event.target.value as AIProviderCreatePayload["provider_type"];
+            setProviderType(next);
+            if (next === "anthropic") setProviderUrl("https://api.anthropic.com/v1");
+            else if (next === "gemini") setProviderUrl("https://generativelanguage.googleapis.com/v1beta");
+            else if (next === "ollama") setProviderUrl("http://host.docker.internal:11434");
+            else setProviderUrl("https://api.groq.com/openai/v1");
+          }}><option value="openai_compatible">OpenAI-compatible</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="ollama">Ollama محلی</option></select></label>
+          <label>Base URL<input required minLength={8} maxLength={500} dir="ltr" value={providerUrl} onChange={(event) => setProviderUrl(event.target.value)} /></label>
+          <label>API Key<input type="password" autoComplete="new-password" minLength={8} maxLength={4096} required={providerType !== "ollama"} dir="ltr" value={providerKey} onChange={(event) => setProviderKey(event.target.value)} placeholder={providerType === "ollama" ? "برای Ollama محلی معمولاً لازم نیست" : "کلید فقط رمز‌شده ذخیره می‌شود"} /></label>
+          <label className="ai-inline-check"><input type="checkbox" checked={providerEnabled} onChange={(event) => setProviderEnabled(event.target.checked)} /> فعال‌سازی بلافاصله پس از ثبت</label>
+          <button className="newsroom-primary-button" type="submit" disabled={busy}>ثبت امن provider</button>
+        </form>
+        <p className="tip-privacy-note">فقط hostnameهای از پیش مجاز پذیرفته می‌شوند. endpointهای ابری باید HTTPS باشند؛ Ollama فقط به آدرس‌های محلی مشخص محدود است.</p>
+      </section>
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading"><div><span className="eyebrow">Model catalog</span><h2>کاتالوگ مدل‌ها</h2></div><span className="newsroom-count">{models.length} مدل</span></div>
+        {models.length === 0 ? <p className="news-empty">مدلی ثبت نشده است.</p> : (
+          <div className="ai-model-list">
+            {models.map((model) => (
+              <article className="ai-model-item" key={model.id}>
+                <div>
+                  <span className={"newsroom-risk " + (model.billing_tier === "free" ? "risk-routine" : model.billing_tier === "paid" ? "risk-high" : "risk-sensitive")}>{model.billing_tier}</span>
+                  <h3>{model.display_name}</h3>
+                  <code dir="ltr">{model.provider_slug} / {model.model_key}</code>
+                  <p>{formatNumber(model.max_context_tokens)} context · {model.capabilities.join(", ") || "بدون capability"} · {model.supported_tasks.join(", ") || "بدون task"}</p>
+                  <small>مجوز: {model.license_name || "نامشخص"} · استفاده تجاری: {model.commercial_use_allowed === null ? "نامشخص" : model.commercial_use_allowed ? "مجاز" : "غیرمجاز"}</small>
+                </div>
+                <button disabled={busy} onClick={() => runAction(() => updateAIModel(model.id, { enabled: !model.enabled }), "وضعیت مدل تغییر کرد.")}>{model.enabled ? "خاموش‌کردن مدل" : "فعال‌سازی مدل"}</button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading"><div><span className="eyebrow">Model registration</span><h2>ثبت مدل</h2></div></div>
+        <form className="ai-form-grid" onSubmit={submitModel}>
+          <label>ارائه‌دهنده<select required value={modelProviderId} onChange={(event) => setModelProviderId(event.target.value)}><option value="">انتخاب کنید</option>{providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.display_name} ({provider.slug})</option>)}</select></label>
+          <label>شناسه مدل در API<input required minLength={1} maxLength={200} dir="ltr" value={modelKey} onChange={(event) => setModelKey(event.target.value)} /></label>
+          <label>نام نمایشی<input required minLength={2} maxLength={200} value={modelName} onChange={(event) => setModelName(event.target.value)} /></label>
+          <label>Context tokens<input type="number" min={1} max={2000000} required value={modelContext} onChange={(event) => setModelContext(event.target.value)} /></label>
+          <label>Capabilities<input value={modelCapabilities} onChange={(event) => setModelCapabilities(event.target.value)} placeholder="text, vision, reasoning" /></label>
+          <label>وظایف مجاز<input value={modelTasks} onChange={(event) => setModelTasks(event.target.value)} placeholder={DEFAULT_TASKS.join(", ")} /></label>
+          <label>وضعیت هزینه<select value={modelBilling} onChange={(event) => setModelBilling(event.target.value as AIModelDto["billing_tier"])}><option value="unknown">نامشخص — مسدود در free-only</option><option value="free">رایگان — فقط پس از راستی‌آزمایی قرارداد</option><option value="paid">پولی</option></select></label>
+          <label>نام مجوز<input maxLength={200} value={modelLicense} onChange={(event) => setModelLicense(event.target.value)} /></label>
+          <label>استفاده تجاری<select value={modelCommercial} onChange={(event) => setModelCommercial(event.target.value)}><option value="unknown">نامشخص</option><option value="true">مجاز</option><option value="false">غیرمجاز</option></select></label>
+          <label>هزینه ورودی / ۱M tokens<input type="number" min={0} step="0.000001" value={modelInputCost} onChange={(event) => setModelInputCost(event.target.value)} /></label>
+          <label>هزینه خروجی / ۱M tokens<input type="number" min={0} step="0.000001" value={modelOutputCost} onChange={(event) => setModelOutputCost(event.target.value)} /></label>
+          <button className="newsroom-primary-button" type="submit" disabled={busy || providers.length === 0}>ثبت مدل غیرفعال</button>
+        </form>
+      </section>
+
+      {policyDraft && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading"><div><span className="eyebrow">Governance & budget</span><h2>سیاست دروازهٔ AI</h2></div><span className={policyDraft.ai_enabled ? "session-active" : "session-revoked"}>{policyDraft.ai_enabled ? "AI فعال" : "AI خاموش"}</span></div>
+          <form className="ai-form-grid" onSubmit={savePolicy}>
+            <label className="ai-inline-check"><input type="checkbox" checked={policyDraft.ai_enabled} onChange={(event) => setPolicyDraft({ ...policyDraft, ai_enabled: event.target.checked, autonomy_level: event.target.checked && policyDraft.autonomy_level === 0 ? 1 : policyDraft.autonomy_level })} /> اجازهٔ اجرای AI Gateway</label>
+            <label>سطح خودمختاری<select value={policyDraft.autonomy_level} onChange={(event) => setPolicyDraft({ ...policyDraft, autonomy_level: Number(event.target.value), ai_enabled: Number(event.target.value) === 0 ? false : policyDraft.ai_enabled })}><option value={0}>Level 0 — خاموش</option><option value={1}>Level 1 — دستیار</option><option value={2}>Level 2 — گردش کار</option><option value={3}>Level 3 — تحریریه AI با تأیید انسان</option><option value={4} disabled>Level 4 — قفل تا policy مستقل انتشار</option><option value={5} disabled>Level 5 — قفل تا ارزیابی ایمنی</option></select></label>
+            <label className="ai-inline-check"><input type="checkbox" checked={policyDraft.allow_paid_models} onChange={(event) => setPolicyDraft({ ...policyDraft, allow_paid_models: event.target.checked })} /> اجازهٔ مدل پولی (با بودجهٔ مصوب)</label>
+            <label>سقف درخواست روزانه<input type="number" min={1} value={policyDraft.daily_request_limit} onChange={(event) => setPolicyDraft({ ...policyDraft, daily_request_limit: Number(event.target.value) })} /></label>
+            <label>سقف توکن روزانه<input type="number" min={1} value={policyDraft.daily_token_limit} onChange={(event) => setPolicyDraft({ ...policyDraft, daily_token_limit: Number(event.target.value) })} /></label>
+            <label>بودجه ماهانه USD<input type="number" min={0} step="0.01" value={policyDraft.monthly_budget_usd ?? ""} onChange={(event) => setPolicyDraft({ ...policyDraft, monthly_budget_usd: event.target.value === "" ? null : Number(event.target.value) })} /></label>
+            <label>حداکثر خروجی tokens<input type="number" min={1} max={32768} value={policyDraft.max_output_tokens} onChange={(event) => setPolicyDraft({ ...policyDraft, max_output_tokens: Number(event.target.value) })} /></label>
+            <label>مدل پیش‌فرض<select value={policyDraft.default_model_id ?? ""} onChange={(event) => setPolicyDraft({ ...policyDraft, default_model_id: event.target.value || null })}><option value="">بدون مدل</option>{models.map((model) => <option key={model.id} value={model.id}>{model.provider_slug} / {model.model_key} · {model.billing_tier}</option>)}</select></label>
+            <label>مدل جایگزین<select value={policyDraft.fallback_model_id ?? ""} onChange={(event) => setPolicyDraft({ ...policyDraft, fallback_model_id: event.target.value || null })}><option value="">بدون fallback</option>{models.map((model) => <option key={model.id} value={model.id}>{model.provider_slug} / {model.model_key} · {model.billing_tier}</option>)}</select></label>
+            <label className="full-span">Task routes (JSON: نام وظیفه به شناسهٔ مدل)
+              <textarea rows={5} dir="ltr" value={routeJson} onChange={(event) => setRouteJson(event.target.value)} />
+            </label>
+            <button className="newsroom-primary-button" type="submit" disabled={busy}>ذخیره سیاست AI</button>
+          </form>
+          <p className="tip-privacy-note">Level 4 و Level 5 عمداً در رابط قفل هستند. انتشار خودکار خبر فعال نمی‌شود. فعال‌کردن AI فقط سیاست gateway را باز می‌کند؛ اجرای task هنوز نیازمند adapter/agent مجاز است.</p>
+        </section>
+      )}
+
+      <section className="newsroom-panel">
+        <div className="newsroom-panel-heading"><div><span className="eyebrow">Routing dry-run</span><h2>آزمایش مسیر انتخاب مدل</h2></div></div>
+        <div className="ai-form-grid">
+          <label>نوع task<input value={resolveTask} onChange={(event) => setResolveTask(event.target.value)} placeholder="draft" /></label>
+          <button className="newsroom-primary-button" type="button" disabled={busy} onClick={testModelResolution}>بررسی مدل انتخاب‌شده</button>
+        </div>
+        <p className="tip-privacy-note">این ابزار فقط policy، provider و مدل مجاز را resolve می‌کند و هیچ درخواست خارجی یا هزینه‌ای ایجاد نمی‌کند.</p>
+      </section>
+    </main>
+  );
+}
