@@ -388,6 +388,16 @@ def test_sensitive_story_requires_independent_fact_check_and_legal_clearance():
         assert created.status_code == 201
         article_id = created.json()["id"]
 
+        author_risk_change = client.patch(
+            f"/api/news/{article_id}/risk",
+            headers=author_headers,
+            json={
+                "risk_level": "routine",
+                "rationale": "An author must not classify publication risk.",
+            },
+        )
+        assert author_risk_change.status_code == 403
+
         risk = client.patch(
             f"/api/news/{article_id}/risk",
             headers=publisher_headers,
@@ -552,6 +562,62 @@ def test_fact_check_for_an_old_version_cannot_unlock_a_new_version():
         )
         assert published.status_code == 200
         assert published.json()["published_version_number"] == 2
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_publisher_cannot_also_fact_check_the_same_story():
+    client, engine, session_factory = setup_client()
+    try:
+        (
+            author_headers,
+            reviewer_headers,
+            publisher_headers,
+            fact_checker_headers,
+            legal_reviewer_headers,
+        ) = create_workflow_users(client, session_factory)
+        created = client.post(
+            "/api/news/drafts",
+            headers=author_headers,
+            json=draft_payload("publisher-fact-check-separation-test"),
+        )
+        article_id = created.json()["id"]
+        attach_source(client, article_id, author_headers, "publisher-fact-check-source")
+        client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+
+        # The editor-in-chief role is allowed to fact-check, but cannot then publish the same item.
+        fact_check = add_fact_check(
+            client, article_id, publisher_headers, suffix="publisher-as-fact-checker"
+        )
+        assert fact_check.status_code == 201
+        approved = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "Approval by a separate editor."},
+        )
+        assert approved.status_code == 200
+
+        blocked_publisher = client.post(
+            f"/api/news/{article_id}/publish",
+            headers=publisher_headers,
+        )
+        assert blocked_publisher.status_code == 403
+
+        admin_headers = create_role_user(
+            client,
+            session_factory,
+            "independent-admin@example.com",
+            "a-very-long-independent-admin-password",
+            "super_admin",
+        )
+        published = client.post(
+            f"/api/news/{article_id}/publish",
+            headers=admin_headers,
+        )
+        assert published.status_code == 200
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
