@@ -84,6 +84,8 @@ class NewsArticle(Base):
     category_id: Mapped[str | None] = mapped_column(ForeignKey("news_categories.id", ondelete="SET NULL"), index=True, nullable=True)
     author_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", index=True, nullable=False)
+    risk_level: Mapped[str] = mapped_column(String(16), default="routine", nullable=False)
+    risk_assessment_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     current_version_number: Mapped[int] = mapped_column(default=1, nullable=False)
     published_version_number: Mapped[int | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -278,4 +280,57 @@ class MfaLoginChallenge(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     failed_attempts: Mapped[int] = mapped_column(default=0, nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+
+class NewsFactCheck(Base):
+    __tablename__ = "news_fact_checks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["article_id", "version_number"],
+            ["news_versions.article_id", "news_versions.version_number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "decision IN ('verified', 'revision_required', 'disputed')",
+            name="ck_news_fact_check_decision",
+        ),
+        Index("ix_news_fact_checks_article_version", "article_id", "version_number"),
+        Index("ix_news_fact_checks_reviewer_created", "reviewer_user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    reviewer_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    evidence_items: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NewsLegalReview(Base):
+    __tablename__ = "news_legal_reviews"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["article_id", "version_number"],
+            ["news_versions.article_id", "news_versions.version_number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "decision IN ('cleared', 'revision_required', 'hold')",
+            name="ck_news_legal_review_decision",
+        ),
+        Index("ix_news_legal_reviews_article_version", "article_id", "version_number"),
+        Index("ix_news_legal_reviews_reviewer_created", "reviewer_user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    reviewer_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    areas_reviewed: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

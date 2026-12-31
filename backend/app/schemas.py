@@ -77,6 +77,8 @@ class NewsDraftResponse(BaseModel):
     summary: str
     body: str
     status: str
+    risk_level: str
+    risk_assessment_note: str | None
     current_version_number: int
     published_version_number: int | None
     author_user_id: str
@@ -294,3 +296,60 @@ class MfaRecoveryCodesResponse(BaseModel):
 class MfaStatusResponse(BaseModel):
     enabled: bool
     remaining_recovery_codes: int
+
+
+
+class NewsRiskUpdate(BaseModel):
+    risk_level: Literal["routine", "sensitive", "high"]
+    rationale: str = Field(min_length=10, max_length=2000)
+
+
+class FactCheckEvidenceItem(BaseModel):
+    claim: str = Field(min_length=8, max_length=1000)
+    source_title: str = Field(min_length=2, max_length=250)
+    source_url: HttpUrl
+    finding: str = Field(min_length=10, max_length=2000)
+    excerpt: str | None = Field(default=None, max_length=2000)
+
+
+class FactCheckDecisionRequest(BaseModel):
+    decision: Literal["verified", "revision_required", "disputed"]
+    evidence_items: list[FactCheckEvidenceItem] = Field(min_length=1, max_length=30)
+    note: str | None = Field(default=None, max_length=10000)
+
+
+class LegalReviewRequest(BaseModel):
+    decision: Literal["cleared", "revision_required", "hold"]
+    areas_reviewed: list[
+        Literal[
+            "defamation",
+            "privacy",
+            "copyright",
+            "court_order",
+            "election_sensitivity",
+            "minors",
+            "national_security",
+            "other",
+        ]
+    ] = Field(min_length=1, max_length=8)
+    rationale: str = Field(min_length=20, max_length=10000)
+
+
+class NewsFactCheckResponse(BaseModel):
+    id: str
+    version_number: int
+    reviewer_user_id: str
+    decision: str
+    evidence_items: list[FactCheckEvidenceItem]
+    note: str | None
+    created_at: datetime
+
+
+class NewsLegalReviewResponse(BaseModel):
+    id: str
+    version_number: int
+    reviewer_user_id: str
+    decision: str
+    areas_reviewed: list[str]
+    rationale: str
+    created_at: datetime
