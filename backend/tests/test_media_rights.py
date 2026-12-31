@@ -83,7 +83,7 @@ def test_pending_media_blocks_publication_and_is_not_public_until_cleared():
             published = public_media_for_version(db, article.id, 1)
             assert len(published) == 1
             assert published[0].attribution.startswith("Photo:")
-            assert published[0].media_url == "https://cdn.example.test/photo.jpg"
+            assert str(published[0].media_url) == "https://cdn.example.test/photo.jpg"
             assert not hasattr(published[0], "evidence_url")
             assert not hasattr(published[0], "rights_review_note")
     finally:
