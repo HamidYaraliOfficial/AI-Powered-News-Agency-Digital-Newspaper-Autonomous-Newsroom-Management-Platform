@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -901,6 +902,7 @@ class AIAgentTaskSummaryResponse(BaseModel):
     output_digest: str | None
     error_code: str | None
     retry_of_task_id: str | None = None
+    selected_model_id: str | None = None
     stop_requested_at: datetime | None = None
     stop_reason: str | None = None
     stop_source: str | None = None
@@ -951,6 +953,10 @@ class AIAgentDefinitionResponse(BaseModel):
     supported_tasks: list[str]
     allowed_roles: list[str]
     allowed_tools: list[str]
+    assigned_model_id: str | None = None
+    daily_request_limit: int | None = None
+    daily_token_limit: int | None = None
+    monthly_budget_usd: Decimal | None = None
     enabled: bool
     prompt_version: int
     created_at: datetime
@@ -969,6 +975,10 @@ class AIAgentDefinitionCreate(BaseModel):
         "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
     ]] = Field(min_length=1, max_length=6)
     allowed_tools: list[str] = Field(default_factory=list, max_length=10)
+    assigned_model_id: str | None = None
+    daily_request_limit: int | None = Field(default=None, ge=1, le=1000000)
+    daily_token_limit: int | None = Field(default=None, ge=1, le=1000000000)
+    monthly_budget_usd: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("1000000"))
     enabled: bool = False
 
 
@@ -983,6 +993,10 @@ class AIAgentDefinitionUpdate(BaseModel):
         "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
     ]] | None = Field(default=None, min_length=1, max_length=6)
     allowed_tools: list[str] | None = Field(default=None, max_length=10)
+    assigned_model_id: str | None = None
+    daily_request_limit: int | None = Field(default=None, ge=1, le=1000000)
+    daily_token_limit: int | None = Field(default=None, ge=1, le=1000000000)
+    monthly_budget_usd: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("1000000"))
     enabled: bool | None = None
 
 
