@@ -918,3 +918,71 @@ class BreakingNewsItem(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+
+class ReaderFeedback(Base):
+    __tablename__ = "reader_feedback"
+    __table_args__ = (
+        UniqueConstraint("tracking_digest", name="uq_reader_feedback_tracking_digest"),
+        CheckConstraint(
+            "feedback_type IN ('correction', 'complaint')",
+            name="ck_reader_feedback_type",
+        ),
+        CheckConstraint(
+            "status IN ('received', 'triaged', 'in_review', 'resolved', 'rejected')",
+            name="ck_reader_feedback_status",
+        ),
+        Index("ix_reader_feedback_status_created", "status", "created_at"),
+        Index("ix_reader_feedback_assignee_status", "assigned_to_user_id", "status"),
+        Index("ix_reader_feedback_article", "article_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tracking_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    feedback_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("news_articles.id", ondelete="SET NULL"), nullable=True
+    )
+    title_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    message_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    contact_email_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="received", nullable=False)
+    assigned_to_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    public_resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReaderFeedbackEvent(Base):
+    __tablename__ = "reader_feedback_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('received', 'status_changed', 'assigned', 'updated')",
+            name="ck_reader_feedback_event_type",
+        ),
+        Index("ix_reader_feedback_events_feedback_created", "feedback_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    feedback_id: Mapped[str] = mapped_column(
+        ForeignKey("reader_feedback.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    public_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    internal_note_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
