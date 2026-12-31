@@ -254,15 +254,15 @@ def test_upload_endpoint_scans_and_stores_outside_webroot_then_public_serving_re
         response = client.post(
             "/api/media-assets/upload",
             headers=headers,
-            data=[
-                ("title", "Uploaded editorial photograph"),
-                ("media_type", "image"),
-                ("creator_name", "Test Photographer"),
-                ("rights_holder", "Test Agency"),
-                ("license_code", "cc0"),
-                ("permitted_uses", "web"),
-                ("required_attribution", ""),
-            ],
+            data={
+                "title": "Uploaded editorial photograph",
+                "media_type": "image",
+                "creator_name": "Test Photographer",
+                "rights_holder": "Test Agency",
+                "license_code": "cc0",
+                "permitted_uses": "web",
+                "required_attribution": "",
+            },
             files={"file": ("cover.png", payload, "image/png")},
         )
         assert response.status_code == 201, response.text
@@ -323,14 +323,14 @@ def test_upload_fails_closed_when_clamav_is_unavailable(tmp_path, monkeypatch):
         response = client.post(
             "/api/media-assets/upload",
             headers=headers,
-            data=[
-                ("title", "Upload without AV"),
-                ("media_type", "image"),
-                ("creator_name", "Test Photographer"),
-                ("rights_holder", "Test Agency"),
-                ("license_code", "cc0"),
-                ("permitted_uses", "web"),
-            ],
+            data={
+                "title": "Upload without AV",
+                "media_type": "image",
+                "creator_name": "Test Photographer",
+                "rights_holder": "Test Agency",
+                "license_code": "cc0",
+                "permitted_uses": "web",
+            },
             files={"file": ("cover.png", _png_bytes(), "image/png")},
         )
         assert response.status_code == 503
