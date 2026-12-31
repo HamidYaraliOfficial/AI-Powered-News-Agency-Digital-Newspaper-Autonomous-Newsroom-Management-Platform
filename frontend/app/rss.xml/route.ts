@@ -1,4 +1,4 @@
-import { getServerPublishedNews, getSiteUrl } from "@/lib/public-server";
+import { getServerNewsFeed, getSiteUrl } from "@/lib/public-server";
 
 function escapeXml(value: string): string {
   return value
@@ -13,7 +13,7 @@ export async function GET(): Promise<Response> {
   const base = getSiteUrl();
   let articles = [];
   try {
-    articles = await getServerPublishedNews(100);
+    articles = await getServerNewsFeed(100);
   } catch {
     return new Response("RSS feed temporarily unavailable", {
       status: 503,
