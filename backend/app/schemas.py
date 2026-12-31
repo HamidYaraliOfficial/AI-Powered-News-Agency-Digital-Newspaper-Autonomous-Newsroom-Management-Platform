@@ -808,8 +808,39 @@ class AIGatewayPolicyUpdate(BaseModel):
     task_routes: dict[str, str] = Field(default_factory=dict)
 
 
+class EmergencyStopRequest(BaseModel):
+    reason: str = Field(min_length=15, max_length=1000)
+
+
+class EmergencyStopResponse(BaseModel):
+    emergency_kill_switch: bool
+    reason: str
+    triggered_at: datetime
+    queued_cancelled: int
+    running_stop_requested: int
+
+
+class EmergencyRecoveryRequest(BaseModel):
+    confirmation: Literal["RESUME_AUTONOMOUS_AI"]
+    reason: str = Field(min_length=20, max_length=1000)
+
+
+class EmergencyRecoveryResponse(BaseModel):
+    emergency_kill_switch: bool
+    ai_enabled: bool
+    autonomy_level: int
+    recovered_at: datetime
+    message: str
+
+
 class AIGatewayPolicyResponse(BaseModel):
     ai_enabled: bool
+    emergency_kill_switch: bool
+    emergency_kill_reason: str | None
+    emergency_kill_triggered_at: datetime | None
+    emergency_kill_triggered_by_user_id: str | None
+    emergency_kill_recovered_at: datetime | None
+    emergency_kill_recovered_by_user_id: str | None
     autonomy_level: int
     allow_paid_models: bool
     daily_request_limit: int
@@ -860,6 +891,8 @@ class AIAgentTaskSummaryResponse(BaseModel):
     input_digest: str
     output_digest: str | None
     error_code: str | None
+    stop_requested_at: datetime | None = None
+    stop_reason: str | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
