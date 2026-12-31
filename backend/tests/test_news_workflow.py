@@ -139,7 +139,21 @@ def test_revision_creates_new_version_and_old_decision_cannot_publish_it():
         assert created.status_code == 201
         article_id = created.json()["id"]
 
-        client.post(f"/api/news/{article_id}/submit", headers=headers)
+        missing_source = client.post(f"/api/news/{article_id}/submit", headers=headers)
+        assert missing_source.status_code == 409
+        source = client.post(
+            f"/api/news/{article_id}/sources",
+            headers=headers,
+            json={
+                "title": "Revision test source",
+                "url": "https://example.com/revision-evidence",
+                "source_type": "official",
+            },
+        )
+        assert source.status_code == 201
+        submitted = client.post(f"/api/news/{article_id}/submit", headers=headers)
+        assert submitted.status_code == 200
+
         revision = client.post(
             f"/api/news/{article_id}/decision",
             headers=headers,
