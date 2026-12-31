@@ -26,12 +26,14 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.app_env == "production":
-            if self.jwt_secret_key.startswith("local-development-"):
-                raise ValueError("A unique production JWT_SECRET_KEY is required.")
-            if len(self.jwt_secret_key) < 48:
-                raise ValueError("Production JWT_SECRET_KEY must contain at least 48 characters.")
+            if self.jwt_secret_key.startswith("local-development-") or len(self.jwt_secret_key) < 48:
+                raise ValueError("A unique production JWT_SECRET_KEY with at least 48 characters is required.")
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true in production.")
             if self.cookie_samesite == "none" and not self.cookie_secure:
                 raise ValueError("SameSite=None requires secure cookies.")
+            if "*" in self.allowed_origins:
+                raise ValueError("Wildcard CORS origins are not allowed in production.")
         return self
 
     @property

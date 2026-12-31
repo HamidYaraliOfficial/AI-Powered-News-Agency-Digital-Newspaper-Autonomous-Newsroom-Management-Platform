@@ -1,0 +1,105 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+type ApiUser = {
+  id: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+};
+
+type TokenResponse = {
+  access_token: string;
+  token_type: "bearer";
+  expires_in: number;
+  user: ApiUser;
+};
+
+let accessToken: string | null = null;
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = name + "=";
+  const item = document.cookie.split("; ").find((cookie) => cookie.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : null;
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const message = typeof body.detail === "string" ? body.detail : "Request failed";
+    throw new ApiError(response.status, message);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (accessToken) headers.set("Authorization", "Bearer " + accessToken);
+
+  const response = await fetch(API_BASE + path, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
+  return parseResponse<T>(response);
+}
+
+export async function register(email: string, password: string): Promise<ApiUser> {
+  return request<ApiUser>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function login(email: string, password: string): Promise<ApiUser> {
+  const result = await request<TokenResponse>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  accessToken = result.access_token;
+  return result.user;
+}
+
+export async function refreshAccessToken(): Promise<ApiUser> {
+  const csrf = readCookie("csrf_token");
+  if (!csrf) throw new ApiError(403, "CSRF token is unavailable; sign in again");
+  const result = await request<TokenResponse>("/api/auth/refresh", {
+    method: "POST",
+    headers: { "X-CSRF-Token": csrf },
+  });
+  accessToken = result.access_token;
+  return result.user;
+}
+
+export async function logout(): Promise<void> {
+  const csrf = readCookie("csrf_token");
+  if (!csrf) {
+    accessToken = null;
+    return;
+  }
+  try {
+    await request<void>("/api/auth/logout", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf },
+    });
+  } finally {
+    accessToken = null;
+  }
+}
+
+export async function getCurrentUser(): Promise<ApiUser> {
+  return request<ApiUser>("/api/auth/me");
+}
+
+export function clearInMemoryAccessToken(): void {
+  accessToken = null;
+}

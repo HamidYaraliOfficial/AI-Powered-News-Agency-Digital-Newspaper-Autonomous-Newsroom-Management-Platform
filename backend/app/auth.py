@@ -1,5 +1,5 @@
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -24,11 +24,11 @@ from app.security import (
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
 
-def _cookie_options() -> dict:
+def _cookie_options(path: str) -> dict:
     options = {
         "secure": settings.cookie_secure,
         "samesite": settings.cookie_samesite,
-        "path": "/api/auth",
+        "path": path,
     }
     if settings.cookie_domain:
         options["domain"] = settings.cookie_domain
@@ -36,27 +36,25 @@ def _cookie_options() -> dict:
 
 
 def _set_auth_cookies(response: Response, refresh_token: str, csrf_token: str) -> None:
-    options = _cookie_options()
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
         max_age=settings.refresh_token_days * 24 * 60 * 60,
-        **options,
+        **_cookie_options("/api/auth"),
     )
     response.set_cookie(
         key="csrf_token",
         value=csrf_token,
         httponly=False,
         max_age=settings.refresh_token_days * 24 * 60 * 60,
-        **options,
+        **_cookie_options("/"),
     )
 
 
 def _clear_auth_cookies(response: Response) -> None:
-    options = _cookie_options()
-    response.delete_cookie(key="refresh_token", **options)
-    response.delete_cookie(key="csrf_token", **options)
+    response.delete_cookie(key="refresh_token", **_cookie_options("/api/auth"))
+    response.delete_cookie(key="csrf_token", **_cookie_options("/"))
 
 
 def _require_csrf(request: Request) -> None:
@@ -162,7 +160,6 @@ def refresh(
 
     expiry = record.expires_at
     if expiry.tzinfo is None:
-        from datetime import timezone
         expiry = expiry.replace(tzinfo=timezone.utc)
     if expiry <= now:
         record.revoked_at = now
