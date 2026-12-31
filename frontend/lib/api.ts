@@ -138,6 +138,9 @@ export type NewsPublicItem = {
   published_at: string;
   author_user_id: string;
   version_number: number;
+  public_notice_type?: string | null;
+  public_notice?: string | null;
+  public_notice_at?: string | null;
 };
 
 export async function getPublishedNews(limit = 6): Promise<NewsPublicItem[]> {
