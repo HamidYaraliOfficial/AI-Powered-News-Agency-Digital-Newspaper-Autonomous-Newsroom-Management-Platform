@@ -339,6 +339,8 @@ def decide_news_draft(
     article = _get_article(db, article_id)
     if article.status != "submitted":
         raise HTTPException(status_code=409, detail="Only submitted articles can receive an editorial decision")
+    if article.author_user_id == user.id:
+        raise HTTPException(status_code=403, detail="Authors cannot make editorial decisions on their own articles")
 
     db.add(
         NewsApproval(
@@ -375,6 +377,7 @@ def publish_news_article(
             NewsApproval.article_id == article.id,
             NewsApproval.version_number == article.current_version_number,
             NewsApproval.decision == "approved",
+            NewsApproval.approver_user_id != article.author_user_id,
         )
         .order_by(desc(NewsApproval.created_at))
         .limit(1)
