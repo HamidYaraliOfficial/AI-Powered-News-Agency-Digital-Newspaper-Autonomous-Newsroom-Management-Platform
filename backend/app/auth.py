@@ -17,7 +17,7 @@ from app.rate_limit import enforce_rate_limit
 from app.email_service import EmailDeliveryError, send_email
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import AuthActionToken, MfaLoginChallenge, MfaRecoveryCode, RefreshSession, User, utc_now
+from app.models import AuthActionToken, MfaLoginChallenge, MfaRecoveryCode, RefreshSession, Role, User, UserRole, utc_now
 from app.schemas import (
     LoginRequest,
     RegisterRequest,
@@ -226,6 +226,15 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         role="reader",
     )
     db.add(user)
+    db.flush()
+    reader_role = db.scalar(select(Role).where(Role.slug == "reader"))
+    if reader_role is not None:
+        db.add(
+            UserRole(
+                user_id=user.id,
+                role_id=reader_role.id,
+            )
+        )
     db.flush()
     verification_token = None
     if settings.require_email_verification or settings.smtp_host:
