@@ -61,7 +61,7 @@ def verify_totp_counter(
         return None
     totp = pyotp.TOTP(secret)
     current_counter = (
-        totp.timecode(now.replace(tzinfo=timezone.utc))
+        totp.timecode(now.astimezone(timezone.utc) if now.tzinfo else now.replace(tzinfo=timezone.utc))
         if now is not None
         else totp.timecode(datetime.now(timezone.utc))
     )
