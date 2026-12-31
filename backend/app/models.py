@@ -711,7 +711,7 @@ class UserSavedArticle(Base):
 class NewsletterSubscription(Base):
     __tablename__ = "newsletter_subscriptions"
     __table_args__ = (
-        UniqueConstraint("email", name="uq_newsletter_subscription_email"),
+        UniqueConstraint("email_digest", name="uq_newsletter_subscription_email_digest"),
         CheckConstraint(
             "status IN ('pending', 'active', 'unsubscribed')",
             name="ck_newsletter_subscription_status",
@@ -720,7 +720,8 @@ class NewsletterSubscription(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    email_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    email_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     verification_token_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     verification_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

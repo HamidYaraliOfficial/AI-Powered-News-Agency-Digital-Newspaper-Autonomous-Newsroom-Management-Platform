@@ -1,6 +1,9 @@
 import hashlib
+import hmac
 import secrets
 from datetime import timedelta
+
+from cryptography.fernet import Fernet, InvalidToken
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -27,8 +30,34 @@ def _token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _newsletter_cipher():
+    key = settings.newsletter_pii_encryption_key
+    if not key:
+        raise HTTPException(status_code=503, detail="Newsletter privacy encryption is unavailable")
+    try:
+        return Fernet(key.encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=503, detail="Newsletter privacy encryption is unavailable") from exc
+
+
 def _email_digest(email: str) -> str:
-    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
+    key = settings.newsletter_pii_encryption_key.encode("utf-8")
+    return hmac.new(
+        key,
+        email.strip().lower().encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _encrypt_email(email: str) -> str:
+    return _newsletter_cipher().encrypt(email.strip().lower().encode("utf-8")).decode("ascii")
+
+
+def _decrypt_email(ciphertext: str) -> str:
+    try:
+        return _newsletter_cipher().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Newsletter email data cannot be decrypted") from exc
 
 
 def _subscription_message() -> NewsletterMessageResponse:
@@ -58,9 +87,10 @@ def subscribe_to_newsletter(
         )
 
     email = str(payload.email).strip().lower()
+    email_hash = _email_digest(email)
     subscription = db.scalar(
         select(NewsletterSubscription)
-        .where(NewsletterSubscription.email == email)
+        .where(NewsletterSubscription.email_digest == email_hash)
         .with_for_update()
     )
     now = utc_now()
@@ -71,7 +101,8 @@ def subscribe_to_newsletter(
     unsubscribe_token = secrets.token_urlsafe(32)
     if subscription is None:
         subscription = NewsletterSubscription(
-            email=email,
+            email_digest=email_hash,
+            email_ciphertext=_encrypt_email(email),
             status="pending",
             verification_token_digest=_token_digest(verification_token),
             verification_expires_at=now + timedelta(hours=24),
@@ -85,6 +116,7 @@ def subscribe_to_newsletter(
         db.add(subscription)
     else:
         subscription.status = "pending"
+        subscription.email_ciphertext = _encrypt_email(email)
         subscription.verification_token_digest = _token_digest(verification_token)
         subscription.verification_expires_at = now + timedelta(hours=24)
         subscription.unsubscribe_token_digest = _token_digest(unsubscribe_token)
@@ -100,7 +132,6 @@ def subscribe_to_newsletter(
         # A concurrent request may have created the same address. Do not reveal it.
         return _subscription_message()
 
-    email_hash = _email_digest(email)
     add_audit_event(
         db,
         action="newsletter.subscription_requested",
@@ -127,7 +158,7 @@ def subscribe_to_newsletter(
     )
     try:
         send_email(
-            email,
+            _decrypt_email(subscription.email_ciphertext),
             "Confirm your Didban newsletter subscription",
             body,
         )
@@ -188,7 +219,7 @@ def confirm_newsletter_subscription(
         resource_type="newsletter_subscription",
         resource_id=subscription.id,
         actor_type="system",
-        metadata={"email_digest": _email_digest(subscription.email)},
+        metadata={"email_digest": subscription.email_digest},
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
@@ -232,7 +263,7 @@ def unsubscribe_from_newsletter(
         resource_type="newsletter_subscription",
         resource_id=subscription.id,
         actor_type="system",
-        metadata={"email_digest": _email_digest(subscription.email)},
+        metadata={"email_digest": subscription.email_digest},
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
