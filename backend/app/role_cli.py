@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.audit_service import add_audit_event
-from app.models import User
+from app.models import Role, User, UserRole, utc_now
 
 
 _email_adapter = TypeAdapter(EmailStr)
@@ -31,7 +31,25 @@ def assign_staff_role(db: Session, email: str, role: str) -> User:
     if user.role == "super_admin":
         raise ValueError("The super_admin role cannot be changed by this command.")
 
+    role_record = db.scalar(
+        select(Role).where(Role.slug == role, Role.is_active.is_(True))
+    )
+    if role_record is None:
+        raise ValueError("The RBAC role catalog is not initialized. Run database migrations first.")
+
     previous_role = user.role
+    assignments = db.scalars(
+        select(UserRole).where(UserRole.user_id == user.id).with_for_update()
+    ).all()
+    matching = None
+    for assignment in assignments:
+        if assignment.role_id == role_record.id:
+            matching = assignment
+            assignment.revoked_at = None
+        elif assignment.revoked_at is None:
+            assignment.revoked_at = utc_now()
+    if matching is None:
+        db.add(UserRole(user_id=user.id, role_id=role_record.id))
     user.role = role
     add_audit_event(
         db,
@@ -39,7 +57,7 @@ def assign_staff_role(db: Session, email: str, role: str) -> User:
         resource_type="user",
         resource_id=user.id,
         actor_type="system",
-        metadata={"previous_role": previous_role, "new_role": role},
+        metadata={"previous_role": previous_role, "new_role": role, "role_id": role_record.id},
     )
     db.commit()
     db.refresh(user)
