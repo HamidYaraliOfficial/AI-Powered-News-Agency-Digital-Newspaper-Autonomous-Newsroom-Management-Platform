@@ -1105,3 +1105,54 @@ def test_ai_workflow_will_not_forward_tampered_agent_output(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_workflow_cancellation_discards_late_provider_output_with_distinct_reason(monkeypatch):
+    from app.ai_tasks import _finalize_task_after_emergency_stop
+    from app.ai_worker import _internal_request
+
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "workflow-stop-admin@example.com", "a-very-long-workflow-stop-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "workflow-stop-reporter@example.com", "a-very-long-workflow-stop-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "Synthetic input for the cancellation test.",
+            },
+        )
+        assert created.status_code == 201, created.text
+
+        with factory() as db:
+            task = db.get(AIAgentTask, created.json()["id"])
+            task.status = "running"
+            task.output_ciphertext = encrypt_ai_task_data("late provider response")
+            task.output_digest = hashlib.sha256(b"late provider response").hexdigest()
+            task.stop_requested_at = utc_now()
+            task.stop_reason = "cancelled_by_user"
+            db.commit()
+            task_id = task.id
+            account = db.scalar(select(User).where(User.email == "workflow-stop-reporter@example.com"))
+            assert _finalize_task_after_emergency_stop(db, task, account, _internal_request()) is True
+            db.refresh(task)
+            assert task.status == "cancelled"
+            assert task.error_code == "workflow_cancelled"
+            assert task.output_ciphertext is None
+            assert task.output_digest is None
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()

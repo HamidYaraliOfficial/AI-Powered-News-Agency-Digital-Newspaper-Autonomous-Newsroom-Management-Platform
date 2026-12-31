@@ -379,14 +379,16 @@ def _finalize_task_after_emergency_stop(
     policy = db.scalar(
         select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default")
     )
-    if not task.stop_requested_at and not (policy and policy.emergency_kill_switch):
+    emergency_stop_active = bool(policy and policy.emergency_kill_switch)
+    if not task.stop_requested_at and not emergency_stop_active:
         return False
 
     now = _task_now()
-    reason = task.stop_reason or (policy.emergency_kill_reason if policy else None) or "Emergency AI stop requested"
+    stop_code = "emergency_kill_switch" if emergency_stop_active else "workflow_cancelled"
+    reason = task.stop_reason or (policy.emergency_kill_reason if emergency_stop_active and policy else None) or "Workflow cancellation requested"
     if run is not None and run.status == "running":
         run.status = "failed"
-        run.error_code = "emergency_kill_switch"
+        run.error_code = stop_code
         run.input_tokens = max(run.input_tokens, input_tokens)
         run.output_tokens = output_tokens
         run.latency_ms = latency_ms
@@ -395,7 +397,7 @@ def _finalize_task_after_emergency_stop(
         # Keep actual billable tokens/cost when a provider call already completed,
         # while discarding its content from the task result.
         usage.status = "failed"
-        usage.error_code = "emergency_kill_switch"
+        usage.error_code = stop_code
         usage.input_tokens = max(usage.input_tokens, input_tokens)
         usage.output_tokens = output_tokens
         usage.estimated_cost_usd = estimated_cost
@@ -403,7 +405,7 @@ def _finalize_task_after_emergency_stop(
     task.status = "cancelled"
     task.stop_requested_at = task.stop_requested_at or now
     task.stop_reason = reason[:500]
-    task.error_code = "emergency_kill_switch"
+    task.error_code = stop_code
     task.output_ciphertext = None
     task.output_digest = None
     task.lease_expires_at = None
@@ -411,12 +413,12 @@ def _finalize_task_after_emergency_stop(
     task.updated_at = now
     add_audit_event(
         db,
-        action="ai.task_stopped_by_emergency_kill_switch",
+        action="ai.task_stopped_by_emergency_kill_switch" if emergency_stop_active else "ai.task_stopped_by_workflow_cancel",
         resource_type="ai_agent_task",
         resource_id=task.id,
         actor_user_id=user.id,
         outcome="denied",
-        metadata={"reason": reason[:500], "provider_output_discarded": bool(run)},
+        metadata={"reason": reason[:500], "stop_code": stop_code, "provider_output_discarded": bool(run)},
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
