@@ -440,3 +440,13 @@ a { color: inherit; text-decoration: none; }
   .rbac-user-row { align-items: flex-start; flex-direction: column; }
   .rbac-assignment-history article { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+.ai-worker-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 14px 0; }
+.ai-worker-status-grid article { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); background: white; }
+.ai-worker-status-grid article > strong { font-family: var(--font-serif); font-size: 19px; font-weight: 500; }
+.ai-worker-status-grid small { color: var(--muted); font-size: 9px; line-height: 1.7; }
+.ai-worker-state.state-idle { color: #355f43; }
+.ai-worker-state.state-busy { color: #956b22; }
+.ai-worker-state.state-error, .ai-worker-state.state-stale, .ai-worker-state.state-unavailable { color: #a53d34; }
+.ai-worker-state.state-starting, .ai-worker-state.state-unknown { color: var(--muted); }
