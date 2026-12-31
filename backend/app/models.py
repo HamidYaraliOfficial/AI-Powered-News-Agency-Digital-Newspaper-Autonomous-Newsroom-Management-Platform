@@ -185,6 +185,45 @@ class NewsArticle(Base):
     )
 
 
+class HomepageSettings(Base):
+    __tablename__ = "homepage_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: "default")
+    theme: Mapped[str] = mapped_column(String(32), default="editorial", nullable=False)
+    updated_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class HomepageSection(Base):
+    __tablename__ = "homepage_sections"
+    __table_args__ = (
+        UniqueConstraint("section_key", name="uq_homepage_section_key"),
+        CheckConstraint("section_type IN ('lead', 'breaking', 'featured', 'latest', 'category', 'custom')", name="ck_homepage_section_type"),
+        CheckConstraint("theme IN ('editorial', 'compact', 'image-led')", name="ck_homepage_section_theme"),
+        CheckConstraint("breaking_priority IN ('normal', 'important', 'urgent', 'critical')", name="ck_homepage_section_breaking_priority"),
+        CheckConstraint("story_limit >= 1 AND story_limit <= 30", name="ck_homepage_section_story_limit"),
+        Index("ix_homepage_sections_visible_order", "is_visible", "display_order"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    section_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    section_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    category_id: Mapped[str | None] = mapped_column(ForeignKey("news_categories.id", ondelete="SET NULL"), index=True, nullable=True)
+    selected_article_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    display_order: Mapped[int] = mapped_column(default=0, nullable=False)
+    story_limit: Mapped[int] = mapped_column(default=4, nullable=False)
+    is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    theme: Mapped[str] = mapped_column(String(16), default="editorial", nullable=False)
+    breaking_priority: Mapped[str] = mapped_column(String(16), default="normal", nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
 class NewsVersion(Base):
     __tablename__ = "news_versions"
     __table_args__ = (

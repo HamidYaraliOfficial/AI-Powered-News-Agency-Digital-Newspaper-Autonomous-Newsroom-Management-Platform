@@ -138,6 +138,70 @@ class NewsPublicResponse(BaseModel):
     public_notice_at: datetime | None = None
 
 
+class HomepageSectionInput(BaseModel):
+    id: str | None = None
+    section_key: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    title: str = Field(min_length=2, max_length=160)
+    section_type: Literal["lead", "breaking", "featured", "latest", "category", "custom"]
+    category_id: str | None = None
+    selected_article_ids: list[str] = Field(default_factory=list, max_length=30)
+    display_order: int = Field(default=0, ge=0, le=10000)
+    story_limit: int = Field(default=4, ge=1, le=30)
+    is_visible: bool = True
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    theme: Literal["editorial", "compact", "image-led"] = "editorial"
+    breaking_priority: Literal["normal", "important", "urgent", "critical"] = "normal"
+
+
+class HomepageLayoutUpdate(BaseModel):
+    theme: Literal["editorial", "classic", "minimal", "magazine"] = "editorial"
+    sections: list[HomepageSectionInput] = Field(max_length=100)
+
+
+class HomepageSectionResponse(BaseModel):
+    id: str
+    section_key: str
+    title: str
+    section_type: str
+    category_id: str | None
+    selected_article_ids: list[str]
+    display_order: int
+    story_limit: int
+    is_visible: bool
+    starts_at: datetime | None
+    ends_at: datetime | None
+    theme: str
+    breaking_priority: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class HomepageLayoutResponse(BaseModel):
+    theme: str
+    sections: list[HomepageSectionResponse]
+
+
+class HomepageStoryResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    subtitle: str | None
+    summary: str
+    category_id: str | None
+    published_at: datetime
+    version_number: int
+
+
+class HomepagePublicSectionResponse(HomepageSectionResponse):
+    stories: list[HomepageStoryResponse]
+
+
+class HomepagePublicResponse(BaseModel):
+    theme: str
+    sections: list[HomepagePublicSectionResponse]
+
+
 class NewsVersionResponse(BaseModel):
     version_number: int
     title: str
