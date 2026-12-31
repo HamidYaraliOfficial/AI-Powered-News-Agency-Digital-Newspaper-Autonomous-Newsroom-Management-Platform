@@ -56,7 +56,7 @@ export function NewsroomDashboard() {
   const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
   const [privateTip, setPrivateTip] = useState<NewsTipPrivateDetail | null>(null);
   const [editingTipId, setEditingTipId] = useState<string | null>(null);
-  const [tipStatusChoice, setTipStatusChoice] = useState<NewsTipStatusCode>("initial_review");
+  const [tipStatusChoice, setTipStatusChoice] = useState<Exclude<NewsTipStatusCode, "received">>("initial_review");
   const [tipPublicNote, setTipPublicNote] = useState("");
   const [tipInternalNote, setTipInternalNote] = useState("");
   const [loading, setLoading] = useState(true);
@@ -377,7 +377,7 @@ export function NewsroomDashboard() {
                   {editingTipId === tip.id && (
                     <div className="newsroom-tip-editor">
                       <label>وضعیت جدید
-                        <select value={tipStatusChoice} onChange={(event) => setTipStatusChoice(event.target.value as NewsTipStatusCode)}>
+                        <select value={tipStatusChoice} onChange={(event) => setTipStatusChoice(event.target.value as Exclude<NewsTipStatusCode, "received">)}>
                           <option value="initial_review">بررسی اولیه</option>
                           <option value="assigned">ارجاع‌شده</option>
                           <option value="under_investigation">در حال بررسی</option>
