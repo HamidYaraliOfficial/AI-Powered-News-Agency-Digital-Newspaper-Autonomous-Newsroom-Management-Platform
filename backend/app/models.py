@@ -546,7 +546,7 @@ class NewsLifecycleEvent(Base):
     __tablename__ = "news_lifecycle_events"
     __table_args__ = (
         CheckConstraint(
-            "event_type IN ('scheduled', 'scheduled_publish', 'schedule_cancelled', 'schedule_blocked', 'unpublished', 'correction_started', 'correction_published', 'retracted')",
+            "event_type IN ('published', 'scheduled', 'scheduled_publish', 'schedule_cancelled', 'schedule_blocked', 'unpublished', 'correction_started', 'correction_published', 'retracted')",
             name="ck_news_lifecycle_event_type",
         ),
         Index("ix_news_lifecycle_article_created", "article_id", "created_at"),
