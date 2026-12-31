@@ -3,7 +3,7 @@
 from alembic import op
 
 
-revision = "0014_lifecycle_pub"
+revision = "0014_news_lifecycle_published_event"
 down_revision = "0013_news_lifecycle"
 branch_labels = None
 depends_on = None
