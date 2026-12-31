@@ -47,7 +47,7 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -58,7 +58,7 @@ services:
       retries: 20
       start_period: 30s
     ports:
-      - "8000:8000"
+      - "${API_BIND_ADDRESS:-0.0.0.0}:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -69,7 +69,7 @@ services:
   web:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:3000:3000"
     depends_on:
       - api
     restart: unless-stopped
@@ -100,7 +100,7 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     command: ["python", "-m", "app.ai_worker"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -136,7 +136,7 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     command: ["python", "-m", "app.news_scheduler"]
     extra_hosts:
       - "host.docker.internal:host-gateway"

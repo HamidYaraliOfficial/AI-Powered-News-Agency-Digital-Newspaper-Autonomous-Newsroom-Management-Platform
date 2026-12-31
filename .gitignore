@@ -21,3 +21,8 @@ Thumbs.db
 media/
 staticfiles/
 logs/
+
+# Database backups may contain private newsroom and source information.
+backups/
+*.dump
+*.dump.partial

@@ -168,10 +168,14 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Verify that news delivery remains functional while AI services are offline.
 
 ### Phase 11 — Deployment and operations
-- [ ] Complete production Docker images, reverse proxy and TLS.
-- [ ] Add deployment environments, secret manager integration and production migration runbooks.
-- [ ] Add monitoring, logs, metrics, tracing and incident runbooks.
-- [ ] Add scheduled backup, restore verification and retention policy.
+- [x] Add production readiness checks for PostgreSQL and Redis.
+- [x] Add Redis TTL heartbeat monitoring for AI and scheduled-publication workers, surfaced in the admin UI.
+- [x] Add PostgreSQL backup script with custom-format validation and restrictive file permissions.
+- [x] Document production environment, reverse-proxy boundary, backup, restore drill and incident runbooks.
+- [ ] Complete production Docker image hardening, reverse proxy and TLS deployment.
+- [ ] Add deployment environments and secret manager integration.
+- [ ] Add scheduled backup automation, WAL/PITR, restore verification and approved retention policy.
+- [ ] Add external monitoring, alerting, metrics and tracing.
 - [ ] Complete administrator, editor, reporter, fact-checker, AI-manager and developer manuals.
 - [ ] Complete end-to-end acceptance review against the original master prompt.
 

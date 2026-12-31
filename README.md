@@ -29,7 +29,7 @@ python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY
 docker compose up --build
 ~~~
 
-The API is available at http://localhost:8000; OpenAPI docs at http://localhost:8000/docs; the web application at http://localhost:3000. Docker Compose also starts a separate AI worker after the API has applied migrations and passed /health/ready. The worker consumes queued AI tasks; AI remains disabled until configured by a super administrator.
+The API is available at http://localhost:8000; OpenAPI docs at http://localhost:8000/docs; the web application at http://localhost:3000. Compose also runs separate AI and scheduled-publication workers; their Redis heartbeat is shown at /admin/ai. Docker Compose also starts a separate AI worker after the API has applied migrations and passed /health/ready. The worker consumes queued AI tasks; AI remains disabled until configured by a super administrator.
 
 For a backend-only run:
 
@@ -111,6 +111,7 @@ Fact-check and legal-review records are bound to an exact article version. A rec
 - A source URL being recorded does not prove that its content is accurate. Fact-check and legal-review workflows record human evidence and decisions; they do not automatically authenticate sources, verify pages or provide legal advice.
 - AI Gateway and provider adapters are available at /admin/ai; the supervised agent task workspace is /newsroom/ai; normalized role administration is /admin/rbac. AI is off by default, unknown-license models are blocked and no agent can publish. See docs/AI_GATEWAY_AND_AGENTS.md and docs/RBAC.md.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
+- Production backup, restore, readiness and worker-monitoring guidance is in docs/OPERATIONS.md; a validated PostgreSQL backup script is in scripts/backup-postgres.sh.
 
 ## Project governance
 
