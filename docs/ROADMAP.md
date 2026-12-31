@@ -243,12 +243,17 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [x] Preserve the public double-opt-in subscription flow; encrypt addresses and keep verification/unsubscribe bearer tokens out of plaintext storage.
   - [x] Add role-protected campaign drafts, current-published-version story validation, one-off/daily scheduling, cancellation and delivery counters.
   - [x] Add a separate newsletter worker with database leases, bounded retries, active-subscriber rechecks and per-period uniqueness.
+  - [x] Stop automatic retries after SMTP submission becomes ambiguous or a sending lease expires; quarantine the delivery and require explicit, audited manager resolution.
+  - [x] Add a needs-review campaign state, protected delivery inspection and manual mark-sent / confirm-not-sent-and-retry controls.
+  - [x] Keep subscriber PII out of delivery-review responses and require a reason for every manual decision.
   - [x] Add private direct/story-linked staff threads, per-request membership checks, non-enumerating 404s and same-transaction message notifications.
   - [x] Add user-controlled in-app preferences for assignments, feedback routing, staff messages and breaking-news alerts.
   - [x] Add the Persian RTL messaging workspace, campaign manager, notification preferences UI and API integration.
   - [ ] Complete CI on the latest messaging/newsletter commit and test actual concurrency/worker recovery on PostgreSQL.
   - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
-  - [ ] Implement provider idempotency or a transactional email outbox to reduce the residual duplicate-delivery risk after ambiguous SMTP timeouts.
+  - [ ] Complete CI on the latest migration and newsletter-resolution commits; run concurrency/worker crash-recovery tests on PostgreSQL.
+  - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
+  - [ ] Add provider-side idempotency keys or a durable transactional email outbox for stronger duplicate prevention after ambiguous SMTP timeouts.
 - [ ] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution.
 - [ ] 36.8 Add media/content rights metadata: creator/owner, origin, licence, permitted uses, publication restrictions and attribution.
 - [ ] 36.9 Add persisted newsroom performance metrics for human teams and separate agent metrics; measure production volume, workflow quality, delays, revisions and handling time.
