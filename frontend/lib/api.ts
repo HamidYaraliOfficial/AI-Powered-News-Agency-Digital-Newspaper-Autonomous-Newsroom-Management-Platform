@@ -984,3 +984,56 @@ export type OperationsWorkerHealthDto = {
 export async function getOperationsWorkerHealth(): Promise<OperationsWorkerHealthDto> {
   return request<OperationsWorkerHealthDto>("/api/admin/operations/workers");
 }
+
+
+
+export type NewsCategoryItem = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  display_order: number;
+};
+
+export type NewsArchiveBucket = {
+  year: number;
+  month: number;
+  article_count: number;
+};
+
+export type NewsSearchQuery = {
+  q?: string;
+  category?: string;
+  year?: number;
+  month?: number;
+  page?: number;
+  page_size?: number;
+};
+
+export type NewsSearchResult = {
+  items: NewsPublicItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  page_count: number;
+};
+
+export async function getPublicNewsCategories(): Promise<NewsCategoryItem[]> {
+  return request<NewsCategoryItem[]>("/api/news/categories");
+}
+
+export async function getPublicNewsArchive(year?: number): Promise<NewsArchiveBucket[]> {
+  const suffix = year === undefined ? "" : "?year=" + encodeURIComponent(String(year));
+  return request<NewsArchiveBucket[]>("/api/news/archive" + suffix);
+}
+
+export async function searchPublishedNews(query: NewsSearchQuery = {}): Promise<NewsSearchResult> {
+  const params = new URLSearchParams();
+  if (query.q?.trim()) params.set("q", query.q.trim());
+  if (query.category) params.set("category", query.category);
+  if (query.year !== undefined) params.set("year", String(query.year));
+  if (query.month !== undefined) params.set("month", String(query.month));
+  params.set("page", String(query.page ?? 1));
+  params.set("page_size", String(query.page_size ?? 20));
+  return request<NewsSearchResult>("/api/news/search?" + params.toString());
+}
