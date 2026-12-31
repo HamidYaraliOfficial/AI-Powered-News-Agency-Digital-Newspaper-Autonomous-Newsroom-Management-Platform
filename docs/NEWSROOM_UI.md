@@ -36,7 +36,7 @@ The server requires at least one source record before the submission transition.
 3. The editor can approve, request revision, or reject.
 4. The decision is stored against the exact current version.
 
-The first version of the workspace does not yet include a full rich-text editing experience, inline comments, evidence viewer, independent fact-checking form, legal review interface, review assignment, or a full audit timeline.
+The reviewer dossier now exposes the current story, version history, recorded source links and prior approval decisions to editor roles. The first version still does not include a full rich-text editing experience, inline comments, independent fact-checking form, legal review interface, review assignment, or a full audit timeline.
 
 ## Publishing flow
 
@@ -46,7 +46,7 @@ Only editor_in_chief and super_admin can use the initial publish operation. The 
 
 - The workspace uses fixed workflow states, not configurable workflow definitions.
 - The current role field is a single string; it is not the final multi-role RBAC/permission system.
-- The initial API permits the same privileged identity to author and approve an item; strict separation-of-duties and dual-control policies are still required before production.
+- The API rejects self-approval even when the author has an editor role. A distinct section-editor identity must record the approval; an editor-in-chief or super-admin identity publishes. Broader dual-control policies and risk-specific approval matrices are still required before production.
 - Source records are attribution metadata only. Independent fact-checking, evidence quality scoring, image/video verification and legal/privacy review are not implemented.
 - News body content is plain text; media upload and rich-text content blocks remain planned.
 - Draft update/revision interface, newsroom notifications, assignment ownership and staff directory remain planned.

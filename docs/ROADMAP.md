@@ -72,6 +72,7 @@ This is the live execution plan for the repository. The original, full Persian r
 ### Phase 5 — Editorial workflow and publishing controls
 - [x] Add initial Draft → Submitted → Approved/Revision Required/Rejected → Published transitions.
 - [x] Bind editorial decisions to a specific article version.
+- [x] Expose version, source and approval history through an editor-only review dossier.
 - [x] Reject author self-approval; require a distinct reviewer identity.
 - [x] Create a new version on material draft edits; old-version approval cannot publish the new version.
 - [x] Require at least one source record before submission.
@@ -86,6 +87,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add public reader-submitted tips with one-time random tracking codes and digest-only tracking storage.
 - [x] Encrypt tip identity and content fields with a dedicated Fernet key; fail closed when it is missing.
 - [x] Separate public tracking responses from internal notes and private detail access.
+- [x] Add Redis-backed distributed rate limiting for tip intake and public tracking; fail closed on Redis outage in Production.
+- [x] Add an append-oriented audit event table, protected reader API and request-ID correlation.
 - [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
 - [ ] Implement comment moderation, user reports, appeals and rate limits.
 - [ ] Implement notifications and internal newsroom messaging.
@@ -117,6 +120,7 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ### Phase 10 — Security, quality, performance and resilience
 - [ ] Complete threat model and abuse cases, including IDOR, SSRF, XSS, CSRF and prompt injection.
+- [x] Add transactional audit records for key authentication, editorial and tip-submission actions.
 - [ ] Complete authorization matrix and object-level access tests.
 - [ ] Add security scanning, dependency checks and secret scanning.
 - [ ] Add API, UI, integration, concurrency and load tests.
