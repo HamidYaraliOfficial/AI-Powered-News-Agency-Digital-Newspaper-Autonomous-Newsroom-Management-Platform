@@ -1708,3 +1708,18 @@ class EditorialPerformanceSummary(BaseModel):
     assignments_by_staff: list[AssignmentStaffPerformanceMetric] = Field(default_factory=list)
     ai: AIPerformanceKPI
 
+
+
+class EditorialPerformanceSnapshotListItem(BaseModel):
+    id: str
+    window_days: int
+    window_start: datetime
+    generated_at: datetime
+    created_by_user_id: str | None
+    metrics_digest: str
+    created_at: datetime
+
+
+class EditorialPerformanceSnapshotResponse(EditorialPerformanceSnapshotListItem):
+    metrics: EditorialPerformanceSummary
+
