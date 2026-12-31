@@ -21,6 +21,16 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
+      - name: Verify database migration upgrade and downgrade
+        working-directory: backend
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite:///./migration-smoke.db
+          JWT_SECRET_KEY: ci-only-secret-key-that-is-never-used-outside-tests-123456
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
       - name: Run authentication tests
         env:
           PYTHONPATH: backend

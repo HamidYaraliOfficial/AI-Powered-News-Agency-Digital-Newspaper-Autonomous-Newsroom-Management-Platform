@@ -34,6 +34,7 @@ For a backend-only run:
 python -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
+PYTHONPATH=backend alembic -c backend/alembic.ini upgrade head
 PYTHONPATH=backend pytest backend/tests -q
 PYTHONPATH=backend uvicorn app.main:app --reload --app-dir backend
 ~~~
