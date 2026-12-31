@@ -2050,6 +2050,16 @@ export async function deactivateNewsCategory(id: string): Promise<ManagedNewsCat
   });
 }
 
+export async function setNewsCategoryActive(
+  id: string,
+  isActive: boolean,
+): Promise<ManagedNewsCategory> {
+  return request<ManagedNewsCategory>("/api/news/categories/" + encodeURIComponent(id), {
+    method: "PATCH",
+    body: JSON.stringify({ is_active: isActive }),
+  });
+}
+
 
 export type NewsCategoryStaffCandidate = {
   id: string;
