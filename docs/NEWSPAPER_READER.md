@@ -6,6 +6,9 @@
 - /search provides full-text search, category filtering, year/month filtering and pagination.
 - /archive provides monthly archive navigation.
 - /news/{slug} renders only the version currently selected by the article's published_version_number.
+- /rss.xml provides RSS 2.0 for the latest published articles.
+- /sitemap.xml is assembled from public slugs, active categories and stable public pages.
+- /robots.txt disallows administrative, authentication and private newsroom routes.
 
 ## Public API
 
@@ -27,11 +30,19 @@ Query parameters:
 - page: 1-based page number, default 1.
 - page_size: 1–50, default 20.
 
-The result includes items, total, page, page_size and page_count. Search is applied to the published version title, subtitle, summary and body. Sorting is newest first, with article ID as a deterministic secondary ordering key.
+The result includes items, total, page, page_size and page_count. Search is applied to the published version title, subtitle, summary and body, but the result payload intentionally returns only title/subtitle/summary metadata, not body text or internal author IDs. Sorting is newest first, with article ID as a deterministic secondary ordering key.
 
 ### GET /api/news/archive
 
 Returns grouped year/month buckets and article_count. An optional year query limits the returned buckets.
+
+### GET /api/news/feed
+
+Returns up to 100 lightweight feed items: id, slug, title, subtitle, summary, category_id, published_at and version_number. It does not return article body text or internal author IDs. RSS generation uses this route.
+
+### GET /api/news/sitemap
+
+Returns up to 1,000 lightweight slug/published_at records per page, with offset pagination. It does not return article text or internal author IDs. The Next.js sitemap route reads these records and combines them with static public pages and active category URLs.
 
 ## Publication visibility invariant
 
@@ -48,6 +59,7 @@ Search and archive are public and do not require a login. Administrative and dra
 ## Current limitations
 
 - Search uses case-insensitive SQL LIKE matching rather than a dedicated full-text index. Relevance ranking, stemming, typo tolerance and multilingual morphology are not included.
+- The RSS feed currently exposes the latest 100 published items. Sitemap reads compact public metadata in batches of 1,000.
 - Related stories, tags, view counts, personalized feeds, bookmarks, comments, newsletters, subscriptions and paywalls are not implemented.
 - SEO structured data, sitemap, RSS, canonical URLs, media galleries, video/audio player and accessible long-form reading controls remain open roadmap items.
 - Archive buckets are based on published_at in the database timezone (UTC); localized presentation is handled by the browser.

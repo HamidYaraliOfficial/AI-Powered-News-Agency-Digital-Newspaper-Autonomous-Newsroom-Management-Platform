@@ -74,10 +74,14 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Add administrator-controlled homepage layout and dedicated category landing pages.
 - [x] Add public full-text search over published versions with category/year/month filters and pagination.
 - [x] Add monthly/year archive facets and public category discovery.
+- [x] Add public category landing routes driven by active database categories.
+- [x] Add per-article canonical/Open Graph metadata, NewsArticle JSON-LD, sitemap, robots.txt and RSS 2.0.
 - [x] Restrict public search/archive/detail to the published-version pointer; unapproved corrections never replace public text.
 - [ ] Add tags, related stories, reporting timeline and public correction/retraction notices.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
-- [ ] Add SEO metadata, structured data, sitemap, RSS and canonical URLs.
+- [x] Add dynamic article metadata, canonical URLs and NewsArticle structured data.
+- [x] Add sitemap.xml, robots.txt and RSS 2.0 for published stories.
+- [ ] Add social share images, multilingual alternate links, metadata preview QA and search-engine submission/monitoring.
 - [ ] Complete responsive, accessibility, performance and browser testing.
 
 ### Phase 4 — Newsroom management and CMS
