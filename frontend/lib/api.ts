@@ -1051,6 +1051,13 @@ export async function retryAIAgentTask(taskId: string): Promise<AIAgentTaskDto> 
   });
 }
 
+export async function requestStopAIAgentTask(taskId: string, reason: string): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId) + "/stop", {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export async function getAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
   return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId));
 }
