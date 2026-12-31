@@ -37,6 +37,8 @@ import {
   getLegalReviewQueue,
   submitFactCheck,
   submitLegalReview,
+  reviewNewsSource,
+  updateNewsSourceLifecycle,
 } from "@/lib/api";
 
 const AUTHOR_ROLES = ["reporter", "section_editor", "editor_in_chief", "super_admin"];
@@ -113,6 +115,13 @@ export function NewsroomDashboard() {
   const [legalRationale, setLegalRationale] = useState("");
   const [legalDecision, setLegalDecision] = useState<LegalReviewDecision>("cleared");
   const [editorialDetail, setEditorialDetail] = useState<NewsEditorialDetail | null>(null);
+  const [sourceReviewFormId, setSourceReviewFormId] = useState<string | null>(null);
+  const [sourceReviewDecision, setSourceReviewDecision] = useState<"verified" | "disputed" | "needs_more_evidence" | "unavailable">("verified");
+  const [sourceReviewMethod, setSourceReviewMethod] = useState<"primary_document" | "official_record" | "direct_contact" | "cross_source_corroboration" | "archived_copy" | "other">("primary_document");
+  const [sourceReviewEvidence, setSourceReviewEvidence] = useState("");
+  const [sourceLifecycleFormId, setSourceLifecycleFormId] = useState<string | null>(null);
+  const [sourceLifecycleStatus, setSourceLifecycleStatus] = useState<"active" | "disputed" | "unavailable" | "archived" | "superseded">("archived");
+  const [sourceLifecycleReason, setSourceLifecycleReason] = useState("");
   const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [privateTip, setPrivateTip] = useState<NewsTipPrivateDetail | null>(null);
@@ -321,6 +330,57 @@ export function NewsroomDashboard() {
       setEditorialDetail(detail);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "دریافت پروندهٔ تحریریه ممکن نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSourceReview(articleId: string, sourceId: string) {
+    if (sourceReviewEvidence.trim().length < 30) {
+      setMessage("شرح شواهد بررسی منبع باید حداقل ۳۰ نویسه باشد.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await reviewNewsSource(articleId, sourceId, {
+        decision: sourceReviewDecision,
+        review_method: sourceReviewMethod,
+        evidence_note: sourceReviewEvidence.trim(),
+      });
+      const detail = await getNewsEditorialDetail(articleId);
+      setEditorialDetail(detail);
+      setSourceReviewFormId(null);
+      setSourceReviewEvidence("");
+      setMessage("بررسی مستقل منبع ثبت شد.");
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ثبت بررسی مستقل منبع انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeSourceLifecycle(articleId: string, sourceId: string) {
+    if (sourceLifecycleReason.trim().length < 20) {
+      setMessage("دلیل تغییر وضعیت منبع باید حداقل ۲۰ نویسه باشد.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await updateNewsSourceLifecycle(
+        articleId,
+        sourceId,
+        sourceLifecycleStatus,
+        sourceLifecycleReason.trim(),
+      );
+      const detail = await getNewsEditorialDetail(articleId);
+      setEditorialDetail(detail);
+      setSourceLifecycleFormId(null);
+      setSourceLifecycleReason("");
+      setMessage("وضعیت چرخهٔ عمر منبع تغییر کرد.");
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "تغییر وضعیت منبع انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -786,15 +846,115 @@ export function NewsroomDashboard() {
           {editorialDetail.sources.length === 0 ? (
             <p className="news-empty">منبعی ثبت نشده است.</p>
           ) : (
-            <ul className="editorial-source-list">
-              {editorialDetail.sources.map((source) => (
-                <li key={source.id}>
-                  <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-                  <span>{source.source_type} · نسخه {source.version_number}</span>
-                  {source.note && <p>{source.note}</p>}
-                </li>
-              ))}
-            </ul>
+            <div className="editorial-source-governance-list">
+              {editorialDetail.sources.map((source) => {
+                const reviews = editorialDetail.source_reviews.filter((review) => review.source_id === source.id);
+                return (
+                  <article className="editorial-source-governance-card" key={source.id}>
+                    <div className="editorial-source-heading">
+                      <div>
+                        {source.url ? (
+                          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+                        ) : (
+                          <strong>{source.title}</strong>
+                        )}
+                        <small>{source.source_type} · نسخه {source.version_number}</small>
+                      </div>
+                      <div className="editorial-source-badges">
+                        <span className={"source-lifecycle-badge source-" + source.lifecycle_status}>{statusLabel(source.lifecycle_status)}</span>
+                        <span>{source.confidentiality_level === "public" ? "عمومی" : source.confidentiality_level === "anonymous" ? "ناشناس" : "محرمانه"}</span>
+                        {source.is_redacted && <span>جزئیات محدودشده</span>}
+                      </div>
+                    </div>
+                    {source.note && <p>{source.note}</p>}
+                    {source.latest_review_decision && (
+                      <p className="source-review-summary">
+                        آخرین بررسی: {statusLabel(source.latest_review_decision)} · {reviews.length} سابقه
+                      </p>
+                    )}
+                    {reviews.length > 0 && (
+                      <div className="source-review-history">
+                        {reviews.map((review) => (
+                          <article key={review.id}>
+                            <strong>{statusLabel(review.decision)} · {review.review_method}</strong>
+                            <small>{review.reviewer_user_id ? "بازبین: " + review.reviewer_user_id + " · " : ""}{new Date(review.created_at).toLocaleString("fa-IR")}</small>
+                            {review.evidence_note && <p>{review.evidence_note}</p>}
+                            {review.evidence_digest && <code>SHA-256: {review.evidence_digest}</code>}
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    {user && FACT_CHECK_ROLES.includes(user.role) && !source.is_redacted &&
+                      source.version_number === editorialDetail.article.current_version_number &&
+                      ["draft", "submitted", "revision_required", "rejected", "correction_draft", "correction_submitted", "correction_revision_required"].includes(editorialDetail.article.status) && (
+                        <div className="source-governance-actions">
+                          {sourceReviewFormId === source.id ? (
+                            <form className="source-governance-form" onSubmit={(event) => { event.preventDefault(); void submitSourceReview(editorialDetail.article.id, source.id); }}>
+                              <h4>ثبت بررسی مستقل منبع</h4>
+                              <div className="source-governance-form-grid">
+                                <label>نتیجهٔ بررسی
+                                  <select value={sourceReviewDecision} onChange={(event) => setSourceReviewDecision(event.target.value as typeof sourceReviewDecision)}>
+                                    <option value="verified">تأیید بر پایهٔ شواهد</option>
+                                    <option value="disputed">مورد اختلاف</option>
+                                    <option value="needs_more_evidence">نیازمند شواهد بیشتر</option>
+                                    <option value="unavailable">منبع در دسترس نیست</option>
+                                  </select>
+                                </label>
+                                <label>روش بررسی
+                                  <select value={sourceReviewMethod} onChange={(event) => setSourceReviewMethod(event.target.value as typeof sourceReviewMethod)}>
+                                    <option value="primary_document">بررسی سند اولیه</option>
+                                    <option value="official_record">رکورد رسمی</option>
+                                    <option value="direct_contact">تماس مستقیم</option>
+                                    <option value="cross_source_corroboration">تطبیق با منابع مستقل</option>
+                                    <option value="archived_copy">نسخهٔ آرشیوشده</option>
+                                    <option value="other">روش دیگر</option>
+                                  </select>
+                                </label>
+                              </div>
+                              <label>شرح شواهد و روش بررسی
+                                <textarea minLength={30} maxLength={10000} required rows={3} value={sourceReviewEvidence} onChange={(event) => setSourceReviewEvidence(event.target.value)} />
+                              </label>
+                              <div className="source-governance-button-row">
+                                <button type="submit" className="newsroom-primary-button" disabled={busy}>ثبت بررسی</button>
+                                <button type="button" disabled={busy} onClick={() => setSourceReviewFormId(null)}>انصراف</button>
+                              </div>
+                            </form>
+                          ) : (
+                            <button type="button" disabled={busy} onClick={() => setSourceReviewFormId(source.id)}>ثبت بررسی مستقل</button>
+                          )}
+                        </div>
+                      )}
+                    {user && EDITOR_ROLES.includes(user.role) && (
+                      <div className="source-governance-actions">
+                        {sourceLifecycleFormId === source.id ? (
+                          <form className="source-governance-form" onSubmit={(event) => { event.preventDefault(); void changeSourceLifecycle(editorialDetail.article.id, source.id); }}>
+                            <h4>تغییر وضعیت منبع</h4>
+                            <label>وضعیت جدید
+                              <select value={sourceLifecycleStatus} onChange={(event) => setSourceLifecycleStatus(event.target.value as typeof sourceLifecycleStatus)}>
+                                <option value="active">فعال</option>
+                                <option value="disputed">مورد اختلاف</option>
+                                <option value="unavailable">غیرقابل دسترس</option>
+                                <option value="archived">آرشیوشده</option>
+                                <option value="superseded">جایگزین‌شده</option>
+                              </select>
+                            </label>
+                            <label>دلیل تغییر
+                              <textarea minLength={20} maxLength={3000} required rows={2} value={sourceLifecycleReason} onChange={(event) => setSourceLifecycleReason(event.target.value)} />
+                            </label>
+                            <div className="source-governance-button-row">
+                              <button type="submit" disabled={busy}>ثبت وضعیت</button>
+                              <button type="button" disabled={busy} onClick={() => setSourceLifecycleFormId(null)}>انصراف</button>
+                            </div>
+                          </form>
+                        ) : (
+                          <button type="button" disabled={busy} onClick={() => setSourceLifecycleFormId(source.id)}>مدیریت وضعیت منبع</button>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           )}
           <div className="editorial-detail-subheading">نسخه‌های خبر</div>
           <div className="editorial-version-list">
