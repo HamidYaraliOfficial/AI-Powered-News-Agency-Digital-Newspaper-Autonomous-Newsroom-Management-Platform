@@ -618,3 +618,23 @@ a { color: inherit; text-decoration: none; }
   .notifications-panel .newsroom-panel-heading { align-items: flex-start; flex-direction: column; }
   .notification-actions { width: 100%; }
 }
+
+
+.newsletter-signup { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 30px; align-items: center; margin: 30px 0 42px; padding: 26px; border: 1px solid var(--line); background: #f7f4ec; direction: rtl; }
+.newsletter-signup h2 { margin: 9px 0; font-family: var(--font-serif); font-size: clamp(24px, 3vw, 34px); font-weight: 500; line-height: 1.6; }
+.newsletter-signup p { color: var(--muted); font-size: 11px; line-height: 1.9; }
+.newsletter-signup form { display: flex; flex-direction: column; gap: 12px; }
+.newsletter-email-label { display: flex; flex-direction: column; gap: 6px; color: var(--ink); font-size: 11px; font-weight: 700; }
+.newsletter-email-label input { width: 100%; padding: 12px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; font-size: 12px; }
+.newsletter-consent { display: flex; align-items: flex-start; gap: 9px; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.newsletter-consent input { width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px; accent-color: var(--accent); }
+.newsletter-feedback { color: #355f43 !important; }
+.newsletter-error { color: #a53d34 !important; font-size: 10px; }
+.newsletter-page-content { width: min(100% - 32px, 900px); margin: 30px auto 70px; }
+.newsletter-action-shell { width: min(100% - 32px, 680px); margin: 60px auto; padding: 28px; border: 1px solid var(--line); background: white; direction: rtl; }
+.newsletter-action-shell h1 { margin: 12px 0; font-family: var(--font-serif); font-size: clamp(29px, 5vw, 42px); font-weight: 500; }
+.newsletter-action-shell > p { color: var(--muted); font-size: 12px; line-height: 2; margin-bottom: 20px; }
+.newsletter-action-footnote { margin-top: 18px !important; font-size: 10px !important; }
+@media (max-width: 700px) {
+  .newsletter-signup { grid-template-columns: minmax(0, 1fr); padding: 19px; gap: 14px; }
+}
