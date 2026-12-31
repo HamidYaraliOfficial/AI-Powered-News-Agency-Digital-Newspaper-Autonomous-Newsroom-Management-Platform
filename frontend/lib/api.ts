@@ -134,6 +134,10 @@ export async function getCurrentUser(): Promise<ApiUser> {
   return request<ApiUser>("/api/auth/me");
 }
 
+export async function getMyRoles(): Promise<string[]> {
+  return request<string[]>("/api/auth/me/roles");
+}
+
 export function clearInMemoryAccessToken(): void {
   accessToken = null;
 }
