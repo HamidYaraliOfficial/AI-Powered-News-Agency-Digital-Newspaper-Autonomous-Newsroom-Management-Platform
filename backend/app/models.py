@@ -670,6 +670,9 @@ class AIAgentDefinition(Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_ai_agent_definition_slug"),
         CheckConstraint("prompt_version > 0", name="ck_ai_agent_prompt_version"),
+        CheckConstraint("daily_request_limit IS NULL OR daily_request_limit > 0", name="ck_ai_agent_daily_request_limit"),
+        CheckConstraint("daily_token_limit IS NULL OR daily_token_limit > 0", name="ck_ai_agent_daily_token_limit"),
+        CheckConstraint("monthly_budget_usd IS NULL OR monthly_budget_usd >= 0", name="ck_ai_agent_monthly_budget"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
