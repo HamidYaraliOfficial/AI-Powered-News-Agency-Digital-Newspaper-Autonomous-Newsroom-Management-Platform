@@ -185,6 +185,12 @@ def _ensure_publication_gates(
     legal_review = None
     if article.risk_level in {"sensitive", "high"}:
         legal_review = _require_legal_clearance(db, article, fact_check)
+    approver = db.get(User, approval.approver_user_id)
+    if approver is None or not approver.is_active or approver.role not in EDITOR_ROLES:
+        raise HTTPException(status_code=409, detail="Editorial approver is no longer an active authorized editor")
+    publisher = db.get(User, publisher_user_id)
+    if publisher is None or not publisher.is_active or publisher.role not in PUBLISH_ROLES:
+        raise HTTPException(status_code=403, detail="Publisher is no longer an active authorized publisher")
     reviewers = {article.author_user_id, approval.approver_user_id, fact_check.reviewer_user_id}
     if legal_review is not None:
         reviewers.add(legal_review.reviewer_user_id)
@@ -205,6 +211,9 @@ def _require_verified_fact_check(db: Session, article: NewsArticle) -> NewsFactC
         )
     if fact_check.reviewer_user_id == article.author_user_id:
         raise HTTPException(status_code=409, detail="Fact-check reviewer must be independent from the article author")
+    reviewer = db.get(User, fact_check.reviewer_user_id)
+    if reviewer is None or not reviewer.is_active or reviewer.role not in FACT_CHECK_ROLES:
+        raise HTTPException(status_code=409, detail="Fact-check reviewer is no longer an active authorized reviewer")
     return fact_check
 
 
@@ -224,6 +233,9 @@ def _require_legal_clearance(
             status_code=409,
             detail="Legal review must be independent from both the author and fact-check reviewer",
         )
+    reviewer = db.get(User, legal_review.reviewer_user_id)
+    if reviewer is None or not reviewer.is_active or reviewer.role not in LEGAL_REVIEW_ROLES:
+        raise HTTPException(status_code=409, detail="Legal reviewer is no longer an active authorized reviewer")
     return legal_review
 
 
