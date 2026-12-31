@@ -205,6 +205,7 @@ A newly created profile is private. Only an active account with a journalist rol
 - Private dashboard: `/admin/performance` (editor-in-chief and super-admin).
 - Live API: `GET /api/performance/summary?days=30` (accepted range 7–90 days).
 - Immutable report snapshots: `POST /api/performance/snapshots?days=30`, `GET /api/performance/snapshots` and `GET /api/performance/snapshots/{id}`; snapshots preserve the full report JSON and verify its SHA-256 digest on retrieval.
+- Historical KPI comparison: `GET /api/performance/snapshots/compare?baseline_id=...&comparison_id=...`; only same-window verified snapshots can be compared, and zero baselines return a null percentage delta.
 - The admin dashboard can save and reopen historical report versions; snapshots are append-only and do not change when live newsroom data changes.
 - Reports editorial publication flow, reporter throughput, category activity, assignment performance and AI task/provider usage.
 - Department reporting currently uses category as a section proxy because no standalone department entity exists.
