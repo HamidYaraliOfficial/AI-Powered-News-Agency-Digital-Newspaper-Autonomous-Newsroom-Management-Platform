@@ -43,6 +43,14 @@ STATUS_TRANSITIONS = {
     "resolved": {"in_review"},
     "rejected": {"triaged"},
 }
+STATUS_LABELS_FA = {
+    "received": "ثبت‌شده",
+    "triaged": "دسته‌بندی اولیه",
+    "in_review": "در حال بررسی",
+    "resolved": "مختومه با نتیجه",
+    "rejected": "پذیرفته‌نشده",
+}
+
 
 
 def _cipher() -> Fernet:
@@ -180,6 +188,8 @@ def submit_reader_feedback(
         raise HTTPException(status_code=422, detail="Contact consent is required when an email address is supplied")
     if payload.contact_consent and not payload.contact_email:
         raise HTTPException(status_code=422, detail="An email address is required when contact consent is selected")
+    if len(payload.title.strip()) < 5 or len(payload.message.strip()) < 30:
+        raise HTTPException(status_code=422, detail="A non-empty title and a meaningful description are required")
     article = _load_public_article(db, payload.article_slug)
     _cipher()  # Fail closed before persisting any private content.
     tracking_code = "DF-" + secrets.token_urlsafe(32)
@@ -334,7 +344,17 @@ def update_reader_feedback(
     item.status = next_status
     item.updated_at = now
     status_changed = next_status != previous_status
-    has_notes = bool(payload.public_message and payload.public_message.strip()) or bool(payload.internal_note and payload.internal_note.strip())
+    resolution_changed = "public_resolution" in payload.model_fields_set
+    public_text = payload.public_message.strip() if payload.public_message and payload.public_message.strip() else None
+    if public_text is None and status_changed:
+        public_text = "وضعیت درخواست به «" + STATUS_LABELS_FA[next_status] + "» تغییر یافت."
+    if public_text is None and resolution_changed and item.public_resolution:
+        public_text = item.public_resolution
+    has_notes = (
+        bool(public_text)
+        or bool(payload.internal_note and payload.internal_note.strip())
+        or resolution_changed
+    )
     if status_changed or owner_changed or has_notes:
         event_type = "status_changed" if status_changed else "assigned" if owner_changed else "updated"
         db.add(
@@ -344,7 +364,7 @@ def update_reader_feedback(
                 event_type=event_type,
                 from_status=previous_status if status_changed else None,
                 to_status=next_status if status_changed else None,
-                public_message=payload.public_message.strip() if payload.public_message and payload.public_message.strip() else None,
+                public_message=public_text,
                 internal_note_ciphertext=_encrypt_private(payload.internal_note.strip()) if payload.internal_note and payload.internal_note.strip() else None,
                 created_at=now,
             )

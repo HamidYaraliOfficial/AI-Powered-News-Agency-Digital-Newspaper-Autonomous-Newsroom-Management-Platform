@@ -170,3 +170,12 @@ The reporter directory and public bylines use a separate `reporter_profiles` rec
 - Approval page: `/admin/reporters`
 
 A newly created profile is private. Only an active account with a journalist role can own a profile; editor-in-chief or super-admin approval is required before publication. Public JSON contains only the approved display name, title, expertise, biography, portrait, and currently published articles. It never includes staff email, user ID, authentication state, MFA data, or session information. See [docs/REPORTER_PROFILES.md](docs/REPORTER_PROFILES.md).
+
+
+## Reader correction and complaint intake
+
+- Public intake and tracking: `POST /api/reader-feedback`, `POST /api/reader-feedback/track`.
+- Authorized newsroom inbox: `GET /api/reader-feedback`, staff picker `GET /api/reader-feedback/staff`, update `PATCH /api/reader-feedback/{id}`.
+- Reader pages: `/feedback`; newsroom case management: `/admin/feedback`.
+- A tracking code is shown only once and stored as a SHA-256 digest. The case title, description, optional contact email and internal notes use a dedicated Fernet key. Public tracking exposes only status, public messages and resolution. A separate `feedback.manage` permission gates the inbox.
+- Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.

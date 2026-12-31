@@ -186,6 +186,14 @@ def create_breaking_news(
 
 
 @router.patch("/{item_id}", response_model=BreakingNewsAdminResponse)
+def _utc_datetime(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def update_breaking_news(
     item_id: str,
     payload: BreakingNewsUpdate,
@@ -201,9 +209,9 @@ def update_breaking_news(
         raise HTTPException(status_code=422, detail="Breaking-news end time must include a timezone")
     if "starts_at" in changes and changes["starts_at"] is not None and changes["starts_at"].tzinfo is None:
         raise HTTPException(status_code=422, detail="Breaking-news start time must include a timezone")
-    next_start = changes.get("starts_at", item.starts_at)
-    next_end = changes.get("ends_at", item.ends_at)
-    if next_end is not None and next_end <= next_start:
+    next_start = _utc_datetime(changes.get("starts_at", item.starts_at))
+    next_end = _utc_datetime(changes.get("ends_at", item.ends_at))
+    if next_end is not None and next_start is not None and next_end <= next_start:
         raise HTTPException(status_code=422, detail="Breaking-news end time must be after its start time")
     if "priority" in changes and changes["priority"] is not None:
         changes["priority"] = str(changes["priority"])

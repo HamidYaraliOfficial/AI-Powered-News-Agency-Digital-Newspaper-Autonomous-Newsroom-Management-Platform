@@ -99,7 +99,7 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
         retraction_note=article.retraction_note,
         current_version_number=article.current_version_number,
         published_version_number=article.published_version_number,
-        reporter=_public_reporter_summary(db, article.author_user_id) if db is not None else None,
+        author_user_id=article.author_user_id,
         created_at=article.created_at,
         updated_at=article.updated_at,
     )
@@ -162,7 +162,7 @@ def _public_response(article: NewsArticle, version: NewsVersion, db: Session | N
         tags=[NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug) for tag in version.tags],
         category_id=article.category_id,
         published_at=article.published_at,
-        author_user_id=article.author_user_id,
+        reporter=_public_reporter_summary(db, article.author_user_id) if db is not None else None,
         version_number=version.version_number,
         public_notice_type="correction" if correction_event else None,
         public_notice=(
