@@ -1006,3 +1006,22 @@ a { color: inherit; text-decoration: none; }
   .ai-agent-form-title { align-items: flex-start; flex-direction: column; }
   .ai-agent-row-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 }
+
+.ai-review-list { display: grid; gap: 7px; }
+.ai-review-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: start; padding: 12px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; }
+.ai-review-item.selected { border-color: var(--accent); background: #fbf8f2; }
+.ai-review-item span:first-child { display: grid; gap: 5px; }
+.ai-review-item strong { font: 500 14px var(--font-serif); }
+.ai-review-item small, .ai-review-meta, .ai-review-output small { color: var(--muted); font-size: 9px; }
+.ai-review-pending { display: inline-flex; padding: 4px 8px; border: 1px solid var(--line); background: #fff9ed; color: #8a5a18; font-size: 9px; white-space: nowrap; }
+.ai-review-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.ai-review-source, .ai-review-output { display: grid; gap: 7px; padding: 14px; margin: 10px 0; border: 1px solid var(--line); background: #faf8f3; }
+.ai-review-output { background: #fff; }
+.ai-review-source h3, .ai-review-output h3 { margin: 0; font: 500 15px var(--font-serif); }
+.ai-review-source p, .ai-review-output p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.9; }
+.ai-review-decision { display: grid; gap: 12px; margin-top: 16px; }
+.ai-review-decision label { display: grid; gap: 7px; font-size: 10px; }
+.ai-review-decision select, .ai-review-decision textarea { width: 100%; padding: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; }
+.ai-review-gate { padding: 14px; border: 1px solid var(--line); background: #faf8f3; font-size: 11px; line-height: 1.8; }
+.ai-review-gate p { margin: 6px 0; color: var(--muted); white-space: pre-wrap; }
+.ai-review-gate a { color: var(--accent); }

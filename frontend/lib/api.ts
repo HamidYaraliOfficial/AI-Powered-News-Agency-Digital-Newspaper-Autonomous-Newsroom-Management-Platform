@@ -945,6 +945,10 @@ export type AIAgentTaskDto = {
   completed_at: string | null;
   input_text: string;
   output_text: string | null;
+  review_status: "pending" | "approved" | "revision_requested" | "rejected" | null;
+  reviewed_by_user_id: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
   runs: Array<{
     id: string;
     attempt_number: number;
@@ -996,6 +1000,25 @@ export async function cancelAIAgentTask(taskId: string): Promise<AIAgentTaskDto>
 
 export async function getAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
   return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId));
+}
+
+export type AIAgentTaskReviewPayload = {
+  decision: "approved" | "revision_requested" | "rejected";
+  note: string;
+};
+
+export async function getAIAgentReviewInbox(): Promise<AIAgentTaskDto[]> {
+  return request<AIAgentTaskDto[]>("/api/ai/admin/review-inbox");
+}
+
+export async function reviewAIAgentTask(
+  taskId: string,
+  payload: AIAgentTaskReviewPayload,
+): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/admin/tasks/" + encodeURIComponent(taskId) + "/review", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export type AIAgentDefinitionCreatePayload = {

@@ -921,9 +921,18 @@ class AIAgentRunResponse(BaseModel):
     completed_at: datetime | None
 
 
+class AIAgentTaskReviewRequest(BaseModel):
+    decision: Literal["approved", "revision_requested", "rejected"]
+    note: str = Field(min_length=10, max_length=2000)
+
+
 class AIAgentTaskDetailResponse(AIAgentTaskSummaryResponse):
     input_text: str
     output_text: str | None
+    review_status: Literal["pending", "approved", "revision_requested", "rejected"] | None = None
+    reviewed_by_user_id: str | None = None
+    reviewed_at: datetime | None = None
+    review_note: str | None = None
     runs: list[AIAgentRunResponse]
 
 

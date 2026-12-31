@@ -26,6 +26,7 @@ from app.models import (
     AIAgentDefinition,
     AIAgentRun,
     AIAgentTask,
+    AIAgentTaskReview,
     AIGatewayPolicy,
     AIUsageRecord,
     User,
@@ -39,6 +40,7 @@ from app.schemas import (
     AIAgentTaskCreate,
     AIAgentTaskCreateResponse,
     AIAgentTaskDetailResponse,
+    AIAgentTaskReviewRequest,
 )
 
 
@@ -192,6 +194,12 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
     except (AIProviderCredentialError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=503, detail="Encrypted AI task data is unavailable") from exc
 
+    review = db.get(AIAgentTaskReview, task.id)
+    review_status = (
+        review.decision if review is not None
+        else "pending" if task.status == "completed" and task.requires_human_review
+        else None
+    )
     runs = db.scalars(
         select(AIAgentRun)
         .where(AIAgentRun.task_id == task.id)
@@ -215,6 +223,10 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
         completed_at=task.completed_at,
         input_text=input_payload.get("content", ""),
         output_text=output_text,
+        review_status=review_status,
+        reviewed_by_user_id=review.reviewer_user_id if review else None,
+        reviewed_at=review.created_at if review else None,
+        review_note=review.review_note if review else None,
         runs=[
             AIAgentRunResponse(
                 id=run.id,
@@ -681,6 +693,81 @@ def get_ai_task(
     user: User = Depends(require_roles(*TASK_ROLES)),
 ) -> AIAgentTaskDetailResponse:
     task = _get_accessible_task(db, task_id, user)
+    return _task_detail(db, task)
+
+
+
+
+REVIEWER_ROLES = ("editor_in_chief", "legal_reviewer", "super_admin")
+
+
+@router.get("/admin/review-inbox", response_model=list[AIAgentTaskDetailResponse])
+def list_ai_task_review_inbox(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*REVIEWER_ROLES)),
+) -> list[AIAgentTaskDetailResponse]:
+    pending_tasks = db.scalars(
+        select(AIAgentTask)
+        .outerjoin(AIAgentTaskReview, AIAgentTaskReview.task_id == AIAgentTask.id)
+        .where(
+            AIAgentTask.status == "completed",
+            AIAgentTask.requires_human_review.is_(True),
+            AIAgentTaskReview.task_id.is_(None),
+        )
+        .order_by(AIAgentTask.completed_at.asc(), AIAgentTask.created_at.asc())
+        .limit(limit)
+    ).all()
+    return [_task_detail(db, task) for task in pending_tasks]
+
+
+@router.post("/admin/tasks/{task_id}/review", response_model=AIAgentTaskDetailResponse)
+def review_completed_ai_task(
+    task_id: str,
+    payload: AIAgentTaskReviewRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*REVIEWER_ROLES)),
+) -> AIAgentTaskDetailResponse:
+    task = db.scalar(
+        select(AIAgentTask)
+        .where(AIAgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="AI task not found")
+    if task.requested_by_user_id == user.id:
+        raise HTTPException(status_code=403, detail="A reviewer cannot approve their own AI task")
+    if task.status != "completed" or not task.requires_human_review or not task.output_digest:
+        raise HTTPException(status_code=409, detail="Only completed AI outputs awaiting human review can be reviewed")
+    if db.get(AIAgentTaskReview, task.id) is not None:
+        raise HTTPException(status_code=409, detail="This AI output already has an immutable review decision")
+
+    review = AIAgentTaskReview(
+        task_id=task.id,
+        reviewer_user_id=user.id,
+        decision=payload.decision,
+        review_note=payload.note.strip(),
+        output_digest=task.output_digest,
+        created_at=_task_now(),
+    )
+    db.add(review)
+    add_audit_event(
+        db,
+        action="ai.task_human_reviewed",
+        resource_type="ai_agent_task",
+        resource_id=task.id,
+        actor_user_id=user.id,
+        outcome="success",
+        metadata={
+            "decision": payload.decision,
+            "output_digest": task.output_digest,
+            "requires_human_review": task.requires_human_review,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(task)
     return _task_detail(db, task)
 
 

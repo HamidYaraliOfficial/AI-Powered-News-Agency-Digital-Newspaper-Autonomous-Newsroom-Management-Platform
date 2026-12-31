@@ -203,6 +203,38 @@ def test_agent_task_is_encrypted_runs_through_mock_adapter_and_needs_human_revie
         assert result["runs"][0]["status"] == "succeeded"
         assert result["runs"][0]["model_id"] == model_id
         assert len(calls) == 1
+        assert result["review_status"] == "pending"
+
+        editor = create_user(
+            client, factory,
+            "agent-independent-reviewer@example.com", "a-very-long-agent-reviewer-password", "editor_in_chief"
+        )
+        denied_owner_review = client.post(
+            f"/api/ai/admin/tasks/{task_id}/review",
+            headers=reporter,
+            json={"decision": "approved", "note": "The author cannot review their own generated output."},
+        )
+        assert denied_owner_review.status_code == 403
+        reviewer_inbox = client.get("/api/ai/admin/review-inbox", headers=editor)
+        assert reviewer_inbox.status_code == 200, reviewer_inbox.text
+        assert any(item["id"] == task_id for item in reviewer_inbox.json())
+        review = client.post(
+            f"/api/ai/admin/tasks/{task_id}/review",
+            headers=editor,
+            json={"decision": "approved", "note": "Reviewed source alignment and editorial risk; suitable for conversion to a human-owned draft."},
+        )
+        assert review.status_code == 200, review.text
+        assert review.json()["review_status"] == "approved"
+        assert review.json()["reviewed_by_user_id"]
+        repeated = client.post(
+            f"/api/ai/admin/tasks/{task_id}/review",
+            headers=editor,
+            json={"decision": "rejected", "note": "A later conflicting decision must not overwrite the signed review."},
+        )
+        assert repeated.status_code == 409
+        owner_view = client.get(f"/api/ai/tasks/{task_id}", headers=reporter)
+        assert owner_view.status_code == 200
+        assert owner_view.json()["review_status"] == "approved"
 
         # The task result is not automatically copied to the public newsroom.
         public_news = client.get("/api/news")

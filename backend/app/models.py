@@ -725,6 +725,30 @@ class AIAgentTask(Base):
     )
 
 
+class AIAgentTaskReview(Base):
+    __tablename__ = "ai_agent_task_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('approved', 'revision_requested', 'rejected')",
+            name="ck_ai_agent_task_review_decision",
+        ),
+        Index("ix_ai_agent_task_reviews_reviewer_created", "reviewer_user_id", "created_at"),
+    )
+
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("ai_agent_tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    reviewer_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    decision: Mapped[str] = mapped_column(String(24), nullable=False)
+    review_note: Mapped[str] = mapped_column(Text, nullable=False)
+    output_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
 class AIAgentRun(Base):
     __tablename__ = "ai_agent_runs"
     __table_args__ = (

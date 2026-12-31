@@ -361,20 +361,36 @@ export function AIAgentWorkspace() {
 
           <section className="ai-convert-draft">
             <h3>تبدیل خروجی به پیش‌نویس تحریریه</h3>
-            <p>این عملیات فقط draft می‌سازد. هیچ منبعی اضافه، بررسی یا تأیید نمی‌شود؛ برای submit باید منبع همین نسخه را ثبت کنید.</p>
-            <form className="ai-form-grid" onSubmit={convertOutputToDraft}>
-              <label>عنوان خبر
-                <input required minLength={8} maxLength={300} value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)} />
-              </label>
-              <label>Slug انگلیسی
-                <input required dir="ltr" pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={3} maxLength={160} value={draftSlug} onChange={(event) => setDraftSlug(event.target.value)} placeholder="news-draft-slug" />
-              </label>
-              <label className="full-span">خلاصهٔ خبر
-                <textarea required minLength={20} maxLength={3000} rows={3} value={draftSummary} onChange={(event) => setDraftSummary(event.target.value)} />
-              </label>
-              <button className="newsroom-primary-button" type="submit" disabled={busy}>ذخیره به‌عنوان draft</button>
-            </form>
-            {createdDraftId && <p className="ai-resolved-model">شناسهٔ پیش‌نویس: <code dir="ltr">{createdDraftId}</code> · <a href="/newsroom">بازکردن میز تحریریه</a></p>}
+            {selectedTaskInfo.review_status === "approved" ? (
+              <>
+                <p>این خروجی توسط بازبین مستقل تأیید شده است. این عملیات فقط draft می‌سازد و انتشار انجام نمی‌دهد؛ منبع همین نسخه و fact-check مستقل همچنان الزامی است.</p>
+                <form className="ai-form-grid" onSubmit={convertOutputToDraft}>
+                  <label>عنوان خبر
+                    <input required minLength={8} maxLength={300} value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)} />
+                  </label>
+                  <label>Slug انگلیسی
+                    <input required dir="ltr" pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={3} maxLength={160} value={draftSlug} onChange={(event) => setDraftSlug(event.target.value)} placeholder="news-draft-slug" />
+                  </label>
+                  <label className="full-span">خلاصهٔ خبر
+                    <textarea required minLength={20} maxLength={3000} rows={3} value={draftSummary} onChange={(event) => setDraftSummary(event.target.value)} />
+                  </label>
+                  <button className="newsroom-primary-button" type="submit" disabled={busy}>ذخیره به‌عنوان draft</button>
+                </form>
+                {createdDraftId && <p className="ai-resolved-model">شناسهٔ پیش‌نویس: <code dir="ltr">{createdDraftId}</code> · <a href="/newsroom">بازکردن میز تحریریه</a></p>}
+              </>
+            ) : (
+              <div className="ai-review-gate">
+                <strong>
+                  {selectedTaskInfo.review_status === "rejected"
+                    ? "این خروجی توسط بازبین رد شده است."
+                    : selectedTaskInfo.review_status === "revision_requested"
+                      ? "بازبین درخواست بازنگری داده است."
+                      : "این خروجی هنوز تأیید مستقل انسانی ندارد."}
+                </strong>
+                <p>{selectedTaskInfo.review_note || "برای تبدیل به draft، خروجی باید در صندوق بازبینی مستقل توسط سردبیر ارشد، بازبین حقوق یا مدیرکل بررسی شود."}</p>
+                <a href="/admin/ai/reviews">رفتن به صندوق بازبینی مستقل</a>
+              </div>
+            )}
           </section>
 
           <div className="editorial-version-list">
