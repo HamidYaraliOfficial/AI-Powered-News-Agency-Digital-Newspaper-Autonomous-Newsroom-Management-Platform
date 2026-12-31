@@ -23,6 +23,7 @@ import {
   getAIGatewayPolicy,
   getAIUsageSummary,
   getOperationsWorkerHealth,
+  getMyRoles,
   refreshAccessToken,
   resolveAIModel,
   rotateAIProviderKey,
@@ -55,6 +56,7 @@ function formatNumber(value: number): string {
 
 export function AIControlCenter() {
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [hasSuperAdminRole, setHasSuperAdminRole] = useState(false);
   const [providers, setProviders] = useState<AIProviderDto[]>([]);
   const [models, setModels] = useState<AIModelDto[]>([]);
   const [policyDraft, setPolicyDraft] = useState<AIGatewayPolicyDto | null>(null);
@@ -141,7 +143,11 @@ export function AIControlCenter() {
       .then(async (currentUser) => {
         if (!active) return;
         setUser(currentUser);
-        if (currentUser.role === "super_admin") await loadAll();
+        const roles = await getMyRoles();
+        if (!active) return;
+        const isSuperAdmin = roles.includes("super_admin");
+        setHasSuperAdminRole(isSuperAdmin);
+        if (isSuperAdmin) await loadAll();
       })
       .catch((error: unknown) => {
         if (active) setMessage(error instanceof ApiError ? error.message : "ابتدا وارد حساب مدیر شوید.");
@@ -425,7 +431,7 @@ export function AIControlCenter() {
   }
 
   if (loading) return <main className="ai-control-shell"><p className="news-empty">در حال بارگذاری AI Control Center...</p></main>;
-  if (!user || user.role !== "super_admin") {
+  if (!user || !hasSuperAdminRole) {
     return (
       <main className="ai-control-shell">
         <a className="auth-back" href="/">← بازگشت</a>
