@@ -2645,3 +2645,32 @@ export async function getPerformanceSnapshot(
   );
 }
 
+
+export type EditorialPerformanceMetricDelta = {
+  metric: string;
+  baseline_value: number;
+  comparison_value: number;
+  absolute_change: number;
+  percent_change: number | null;
+};
+
+export type EditorialPerformanceSnapshotComparison = {
+  baseline: EditorialPerformanceSnapshotListItem;
+  comparison: EditorialPerformanceSnapshotListItem;
+  metrics: EditorialPerformanceMetricDelta[];
+};
+
+export async function comparePerformanceSnapshots(
+  baselineId: string,
+  comparisonId: string,
+): Promise<EditorialPerformanceSnapshotComparison> {
+  await refreshAccessToken();
+  const params = new URLSearchParams({
+    baseline_id: baselineId,
+    comparison_id: comparisonId,
+  });
+  return request<EditorialPerformanceSnapshotComparison>(
+    "/api/performance/snapshots/compare?" + params.toString(),
+  );
+}
+
