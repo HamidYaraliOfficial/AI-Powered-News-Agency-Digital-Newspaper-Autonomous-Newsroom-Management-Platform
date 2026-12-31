@@ -11,6 +11,7 @@ from app.models import (
     AIAgentDefinition,
     AIAgentTask,
     AIUsageRecord,
+    EditorialPerformanceSnapshot,
     Base,
     NewsArticle,
     NewsAssignment,
@@ -280,6 +281,86 @@ def test_editorial_performance_rejects_out_of_range_window():
         assert editor_id
         response = client.get("/api/performance/summary?days=3", headers=editor_headers)
         assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_performance_snapshot_is_immutable_persisted_audited_and_integrity_checked():
+    client, engine, factory = setup_client()
+    try:
+        editor_id, editor_headers = create_user(
+            client,
+            factory,
+            "performance-snapshot-editor@example.com",
+            "a-long-performance-snapshot-editor-password",
+            "editor_in_chief",
+        )
+        reporter_id, _ = create_user(
+            client,
+            factory,
+            "performance-snapshot-reporter@example.com",
+            "a-long-performance-snapshot-reporter-password",
+            "reporter",
+        )
+        seed_performance_data(factory, editor_id, reporter_id)
+
+        created = client.post("/api/performance/snapshots?days=30", headers=editor_headers)
+        assert created.status_code == 201, created.text
+        snapshot = created.json()
+        snapshot_id = snapshot["id"]
+        assert snapshot["window_days"] == 30
+        assert snapshot["created_by_user_id"] == editor_id
+        assert snapshot["metrics"]["editorial"]["articles_published"] == 1
+        assert len(snapshot["metrics_digest"]) == 64
+
+        listed = client.get("/api/performance/snapshots?limit=10", headers=editor_headers)
+        assert listed.status_code == 200, listed.text
+        assert any(row["id"] == snapshot_id for row in listed.json())
+
+        # Changing live newsroom state must not rewrite a previously saved report.
+        with factory() as db:
+            article = db.scalar(select(NewsArticle).where(NewsArticle.slug == "performance-fixture-story"))
+            assert article is not None
+            article.retracted_at = datetime.now(timezone.utc)
+            db.commit()
+
+        live = client.get("/api/performance/summary?days=30", headers=editor_headers)
+        assert live.status_code == 200, live.text
+        assert live.json()["editorial"]["articles_published"] == 0
+        assert live.json()["editorial"]["published_articles_retracted"] == 1
+
+        restored = client.get(f"/api/performance/snapshots/{snapshot_id}", headers=editor_headers)
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["metrics"]["editorial"]["articles_published"] == 1
+        assert restored.json()["metrics"]["editorial"]["published_articles_retracted"] == 0
+        assert restored.json()["metrics_digest"] == snapshot["metrics_digest"]
+
+        with factory() as db:
+            stored = db.get(EditorialPerformanceSnapshot, snapshot_id)
+            assert stored is not None
+            assert stored.created_by_user_id == editor_id
+            assert stored.metrics_digest == snapshot["metrics_digest"]
+            stored.metrics_json["editorial"]["articles_published"] = 999
+            db.commit()
+
+        tampered = client.get(f"/api/performance/snapshots/{snapshot_id}", headers=editor_headers)
+        assert tampered.status_code == 409
+        assert "integrity" in tampered.json()["detail"].lower()
+
+        reader_id, reader_headers = create_user(
+            client,
+            factory,
+            "performance-snapshot-reader@example.com",
+            "a-long-performance-snapshot-reader-password",
+            "reader",
+        )
+        assert reader_id
+        assert client.get("/api/performance/snapshots", headers=reader_headers).status_code == 403
+        assert client.post("/api/performance/snapshots", headers=reader_headers).status_code == 403
+
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
