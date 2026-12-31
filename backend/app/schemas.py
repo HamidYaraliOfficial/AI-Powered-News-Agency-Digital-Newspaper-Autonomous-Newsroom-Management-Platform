@@ -363,9 +363,6 @@ class NewsLegalReviewResponse(BaseModel):
     created_at: datetime
 
 
-NewsEditorialDetailResponse.model_rebuild()
-
-
 
 class AIProviderCreate(BaseModel):
     slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
