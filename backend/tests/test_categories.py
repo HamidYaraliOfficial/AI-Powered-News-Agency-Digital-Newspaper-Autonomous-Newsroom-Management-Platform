@@ -109,6 +109,30 @@ def test_category_management_supports_hierarchy_seo_and_owner_metadata():
         assert child_deactivate.json()["is_active"] is False
         remaining_public = client.get("/api/news/categories").json()
         assert all(item["slug"] != "artificial-intelligence" for item in remaining_public)
+
+        reactivated = client.patch(
+            f"/api/news/categories/{child.json()['id']}",
+            headers=admin,
+            json={"is_active": True},
+        )
+        assert reactivated.status_code == 200, reactivated.text
+        assert reactivated.json()["is_active"] is True
+        reactivated_public = client.get("/api/news/categories").json()
+        assert any(item["slug"] == "artificial-intelligence" for item in reactivated_public)
+
+        parent_blocked_again = client.delete(
+            f"/api/news/categories/{parent_data['id']}",
+            headers=admin,
+        )
+        assert parent_blocked_again.status_code == 409
+
+        final_deactivation = client.delete(
+            f"/api/news/categories/{child.json()['id']}",
+            headers=admin,
+        )
+        assert final_deactivation.status_code == 200
+        final_public = client.get("/api/news/categories").json()
+        assert all(item["slug"] != "artificial-intelligence" for item in final_public)
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
