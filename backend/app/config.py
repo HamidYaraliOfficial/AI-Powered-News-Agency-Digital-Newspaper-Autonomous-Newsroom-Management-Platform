@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from cryptography.fernet import Fernet, InvalidToken
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "strict"
     cookie_domain: str | None = None
+    tip_pii_encryption_key: str = ""
     cors_origins: str = "http://localhost:3000"
 
     @model_validator(mode="after")
@@ -34,6 +36,13 @@ class Settings(BaseSettings):
                 raise ValueError("SameSite=None requires secure cookies.")
             if "*" in self.allowed_origins:
                 raise ValueError("Wildcard CORS origins are not allowed in production.")
+            if not self.tip_pii_encryption_key:
+                raise ValueError("TIP_PII_ENCRYPTION_KEY is required in production.")
+        if self.tip_pii_encryption_key:
+            try:
+                Fernet(self.tip_pii_encryption_key.encode("utf-8"))
+            except (ValueError, TypeError) as exc:
+                raise ValueError("TIP_PII_ENCRYPTION_KEY must be a valid Fernet key.") from exc
         return self
 
     @property
