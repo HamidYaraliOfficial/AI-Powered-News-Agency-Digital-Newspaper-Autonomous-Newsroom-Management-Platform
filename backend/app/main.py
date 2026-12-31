@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.auth import router as auth_router
+from app.news import router as news_router
 from app.config import settings
 from app.database import get_db
 
@@ -23,6 +24,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(news_router)
 
 
 @app.get("/health/live", tags=["health"])
