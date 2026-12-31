@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai_adapters import AIProviderExecutionError, complete_chat
+from app.config import settings
 from app.ai_gateway import _validate_model_policy
 from app.ai_security import (
     AIProviderCredentialError,
@@ -329,6 +330,7 @@ def _reserve_attempt(
     )
     db.add_all([usage, run])
     task.status = "running"
+    task.lease_expires_at = now + timedelta(minutes=settings.ai_task_lease_minutes)
     task.attempts = attempt_number
     task.error_code = None
     task.updated_at = now
@@ -517,6 +519,7 @@ def cancel_ai_task(
     if task.status != "queued":
         raise HTTPException(status_code=409, detail="Only queued tasks can be cancelled")
     task.status = "cancelled"
+    task.lease_expires_at = None
     task.updated_at = utc_now()
     task.completed_at = utc_now()
     add_audit_event(
@@ -578,6 +581,7 @@ async def execute_ai_agent_task(
 
     model_candidates = [primary_model] + ([fallback_model] if fallback_model else [])
     task.status = "running"
+    task.lease_expires_at = _task_now() + timedelta(minutes=settings.ai_task_lease_minutes)
     task.updated_at = _task_now()
     db.commit()
     db.refresh(task)
@@ -611,6 +615,7 @@ async def execute_ai_agent_task(
         except HTTPException as exc:
             last_error = "ai_budget_or_policy_blocked"
             task.status = "failed"
+            task.lease_expires_at = None
             task.error_code = last_error
             task.completed_at = _task_now()
             task.updated_at = _task_now()
@@ -657,6 +662,7 @@ async def execute_ai_agent_task(
             task.output_ciphertext = encrypt_ai_task_data(completion.content)
             task.output_digest = hashlib.sha256(completion.content.encode("utf-8")).hexdigest()
             task.status = "completed"
+            task.lease_expires_at = None
             task.error_code = None
             task.requires_human_review = True
             task.completed_at = _task_now()
@@ -731,6 +737,7 @@ async def execute_ai_agent_task(
             db.commit()
 
     task.status = "failed"
+    task.lease_expires_at = None
     task.error_code = last_error
     task.completed_at = _task_now()
     task.updated_at = _task_now()
