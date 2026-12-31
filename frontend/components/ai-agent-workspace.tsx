@@ -124,7 +124,7 @@ export function AIAgentWorkspace() {
       setContent("");
       setInstruction("");
       setSelectedTask(created.id);
-      setMessage("Task در صف ثبت شد. اجرای آن فقط با کلیک صریح شما شروع می‌شود.");
+      setMessage("Task در صف پایدار ثبت شد؛ با فعال بودن policy و سرویس worker، اجرا خودکار آغاز می‌شود. اگر worker در دسترس نباشد می‌توانید اجرای مستقیم را از دکمهٔ task درخواست کنید.");
       await loadWorkspace();
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "ایجاد task انجام نشد.");
