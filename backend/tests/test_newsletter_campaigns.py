@@ -450,6 +450,8 @@ def test_ambiguous_smtp_delivery_is_quarantined_until_manager_confirms_outcome(m
 
 def test_expired_sending_lease_becomes_unknown_without_resending(monkeypatch):
     _, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "newsletter_pii_encryption_key", Fernet.generate_key().decode("ascii"))
+    monkeypatch.setattr(settings, "public_app_url", "https://news.example.test")
     now = datetime.now(timezone.utc)
     send_calls = []
     monkeypatch.setattr(
