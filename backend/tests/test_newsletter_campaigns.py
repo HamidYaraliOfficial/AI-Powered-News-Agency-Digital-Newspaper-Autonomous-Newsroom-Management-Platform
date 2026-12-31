@@ -612,3 +612,53 @@ def test_pre_submission_smtp_failure_uses_bounded_retry_not_manual_review(monkey
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_smtp_service_marks_pre_submit_failure_safe_and_post_submit_failure_unknown(monkeypatch):
+    from app.email_service import send_email
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_port", 587)
+    monkeypatch.setattr(settings, "smtp_from_email", "news@example.test")
+    monkeypatch.setattr(settings, "smtp_starttls", False)
+    monkeypatch.setattr(settings, "smtp_username", "")
+    monkeypatch.setattr(settings, "smtp_password", "")
+
+    class ConnectionFailure:
+        def __init__(self, *args, **kwargs):
+            raise OSError("private SMTP host detail")
+
+    monkeypatch.setattr("app.email_service.smtplib.SMTP", ConnectionFailure)
+    try:
+        send_email("reader@example.test", "Test", "Body")
+    except EmailDeliveryError as exc:
+        assert exc.outcome == "not_sent"
+        assert "private SMTP host detail" not in str(exc)
+    else:
+        raise AssertionError("A connection failure must raise EmailDeliveryError")
+
+    class SubmissionTimeout:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def ehlo(self):
+            return None
+
+        def send_message(self, message):
+            raise TimeoutError("private post-DATA socket detail")
+
+    monkeypatch.setattr("app.email_service.smtplib.SMTP", SubmissionTimeout)
+    try:
+        send_email("reader@example.test", "Test", "Body")
+    except EmailDeliveryError as exc:
+        assert exc.outcome == "unknown"
+        assert "private post-DATA socket detail" not in str(exc)
+    else:
+        raise AssertionError("A post-submission timeout must be classified as unknown")
