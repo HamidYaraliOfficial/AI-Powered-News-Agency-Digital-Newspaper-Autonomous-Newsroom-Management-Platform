@@ -3,17 +3,20 @@ from datetime import timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.audit_service import add_audit_event
+from app.rate_limit import enforce_rate_limit
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import RefreshSession, User, utc_now
-from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, AuthSessionResponse
 from app.security import (
     create_access_token,
+    decode_access_token,
     digest_refresh_token,
     hash_password,
     new_csrf_token,
@@ -23,6 +26,7 @@ from app.security import (
 
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
+_session_bearer = HTTPBearer(auto_error=True)
 
 
 def _cookie_options(path: str) -> dict:
@@ -93,6 +97,13 @@ def _token_response(user: User, session_id: str) -> TokenResponse:
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> UserResponse:
     normalized_email = str(payload.email).strip().lower()
+    registration_limit = 10 if settings.app_env == "production" else 1000
+    enforce_rate_limit(
+        request,
+        "auth:register",
+        limit=registration_limit,
+        window_seconds=3600,
+    )
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Account already exists")
@@ -120,6 +131,27 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, response: Response, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     normalized_email = str(payload.email).strip().lower()
+    login_ip_limit = 20 if settings.app_env == "production" else 1000
+    login_identity_limit = 5 if settings.app_env == "production" else 1000
+    enforce_rate_limit(
+        request,
+        "auth:login:ip",
+        limit=login_ip_limit,
+        window_seconds=900,
+    )
+    from hashlib import sha256
+    from hmac import new as hmac_new
+    identity_fingerprint = hmac_new(
+        settings.jwt_secret_key.encode("utf-8"),
+        normalized_email.encode("utf-8"),
+        sha256,
+    ).hexdigest()
+    enforce_rate_limit(
+        request,
+        "auth:login:identity:" + identity_fingerprint,
+        limit=login_identity_limit,
+        window_seconds=900,
+    )
     user = db.scalar(select(User).where(User.email == normalized_email))
     if user is None or not verify_password(payload.password, user.password_hash) or not user.is_active:
         add_audit_event(
@@ -253,6 +285,87 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
     _clear_auth_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+
+
+@router.get("/sessions", response_model=list[AuthSessionResponse])
+def list_sessions(
+    credentials: HTTPAuthorizationCredentials = Depends(_session_bearer),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[AuthSessionResponse]:
+    current_session_id = decode_access_token(credentials.credentials)["sid"]
+    records = db.scalars(
+        select(RefreshSession)
+        .where(RefreshSession.user_id == user.id)
+        .order_by(RefreshSession.created_at.desc())
+        .limit(100)
+    ).all()
+    return [
+        AuthSessionResponse(
+            id=record.id,
+            created_at=record.created_at,
+            expires_at=record.expires_at,
+            revoked_at=record.revoked_at,
+            is_current=record.id == current_session_id,
+        )
+        for record in records
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_session(
+    session_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    record = db.get(RefreshSession, session_id)
+    if record is None or record.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if record.revoked_at is None:
+        record.revoked_at = utc_now()
+        add_audit_event(
+            db,
+            action="auth.session_revoked",
+            resource_type="refresh_session",
+            resource_id=record.id,
+            actor_user_id=user.id,
+            metadata={"scope": "single_session"},
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    return response
+
+
+@router.post("/sessions/revoke-all", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_all_sessions(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    revoked_at = utc_now()
+    result = db.execute(
+        update(RefreshSession)
+        .where(
+            RefreshSession.user_id == user.id,
+            RefreshSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=revoked_at)
+    )
+    add_audit_event(
+        db,
+        action="auth.sessions_revoked_all",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        metadata={"revoked_session_count": result.rowcount or 0},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=UserResponse)
