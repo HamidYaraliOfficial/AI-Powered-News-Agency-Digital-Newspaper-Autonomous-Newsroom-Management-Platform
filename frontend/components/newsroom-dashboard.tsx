@@ -357,6 +357,110 @@ export function NewsroomDashboard() {
 
 
 
+  async function schedulePublication(articleId: string) {
+    if (!scheduleAt) {
+      setMessage("زمان انتشار را مشخص کنید.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await scheduleNews(articleId, {
+        scheduled_publish_at: new Date(scheduleAt).toISOString(),
+        note: "Scheduled by newsroom publisher.",
+      });
+      setScheduleAt("");
+      setMessage("انتشار زمان‌بندی شد؛ scheduler پیش از انتشار gateها را دوباره بررسی می‌کند.");
+      await reload();
+      await showEditorialDetail(articleId);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "زمان‌بندی انتشار انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelPublicationSchedule(articleId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await cancelNewsSchedule(articleId);
+      setMessage("برنامهٔ انتشار لغو شد.");
+      await reload();
+      await showEditorialDetail(articleId);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "لغو برنامه انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function takeDownArticle(articleId: string) {
+    if (lifecycleReason.trim().length < 20) {
+      setMessage("دلیل خارج‌کردن از انتشار باید حداقل ۲۰ نویسه باشد.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await unpublishNews(articleId, lifecycleReason.trim());
+      setLifecycleReason("");
+      setMessage("خبر از دسترس عمومی خارج شد و رویداد آن در timeline ثبت شد.");
+      await reload();
+      await showEditorialDetail(articleId);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "خارج‌کردن خبر از انتشار انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createCorrection(articleId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await startNewsCorrection(articleId, {
+        title: correctionTitle,
+        subtitle: correctionSubtitle || null,
+        summary: correctionSummary,
+        body: correctionBody,
+        correction_note: correctionNote,
+      });
+      setCorrectionTitle("");
+      setCorrectionSubtitle("");
+      setCorrectionSummary("");
+      setCorrectionBody("");
+      setCorrectionNote("");
+      setMessage("نسخهٔ اصلاحیه ساخته شد؛ نسخهٔ عمومی قبلی تا عبور نسخهٔ جدید از همهٔ gateها باقی می‌ماند.");
+      await reload();
+      await showEditorialDetail(articleId);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ساخت اصلاحیه انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retractArticle(articleId: string) {
+    if (lifecycleReason.trim().length < 30) {
+      setMessage("دلیل ابطال خبر باید حداقل ۳۰ نویسه باشد.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await retractNews(articleId, lifecycleReason.trim());
+      setLifecycleReason("");
+      setMessage("خبر به‌صورت رسمی ابطال شد و از feed عمومی حذف گردید.");
+      await reload();
+      await showEditorialDetail(articleId);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ابطال خبر انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openTipEditor(tip: NewsTipQueueItem) {
     setEditingTipId(tip.id);
     setTipStatusChoice(tip.status === "received" ? "initial_review" : tip.status);
