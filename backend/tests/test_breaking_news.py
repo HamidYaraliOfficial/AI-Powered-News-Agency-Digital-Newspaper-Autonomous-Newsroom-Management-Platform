@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import Base, BreakingNewsItem, NewsArticle, NewsVersion, User
+from app.models import Base, BreakingNewsEvent, BreakingNewsItem, NewsArticle, NewsVersion, NotificationPreference, User, UserNotification
 
 
 def setup_client():
@@ -134,6 +134,97 @@ def test_breaking_news_rejects_unpublished_article_and_reader_cannot_manage():
         admin = register_role(client, factory, "breaking-admin-two@example.com", "a-breaking-admin-password-two", "super_admin")
         rejected = client.post("/api/breaking-news", headers=admin, json={"article_id": draft_id})
         assert rejected.status_code == 422, rejected.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_breaking_news_patch_history_and_internal_alert_preferences():
+    client, engine, factory = setup_client()
+    try:
+        admin = register_role(client, factory, "breaking-history-admin@example.com", "a-breaking-history-admin-password", "super_admin")
+        editor = register_role(client, factory, "breaking-history-editor@example.com", "a-breaking-history-editor-password", "section_editor")
+        manager = register_role(client, factory, "breaking-history-manager@example.com", "a-breaking-history-manager-password", "newsroom_manager")
+        with factory() as db:
+            editor_user = db.scalar(select(User).where(User.email == "breaking-history-editor@example.com"))
+            db.add(NotificationPreference(user_id=editor_user.id, breaking_news_notifications=False))
+            db.commit()
+
+        article_id = seed_published_article(factory, slug="breaking-news-history")
+        starts_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        ends_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        created = client.post(
+            "/api/breaking-news",
+            headers=admin,
+            json={
+                "article_id": article_id,
+                "priority": "urgent",
+                "starts_at": starts_at.isoformat(),
+                "ends_at": ends_at.isoformat(),
+                "internal_note": "Initial editorial alert.",
+            },
+        )
+        assert created.status_code == 201, created.text
+        item_id = created.json()["id"]
+
+        created_history = client.get(f"/api/breaking-news/{item_id}/history", headers=admin)
+        assert created_history.status_code == 200, created_history.text
+        assert len(created_history.json()) == 1
+        assert created_history.json()[0]["event_type"] == "created"
+        assert created_history.json()[0]["after_state"]["priority"] == "urgent"
+
+        patched = client.patch(
+            f"/api/breaking-news/{item_id}",
+            headers=admin,
+            json={
+                "priority": "critical",
+                "internal_note": "Escalated after newsroom review.",
+            },
+        )
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["priority"] == "critical"
+        assert patched.json()["internal_note"] == "Escalated after newsroom review."
+
+        with factory() as db:
+            events = db.scalars(
+                select(BreakingNewsEvent)
+                .where(BreakingNewsEvent.breaking_news_item_id == item_id)
+                .order_by(BreakingNewsEvent.created_at)
+            ).all()
+            assert [event.event_type for event in events] == ["created", "updated"]
+            assert events[1].before_state["priority"] == "urgent"
+            assert events[1].after_state["priority"] == "critical"
+
+            # A user preference must suppress only that recipient's breaking alerts.
+            editor_user = db.scalar(select(User).where(User.email == "breaking-history-editor@example.com"))
+            editor_alerts = db.scalars(
+                select(UserNotification).where(
+                    UserNotification.recipient_user_id == editor_user.id,
+                    UserNotification.notification_type.in_(["breaking_news_created", "breaking_news_updated"]),
+                )
+            ).all()
+            assert editor_alerts == []
+
+        manager_notifications = client.get("/api/notifications", headers=manager)
+        assert manager_notifications.status_code == 200, manager_notifications.text
+        manager_alerts = [
+            row for row in manager_notifications.json()["items"]
+            if row["notification_type"] in ("breaking_news_created", "breaking_news_updated")
+        ]
+        assert len(manager_alerts) == 2
+
+        deactivated = client.delete(f"/api/breaking-news/{item_id}", headers=admin)
+        assert deactivated.status_code == 200
+        final_history = client.get(f"/api/breaking-news/{item_id}/history", headers=admin)
+        assert final_history.status_code == 200
+        assert [row["event_type"] for row in final_history.json()] == ["created", "updated", "deactivated"]
+
+        # History and private notes are not exposed by the public ticker.
+        public = client.get("/api/breaking-news")
+        assert public.status_code == 200
+        assert public.json() == []
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
