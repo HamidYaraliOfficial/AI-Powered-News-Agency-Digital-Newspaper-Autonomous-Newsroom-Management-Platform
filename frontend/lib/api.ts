@@ -378,3 +378,31 @@ export async function revokeAuthSession(sessionId: string): Promise<void> {
 export async function revokeAllAuthSessions(): Promise<void> {
   return request<void>("/api/auth/sessions/revoke-all", { method: "POST" });
 }
+
+export async function verifyEmail(token: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function resendVerification(email: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/auth/verification/resend", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/auth/password/forgot", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/auth/password/reset", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
