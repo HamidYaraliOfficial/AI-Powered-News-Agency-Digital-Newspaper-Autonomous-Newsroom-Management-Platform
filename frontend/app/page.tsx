@@ -1,4 +1,5 @@
 import { CategoryNavigation } from "@/components/category-navigation";
+import { NewsletterSignup } from "@/components/newsletter-signup";
 import { getServerNewsCategories, getServerNewsFeed } from "@/lib/public-server";
 
 export default async function HomePage() {
@@ -123,6 +124,8 @@ export default async function HomePage() {
           </div>
         )}
       </section>
+
+      <NewsletterSignup />
 
       <footer className="site-footer">
         <a className="footer-brand" href="/">دیدبان.</a>
