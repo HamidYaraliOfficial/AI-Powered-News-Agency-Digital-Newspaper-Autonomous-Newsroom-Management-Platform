@@ -21,6 +21,8 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file .env.example config --quiet
       - name: Verify database migration upgrade and downgrade
         working-directory: backend
         env:
