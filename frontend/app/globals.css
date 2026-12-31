@@ -299,3 +299,18 @@ a { color: inherit; text-decoration: none; }
 .mfa-recovery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 9px; margin: 18px 0; }
 .mfa-recovery-grid code { display: block; padding: 10px; background: white; border: 1px solid var(--line); text-align: center; font-size: 11px; overflow-wrap: anywhere; }
 .identity-flow-shell .auth-panel .account-security-link { margin: 10px 0 0; }
+
+
+.newsroom-risk { display: inline-flex; align-items: center; padding: 4px 8px; margin-bottom: 8px; background: #e8eee8; color: #355a3b; font-size: 10px; }
+.risk-sensitive { background: #f2eadc; color: #80591f; }
+.risk-high { background: #f3e5e3; color: #8d3028; }
+.review-evidence-form { display: flex; flex-direction: column; gap: 14px; width: 100%; margin-top: 16px; padding: 16px; border: 1px solid var(--line); background: #f6f4ee; }
+.review-evidence-form label { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: 11px; font-weight: 700; }
+.review-evidence-form input, .review-evidence-form textarea, .review-evidence-form select, .newsroom-form select { width: 100%; padding: 10px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.8; }
+.editorial-review-history { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.editorial-review-history > article { display: flex; flex-direction: column; gap: 7px; padding: 14px; border: 1px solid var(--line); background: #fbfaf6; font-size: 11px; line-height: 1.8; }
+.editorial-review-history > article > small { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.editorial-review-history > article > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.editorial-evidence-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; margin-top: 7px; background: #f0eee7; }
+.editorial-evidence-item a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+.editorial-evidence-item p { margin: 0; color: var(--muted); }
