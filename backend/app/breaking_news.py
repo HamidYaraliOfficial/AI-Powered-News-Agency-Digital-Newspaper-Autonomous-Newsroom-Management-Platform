@@ -7,10 +7,13 @@ from sqlalchemy.orm import Session
 from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import require_roles
-from app.models import BreakingNewsItem, NewsArticle, NewsVersion, User, utc_now
+from app.models import BreakingNewsEvent, BreakingNewsItem, NewsArticle, NewsVersion, User, utc_now
+from app.notification_service import add_user_notification
+from app.rbac_service import active_role_slugs
 from app.schemas import (
     BreakingNewsAdminResponse,
     BreakingNewsCreate,
+    BreakingNewsEventResponse,
     BreakingNewsPublicItem,
     BreakingNewsUpdate,
 )
@@ -141,6 +144,111 @@ def list_breaking_news_for_admin(
     return [_admin_response(db, item) for item in items]
 
 
+def _breaking_snapshot(item: BreakingNewsItem) -> dict:
+    return {
+        "article_id": item.article_id,
+        "priority": item.priority,
+        "is_active": item.is_active,
+        "starts_at": item.starts_at.isoformat() if item.starts_at else None,
+        "ends_at": item.ends_at.isoformat() if item.ends_at else None,
+        "internal_note": item.internal_note,
+    }
+
+
+def _record_breaking_event(
+    db: Session,
+    *,
+    item: BreakingNewsItem,
+    actor: User,
+    event_type: str,
+    before_state: dict | None,
+    after_state: dict | None,
+    reason: str | None = None,
+) -> None:
+    db.add(
+        BreakingNewsEvent(
+            breaking_news_item_id=item.id,
+            article_id=item.article_id,
+            actor_user_id=actor.id,
+            event_type=event_type,
+            before_state=before_state,
+            after_state=after_state,
+            reason=reason[:500] if reason else None,
+        )
+    )
+
+
+def _notify_newsroom(
+    db: Session,
+    *,
+    item: BreakingNewsItem,
+    actor: User,
+    article_slug: str,
+    article_title: str,
+    event_type: str,
+) -> None:
+    newsroom_roles = {"super_admin", "editor_in_chief", "deputy_editor", "newsroom_manager", "section_editor"}
+    recipients = db.scalars(select(User).where(User.is_active.is_(True))).all()
+    for recipient in recipients:
+        if recipient.id == actor.id or not (active_role_slugs(db, recipient) & newsroom_roles):
+            continue
+        notification_type = "breaking_news_created" if event_type == "created" else "breaking_news_updated"
+        priority_label = {
+            "normal": "عادی",
+            "important": "مهم",
+            "urgent": "فوری",
+            "critical": "بحرانی",
+        }.get(item.priority, item.priority)
+        action = "ثبت شد" if event_type == "created" else ("غیرفعال شد" if not item.is_active else "به‌روزرسانی شد")
+        add_user_notification(
+            db,
+            recipient_user_id=recipient.id,
+            actor_user_id=actor.id,
+            notification_type=notification_type,
+            title=f"خبر فوری {action}",
+            message=f"{article_title} · اولویت {priority_label}",
+            resource_type="breaking_news",
+            resource_id=item.id,
+            action_url=f"/admin/breaking-news?article={article_slug}",
+        )
+
+
+@router.get("/{item_id}/history", response_model=list[BreakingNewsEventResponse])
+def list_breaking_news_history(
+    item_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*ADMIN_ROLES)),
+) -> list[BreakingNewsEventResponse]:
+    item = db.get(BreakingNewsItem, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Breaking-news item not found")
+    events = db.scalars(
+        select(BreakingNewsEvent)
+        .where(BreakingNewsEvent.breaking_news_item_id == item_id)
+        .order_by(desc(BreakingNewsEvent.created_at), desc(BreakingNewsEvent.id))
+        .limit(100)
+    ).all()
+    events.reverse()
+    response = []
+    for event in events:
+        actor = db.get(User, event.actor_user_id) if event.actor_user_id else None
+        response.append(
+            BreakingNewsEventResponse(
+                id=event.id,
+                breaking_news_item_id=event.breaking_news_item_id,
+                article_id=event.article_id,
+                actor_user_id=event.actor_user_id,
+                actor_email=actor.email if actor else None,
+                event_type=event.event_type,
+                before_state=event.before_state,
+                after_state=event.after_state,
+                reason=event.reason,
+                created_at=event.created_at,
+            )
+        )
+    return response
+
+
 @router.post("", response_model=BreakingNewsAdminResponse, status_code=201)
 def create_breaking_news(
     payload: BreakingNewsCreate,
@@ -171,6 +279,26 @@ def create_breaking_news(
     )
     db.add(item)
     db.flush()
+    after_state = _breaking_snapshot(item)
+    _record_breaking_event(
+        db,
+        item=item,
+        actor=user,
+        event_type="created",
+        before_state=None,
+        after_state=after_state,
+        reason=item.internal_note,
+    )
+    article = db.get(NewsArticle, item.article_id)
+    if article is not None:
+        _notify_newsroom(
+            db,
+            item=item,
+            actor=user,
+            article_slug=article.slug,
+            article_title=_admin_response(db, item).article_title,
+            event_type="created",
+        )
     add_audit_event(
         db,
         action="breaking_news.created",
@@ -185,7 +313,6 @@ def create_breaking_news(
     return _admin_response(db, item)
 
 
-@router.patch("/{item_id}", response_model=BreakingNewsAdminResponse)
 def _utc_datetime(value: datetime | None) -> datetime | None:
     if value is None:
         return None
@@ -194,6 +321,7 @@ def _utc_datetime(value: datetime | None) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
+@router.patch("/{item_id}", response_model=BreakingNewsAdminResponse)
 def update_breaking_news(
     item_id: str,
     payload: BreakingNewsUpdate,
@@ -204,6 +332,7 @@ def update_breaking_news(
     item = db.get(BreakingNewsItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Breaking-news item not found")
+    before_state = _breaking_snapshot(item)
     changes = payload.model_dump(exclude_unset=True)
     if "ends_at" in changes and changes["ends_at"] is not None and changes["ends_at"].tzinfo is None:
         raise HTTPException(status_code=422, detail="Breaking-news end time must include a timezone")
@@ -219,6 +348,26 @@ def update_breaking_news(
         setattr(item, field, value)
     item.updated_by_user_id = user.id
     item.updated_at = utc_now()
+    after_state = _breaking_snapshot(item)
+    _record_breaking_event(
+        db,
+        item=item,
+        actor=user,
+        event_type="updated",
+        before_state=before_state,
+        after_state=after_state,
+        reason=changes.get("internal_note"),
+    )
+    article = db.get(NewsArticle, item.article_id)
+    if article is not None:
+        _notify_newsroom(
+            db,
+            item=item,
+            actor=user,
+            article_slug=article.slug,
+            article_title=_admin_response(db, item).article_title,
+            event_type="updated",
+        )
     add_audit_event(
         db,
         action="breaking_news.updated",
@@ -243,9 +392,30 @@ def deactivate_breaking_news(
     item = db.get(BreakingNewsItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Breaking-news item not found")
+    before_state = _breaking_snapshot(item)
     item.is_active = False
     item.updated_by_user_id = user.id
     item.updated_at = utc_now()
+    after_state = _breaking_snapshot(item)
+    _record_breaking_event(
+        db,
+        item=item,
+        actor=user,
+        event_type="deactivated",
+        before_state=before_state,
+        after_state=after_state,
+        reason=item.internal_note,
+    )
+    article = db.get(NewsArticle, item.article_id)
+    if article is not None:
+        _notify_newsroom(
+            db,
+            item=item,
+            actor=user,
+            article_slug=article.slug,
+            article_title=_admin_response(db, item).article_title,
+            event_type="deactivated",
+        )
     add_audit_event(
         db,
         action="breaking_news.deactivated",
