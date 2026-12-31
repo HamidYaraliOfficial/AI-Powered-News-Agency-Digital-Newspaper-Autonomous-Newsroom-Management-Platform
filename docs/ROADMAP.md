@@ -255,6 +255,11 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
 ### Section 37 — Autonomous Newsroom Control Center
 - [ ] Add a dedicated Autonomous Newsroom Control Center for the complete AI staff registry and operations.
 - [ ] Support agent create/update/delete/deactivate, role/task permissions, model assignment, tool and internet policies, budget limits and supervisor/approval policy.
+  - [x] Implement optional per-agent model assignment with provider/model/billing/commercial-use/task-compatibility validation; unset assignments inherit the global task route.
+  - [x] Persist the resolved model ID on queued tasks, retries and DAG workflow nodes so later Agent edits do not silently reroute existing work.
+  - [x] Add per-agent daily request, daily token and monthly USD ceilings; all are enforced in the worker reservation path alongside global gateway limits.
+  - [x] Expose assigned model and budget ceilings in Autonomous Newsroom Control Center with empty values inheriting global policy.
+  - [ ] Add full browser-driven admin control tests, concurrent PostgreSQL budget-reservation stress tests and cost reconciliation checks against real provider usage.
 - [ ] Show agent status, task history, execution reports, permitted work conversations, performance, token/cost usage and failure metrics.
 - [ ] Support stop, retry, reassign, replace and multi-agent task assignment with idempotency and audit history.
 - [ ] Implement an Emergency Kill Switch that blocks new autonomous work and external/tool actions, records in-flight task state, and requires a controlled, audited recovery procedure.
