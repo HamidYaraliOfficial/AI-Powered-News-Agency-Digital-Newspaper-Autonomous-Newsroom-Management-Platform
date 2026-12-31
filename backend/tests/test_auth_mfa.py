@@ -8,6 +8,7 @@ from app.config import settings
 from app.database import get_db
 from app.main import app
 from app.models import Base, MfaLoginChallenge, MfaRecoveryCode, User
+from app.mfa_service import verify_totp_counter
 
 
 def setup_client():
@@ -253,3 +254,16 @@ def test_mfa_challenge_locks_after_five_invalid_codes(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_totp_counter_rejects_reuse_of_same_time_step():
+    from datetime import datetime, timezone
+
+    secret = pyotp.random_base32()
+    fixed_time = datetime(2026, 12, 31, 12, 0, 0, tzinfo=timezone.utc)
+    totp = pyotp.TOTP(secret)
+    code = totp.at(fixed_time)
+    accepted = verify_totp_counter(secret, code, now=fixed_time)
+    assert accepted is not None
+    assert verify_totp_counter(secret, code, last_counter=accepted, now=fixed_time) is None
