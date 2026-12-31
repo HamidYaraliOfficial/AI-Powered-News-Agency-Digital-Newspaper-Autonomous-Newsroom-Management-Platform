@@ -1,11 +1,13 @@
 from collections import defaultdict
+import csv
 from datetime import datetime, timedelta, timezone
+import io
 import hashlib
 import hmac
 import json
 from statistics import mean
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
 
@@ -575,6 +577,39 @@ def compare_performance_snapshots(
         baseline=_snapshot_list_item(baseline),
         comparison=_snapshot_list_item(comparison),
         metrics=deltas,
+    )
+
+
+@router.get("/snapshots/{snapshot_id}/export.csv")
+def export_performance_snapshot_csv(
+    snapshot_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> Response:
+    snapshot = db.get(EditorialPerformanceSnapshot, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Performance snapshot was not found")
+
+    # Verify the stored immutable snapshot before exporting any of its content.
+    metrics = _snapshot_response(snapshot).metrics.model_dump(mode="json")
+    numeric_values = _numeric_metric_values(metrics)
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(["snapshot_id", snapshot.id])
+    writer.writerow(["window_days", snapshot.window_days])
+    writer.writerow(["generated_at", snapshot.generated_at.isoformat()])
+    writer.writerow(["created_at", snapshot.created_at.isoformat()])
+    writer.writerow(["metrics_sha256", snapshot.metrics_digest])
+    writer.writerow([])
+    writer.writerow(["metric", "value"])
+    for metric, value in sorted(numeric_values.items()):
+        writer.writerow([metric, format(value, ".6f")])
+
+    filename = f"editorial-performance-{snapshot.id}.csv"
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
