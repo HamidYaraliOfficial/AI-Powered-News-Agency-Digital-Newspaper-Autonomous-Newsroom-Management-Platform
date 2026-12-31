@@ -554,7 +554,7 @@ def update_news_risk(
     user: User = Depends(require_roles(*PUBLISH_ROLES)),
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
-    if article.status not in {"draft", "revision_required", "rejected"}:
+    if article.status not in {"draft", "revision_required", "rejected", "correction_draft", "correction_revision_required", "correction_rejected"}:
         raise HTTPException(status_code=409, detail="Risk classification can only be changed on an editable, unpublished draft")
     fact_check_exists = db.scalar(
         select(NewsFactCheck.id).where(
