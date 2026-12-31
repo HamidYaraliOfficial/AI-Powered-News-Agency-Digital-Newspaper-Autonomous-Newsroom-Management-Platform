@@ -164,6 +164,8 @@ export type NewsDraftItem = {
   summary: string;
   body: string;
   status: string;
+  risk_level: "routine" | "sensitive" | "high";
+  risk_assessment_note: string | null;
   current_version_number: number;
   published_version_number: number | null;
   author_user_id: string;
@@ -345,6 +347,30 @@ export type NewsEditorialDetail = {
     created_by_user_id: string;
     created_at: string;
   }>;
+  fact_checks: Array<{
+    id: string;
+    version_number: number;
+    reviewer_user_id: string;
+    decision: string;
+    evidence_items: Array<{
+      claim: string;
+      source_title: string;
+      source_url: string;
+      finding: string;
+      excerpt: string | null;
+    }>;
+    note: string | null;
+    created_at: string;
+  }>;
+  legal_reviews: Array<{
+    id: string;
+    version_number: number;
+    reviewer_user_id: string;
+    decision: string;
+    areas_reviewed: string[];
+    rationale: string;
+    created_at: string;
+  }>;
   approvals: Array<{
     id: string;
     version_number: number;
@@ -473,5 +499,61 @@ export async function regenerateMfaRecoveryCodes(password: string, code: string)
   return request<MfaRecoveryCodes>("/api/auth/mfa/recovery-codes", {
     method: "POST",
     body: JSON.stringify({ password, code }),
+  });
+}
+
+
+export type NewsRiskLevel = "routine" | "sensitive" | "high";
+export type FactCheckDecision = "verified" | "revision_required" | "disputed";
+export type LegalReviewDecision = "cleared" | "revision_required" | "hold";
+
+export type FactCheckEvidenceInput = {
+  claim: string;
+  source_title: string;
+  source_url: string;
+  finding: string;
+  excerpt?: string | null;
+};
+
+export async function getFactCheckQueue(): Promise<NewsDraftItem[]> {
+  return request<NewsDraftItem[]>("/api/news/fact-check/queue");
+}
+
+export async function getLegalReviewQueue(): Promise<NewsDraftItem[]> {
+  return request<NewsDraftItem[]>("/api/news/legal-review/queue");
+}
+
+export async function updateNewsRisk(
+  articleId: string,
+  riskLevel: NewsRiskLevel,
+  rationale: string,
+): Promise<NewsDraftItem> {
+  return request<NewsDraftItem>("/api/news/" + encodeURIComponent(articleId) + "/risk", {
+    method: "PATCH",
+    body: JSON.stringify({ risk_level: riskLevel, rationale }),
+  });
+}
+
+export async function submitFactCheck(
+  articleId: string,
+  decision: FactCheckDecision,
+  evidenceItems: FactCheckEvidenceInput[],
+  note?: string,
+): Promise<NewsEditorialDetail["fact_checks"][number]> {
+  return request("/api/news/" + encodeURIComponent(articleId) + "/fact-check", {
+    method: "POST",
+    body: JSON.stringify({ decision, evidence_items: evidenceItems, note }),
+  });
+}
+
+export async function submitLegalReview(
+  articleId: string,
+  decision: LegalReviewDecision,
+  areasReviewed: string[],
+  rationale: string,
+): Promise<NewsEditorialDetail["legal_reviews"][number]> {
+  return request("/api/news/" + encodeURIComponent(articleId) + "/legal-review", {
+    method: "POST",
+    body: JSON.stringify({ decision, areas_reviewed: areasReviewed, rationale }),
   });
 }
