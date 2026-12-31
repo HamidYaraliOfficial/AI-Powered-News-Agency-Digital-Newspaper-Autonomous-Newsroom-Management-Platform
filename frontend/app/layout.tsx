@@ -15,6 +15,9 @@ export const metadata: Metadata = {
     siteName: "دیدبان",
     locale: "fa_IR",
   },
+  alternates: {
+    types: { "application/rss+xml": "/rss.xml" },
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
