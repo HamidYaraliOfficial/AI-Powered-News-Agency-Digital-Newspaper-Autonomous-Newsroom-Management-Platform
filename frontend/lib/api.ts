@@ -894,3 +894,74 @@ export async function getLifecycleNews(articleStatus?: string): Promise<NewsDraf
   const suffix = articleStatus ? "?status=" + encodeURIComponent(articleStatus) : "";
   return request<NewsDraftItem[]>("/api/news/editorial/lifecycle" + suffix);
 }
+
+
+
+export type RBACPermissionDto = {
+  slug: string;
+  resource: string;
+  action: string;
+  description: string;
+};
+
+export type RBACRoleDto = {
+  id: string;
+  slug: string;
+  display_name: string;
+  description: string;
+  is_system: boolean;
+  permissions: string[];
+};
+
+export type RBACUserSearchResult = {
+  id: string;
+  email: string;
+  primary_role: string;
+  is_active: boolean;
+};
+
+export type RBACRoleAssignmentDto = {
+  id: string;
+  role_slug: string;
+  display_name: string;
+  is_active: boolean;
+  granted_by_user_id: string | null;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+
+export type RBACRoleUpdatePayload = {
+  roles: string[];
+  primary_role: string;
+  expires_at?: string | null;
+};
+
+export type RBACRoleUpdateResult = {
+  user_id: string;
+  primary_role: string;
+  roles: string[];
+  message: string;
+};
+
+export async function getRBACRoleCatalog(): Promise<RBACRoleDto[]> {
+  return request<RBACRoleDto[]>("/api/admin/rbac/roles");
+}
+
+export async function searchRBACUsers(query: string): Promise<RBACUserSearchResult[]> {
+  return request<RBACUserSearchResult[]>("/api/admin/rbac/users?query=" + encodeURIComponent(query));
+}
+
+export async function getUserRBACAssignments(userId: string): Promise<RBACRoleAssignmentDto[]> {
+  return request<RBACRoleAssignmentDto[]>("/api/admin/rbac/users/" + encodeURIComponent(userId) + "/roles");
+}
+
+export async function updateUserRBACRoles(
+  userId: string,
+  payload: RBACRoleUpdatePayload,
+): Promise<RBACRoleUpdateResult> {
+  return request<RBACRoleUpdateResult>("/api/admin/rbac/users/" + encodeURIComponent(userId) + "/roles", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
