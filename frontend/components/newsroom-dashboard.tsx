@@ -21,6 +21,8 @@ import {
   NewsTipQueueItem,
   NewsTipPrivateDetail,
   NewsTipStatusCode,
+  AuditEvent,
+  getAuditEvents,
 } from "@/lib/api";
 
 const AUTHOR_ROLES = ["reporter", "section_editor", "editor_in_chief", "super_admin"];
@@ -57,6 +59,7 @@ export function NewsroomDashboard() {
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
   const [editorialDetail, setEditorialDetail] = useState<NewsEditorialDetail | null>(null);
   const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [privateTip, setPrivateTip] = useState<NewsTipPrivateDetail | null>(null);
   const [editingTipId, setEditingTipId] = useState<string | null>(null);
   const [tipStatusChoice, setTipStatusChoice] = useState<Exclude<NewsTipStatusCode, "received">>("initial_review");
@@ -87,10 +90,14 @@ export function NewsroomDashboard() {
       setPending(submittedItems);
       setApproved(approvedItems);
       setTips(tipItems);
+      if (currentUser.role === "super_admin") {
+        setAuditEvents(await getAuditEvents(30).catch(() => []));
+      }
     } else {
       setPending([]);
       setApproved([]);
       setTips([]);
+      setAuditEvents([]);
     }
   }
 
@@ -489,6 +496,36 @@ export function NewsroomDashboard() {
                 <dt>شرح</dt><dd className="private-tip-description">{privateTip.description}</dd>
                 <dt>یادداشت داخلی</dt><dd>{privateTip.internal_note || "یادداشتی ثبت نشده است."}</dd>
               </dl>
+            </div>
+          )}
+        </section>
+      )}
+
+
+
+
+      {user.role === "super_admin" && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Security & governance</span><h2>گزارش رویدادهای سیستمی</h2></div>
+            <span className="newsroom-count">{auditEvents.length} رویداد اخیر</span>
+          </div>
+          {auditEvents.length === 0 ? <p className="news-empty">رویدادی برای نمایش وجود ندارد.</p> : (
+            <div className="audit-event-list">
+              {auditEvents.map((event) => (
+                <article className="audit-event-item" key={event.id}>
+                  <div>
+                    <strong>{event.action}</strong>
+                    <span>{event.resource_type}{event.resource_id ? " · " + event.resource_id : ""}</span>
+                    <small>{event.actor_type === "anonymous" ? "مخاطب ناشناس" : event.actor_user_id || "سامانه"}</small>
+                  </div>
+                  <div className="audit-event-meta">
+                    <span className={"audit-outcome outcome-" + event.outcome}>{event.outcome}</span>
+                    <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("fa-IR")}</time>
+                    <small>{Object.keys(event.metadata_json).length ? JSON.stringify(event.metadata_json) : "بدون فراداده"}</small>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </section>
