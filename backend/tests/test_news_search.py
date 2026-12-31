@@ -170,6 +170,29 @@ def test_public_search_supports_author_content_type_tags_date_and_sort():
         unknown_author = client.get("/api/news/search?author_slug=not-a-public-reporter")
         assert unknown_author.status_code == 404
 
+        with factory() as db:
+            private_author = User(
+                email="private-search-author@example.com",
+                password_hash="not-used",
+                role="reporter",
+                is_active=True,
+            )
+            db.add(private_author)
+            db.flush()
+            db.add(
+                ReporterProfile(
+                    user_id=private_author.id,
+                    slug="private-reporter-profile",
+                    display_name="Private Reporter",
+                    is_public=False,
+                )
+            )
+            db.commit()
+        private_author_search = client.get("/api/news/search?author_slug=private-reporter-profile")
+        assert private_author_search.status_code == 404
+        assert "Private Reporter" not in private_author_search.text
+        assert "private-search-author@example.com" not in private_author_search.text
+
         ambiguous_author = client.get(
             "/api/news/search",
             params={"author_id": author_id, "author_slug": "advanced-search-reporter"},
