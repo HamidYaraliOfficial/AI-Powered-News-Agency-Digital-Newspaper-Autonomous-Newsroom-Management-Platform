@@ -163,9 +163,19 @@ class NewsApproval(Base):
 
 class NewsSource(Base):
     __tablename__ = "news_sources"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["article_id", "version_number"],
+            ["news_versions.article_id", "news_versions.version_number"],
+            ondelete="CASCADE",
+            name="fk_news_sources_article_version",
+        ),
+        Index("ix_news_sources_article_version", "article_id", "version_number"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     article_id: Mapped[str] = mapped_column(ForeignKey("news_articles.id", ondelete="CASCADE"), index=True, nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False)
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     source_type: Mapped[str] = mapped_column(String(40), default="other", nullable=False)

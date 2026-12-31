@@ -205,6 +205,7 @@ class AuditEventResponse(BaseModel):
 
 class NewsSourceResponse(BaseModel):
     id: str
+    version_number: int
     title: str
     url: HttpUrl
     source_type: str

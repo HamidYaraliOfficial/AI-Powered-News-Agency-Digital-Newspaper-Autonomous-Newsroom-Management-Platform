@@ -265,7 +265,19 @@ def test_revision_creates_new_version_and_approval_is_independent():
         assert updated.json()["current_version_number"] == 2
         assert updated.json()["status"] == "draft"
 
-        client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+        # A previous-version source must not satisfy version 2 submission.
+        missing_v2_source = client.post(
+            f"/api/news/{article_id}/submit", headers=author_headers
+        )
+        assert missing_v2_source.status_code == 409
+        source_v2 = attach_source(
+            client, article_id, author_headers, "revision-v2-source"
+        )
+        assert source_v2.status_code == 201
+        submitted_v2 = client.post(
+            f"/api/news/{article_id}/submit", headers=author_headers
+        )
+        assert submitted_v2.status_code == 200
         fact_check_v2 = add_fact_check(
             client, article_id, fact_checker_headers, suffix="revision-v2-fact-check"
         )
@@ -360,6 +372,7 @@ def test_editorial_detail_exposes_version_and_source_history_only_to_editors():
         assert data["versions"][0]["version_number"] == 1
         assert data["sources"][0]["title"] == "Public test source"
         assert data["sources"][0]["url"] == "https://example.com/editorial-review-evidence"
+        assert data["sources"][0]["version_number"] == 1
         assert data["approvals"] == []
         assert data["fact_checks"] == []
         assert data["legal_reviews"] == []

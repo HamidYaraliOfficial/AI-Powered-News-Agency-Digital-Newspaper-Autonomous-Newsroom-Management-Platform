@@ -380,6 +380,7 @@ def add_news_source(
         raise HTTPException(status_code=409, detail="Sources for published stories require a correction workflow")
     source = NewsSource(
         article_id=article.id,
+        version_number=article.current_version_number,
         title=payload.title,
         url=str(payload.url),
         source_type=payload.source_type,
@@ -402,6 +403,7 @@ def add_news_source(
     return {
         "id": source.id,
         "article_id": source.article_id,
+        "version_number": source.version_number,
         "title": source.title,
         "url": source.url,
         "source_type": source.source_type,
@@ -422,7 +424,10 @@ def submit_news_draft(
     if article.status not in {"draft", "revision_required", "rejected"}:
         raise HTTPException(status_code=409, detail="This article cannot be submitted from its current state")
     source_count = db.scalar(
-        select(func.count()).select_from(NewsSource).where(NewsSource.article_id == article.id)
+        select(func.count()).select_from(NewsSource).where(
+            NewsSource.article_id == article.id,
+            NewsSource.version_number == article.current_version_number,
+        )
     )
     if not source_count:
         raise HTTPException(status_code=409, detail="At least one traceable source must be attached before submission")
@@ -817,6 +822,7 @@ def get_editorial_detail(
         sources=[
             NewsSourceResponse(
                 id=source.id,
+                version_number=source.version_number,
                 title=source.title,
                 url=source.url,
                 source_type=source.source_type,
