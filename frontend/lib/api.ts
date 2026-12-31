@@ -965,3 +965,22 @@ export async function updateUserRBACRoles(
     body: JSON.stringify(payload),
   });
 }
+
+
+
+export type OperationsWorkerDto = {
+  worker: "ai-worker" | "news-publisher";
+  status: "starting" | "idle" | "busy" | "error" | "stale" | "unknown" | "unavailable";
+  last_seen_at: string | null;
+  age_seconds: number | null;
+};
+
+export type OperationsWorkerHealthDto = {
+  redis_available: boolean;
+  checked_at: string;
+  workers: OperationsWorkerDto[];
+};
+
+export async function getOperationsWorkerHealth(): Promise<OperationsWorkerHealthDto> {
+  return request<OperationsWorkerHealthDto>("/api/admin/operations/workers");
+}
