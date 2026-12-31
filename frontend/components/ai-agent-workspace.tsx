@@ -11,6 +11,7 @@ import {
   createNewsDraft,
   createAIAgentTask,
   executeAIAgentTask,
+  retryAIAgentTask,
   getAIAgentTasks,
   getAIAgents,
   refreshAccessToken,
@@ -159,6 +160,21 @@ export function AIAgentWorkspace() {
       await loadWorkspace();
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "لغو task انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryTask(taskId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const retried = await retryAIAgentTask(taskId);
+      setSelectedTask(retried.id);
+      setMessage("یک task تازه و مرتبط در صف قرار گرفت؛ سابقهٔ شکست قبلی حفظ شد و خروجی جدید همچنان نیازمند بازبینی انسانی است.");
+      await loadWorkspace();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "اجرای مجدد task انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -326,6 +342,7 @@ export function AIAgentWorkspace() {
                 <div className="ai-task-actions">
                   {task.status === "queued" && <button type="button" disabled={busy} onClick={() => void executeTask(task.id)}>اجرای صریح</button>}
                   {task.status === "queued" && <button type="button" disabled={busy} onClick={() => void cancelTask(task.id)}>لغو</button>}
+                  {task.status === "failed" && <button type="button" disabled={busy} onClick={() => void retryTask(task.id)}>اجرای مجدد</button>}
                   {task.status === "completed" && <span className="ai-human-review-required">نیازمند بازبینی انسانی</span>}
                 </div>
               </article>
@@ -341,6 +358,7 @@ export function AIAgentWorkspace() {
             <span className="newsroom-status status-submitted">{STATUS_LABELS[selectedTaskInfo.status] ?? selectedTaskInfo.status}</span>
           </div>
           <p className="tip-privacy-note">شناسهٔ همبستگی: <code dir="ltr">{selectedTaskInfo.correlation_id}</code> · Digest ورودی: <code dir="ltr">{selectedTaskInfo.input_digest.slice(0, 16)}…</code></p>
+          {selectedTaskInfo.retry_of_task_id && <p className="tip-privacy-note">این اجرا، بازاجرای Task قبلی است: <code dir="ltr">{selectedTaskInfo.retry_of_task_id}</code></p>}
           <div className="ai-task-source">
             <strong>محتوای ورودی</strong>
             <p>{selectedTaskInfo.input_text}</p>
