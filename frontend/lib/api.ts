@@ -2543,3 +2543,46 @@ export async function getPerformanceSummary(
   );
 }
 
+
+export type EditorialPerformanceSnapshotListItem = {
+  id: string;
+  window_days: 7 | 30 | 90;
+  window_start: string;
+  generated_at: string;
+  created_by_user_id: string | null;
+  metrics_digest: string;
+  created_at: string;
+};
+
+export type EditorialPerformanceSnapshot = EditorialPerformanceSnapshotListItem & {
+  metrics: EditorialPerformanceSummary;
+};
+
+export async function createPerformanceSnapshot(
+  days: 7 | 30 | 90,
+): Promise<EditorialPerformanceSnapshot> {
+  await refreshAccessToken();
+  return request<EditorialPerformanceSnapshot>(
+    "/api/performance/snapshots?days=" + String(days),
+    { method: "POST" },
+  );
+}
+
+export async function getPerformanceSnapshots(
+  limit = 20,
+): Promise<EditorialPerformanceSnapshotListItem[]> {
+  await refreshAccessToken();
+  return request<EditorialPerformanceSnapshotListItem[]>(
+    "/api/performance/snapshots?limit=" + String(limit),
+  );
+}
+
+export async function getPerformanceSnapshot(
+  snapshotId: string,
+): Promise<EditorialPerformanceSnapshot> {
+  await refreshAccessToken();
+  return request<EditorialPerformanceSnapshot>(
+    "/api/performance/snapshots/" + encodeURIComponent(snapshotId),
+  );
+}
+
