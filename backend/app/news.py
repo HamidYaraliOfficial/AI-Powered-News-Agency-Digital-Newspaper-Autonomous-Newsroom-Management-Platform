@@ -58,6 +58,12 @@ from app.schemas import (
 
 router = APIRouter(prefix="/api/news", tags=["news"])
 
+PUBLIC_REPORTER_ROLES = {
+    "reporter", "correspondent", "investigative_journalist", "political_reporter",
+    "economic_reporter", "technology_reporter", "sports_reporter", "international_reporter",
+    "social_reporter", "science_reporter", "culture_reporter", "photojournalist", "video_journalist",
+}
+
 AUTHOR_ROLES = ("reporter", "section_editor", "editor_in_chief", "super_admin")
 EDITOR_ROLES = ("section_editor", "editor_in_chief", "super_admin")
 PUBLISH_ROLES = ("editor_in_chief", "super_admin")
@@ -618,6 +624,7 @@ def search_published_news(
     q: str | None = Query(default=None, min_length=1, max_length=120),
     category: str | None = Query(default=None, min_length=1, max_length=160),
     author_id: str | None = Query(default=None, min_length=1, max_length=36),
+    author_slug: str | None = Query(default=None, min_length=2, max_length=160),
     tag: str | None = Query(default=None, min_length=1, max_length=80),
     content_type: str | None = Query(default=None, min_length=1, max_length=32),
     from_date: date | None = None,
@@ -630,6 +637,8 @@ def search_published_news(
     page_size: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> NewsSearchResponse:
+    if author_id and author_slug:
+        raise HTTPException(status_code=422, detail="Use either author_slug or author_id, not both")
     if month is not None and year is None:
         raise HTTPException(status_code=422, detail="A year is required when filtering by month")
     if from_date and to_date and to_date < from_date:
@@ -666,7 +675,25 @@ def search_published_news(
             raise HTTPException(status_code=404, detail="News category not found")
         conditions.append(NewsArticle.category_id == category_record.id)
 
-    if author_id is not None:
+    if author_slug is not None:
+        profile = db.scalar(
+            select(ReporterProfile)
+            .join(User, User.id == ReporterProfile.user_id)
+            .where(
+                ReporterProfile.slug == author_slug,
+                ReporterProfile.is_public.is_(True),
+                User.is_active.is_(True),
+            )
+        )
+        profile_user = db.get(User, profile.user_id) if profile is not None else None
+        if (
+            profile is None
+            or profile_user is None
+            or not active_role_slugs(db, profile_user).intersection(PUBLIC_REPORTER_ROLES)
+        ):
+            raise HTTPException(status_code=404, detail="Public reporter profile not found")
+        conditions.append(NewsArticle.author_user_id == profile.user_id)
+    elif author_id is not None:
         conditions.append(NewsArticle.author_user_id == author_id)
 
     if content_type is not None:
