@@ -32,7 +32,11 @@ def get_current_user(
         raise unauthorized
 
     session_record = db.get(RefreshSession, payload["sid"])
-    if session_record is None or session_record.revoked_at is not None:
+    if (
+        session_record is None
+        or session_record.revoked_at is not None
+        or session_record.user_id != payload["sub"]
+    ):
         raise unauthorized
 
     expiry = session_record.expires_at
