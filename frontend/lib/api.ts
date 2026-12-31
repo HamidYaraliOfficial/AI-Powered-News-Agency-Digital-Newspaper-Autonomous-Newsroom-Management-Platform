@@ -1096,3 +1096,127 @@ export async function unsaveNews(slug: string): Promise<SavedNewsStatus> {
     { method: "DELETE" },
   );
 }
+
+
+
+export type EditorialAssignmentStatus =
+  | "assigned"
+  | "accepted"
+  | "in_progress"
+  | "blocked"
+  | "completed"
+  | "cancelled";
+
+export type EditorialAssignmentType =
+  | "reporting"
+  | "editing"
+  | "copy_edit"
+  | "fact_check"
+  | "legal_review"
+  | "publication";
+
+export type EditorialAssignment = {
+  id: string;
+  article_id: string;
+  article_slug: string;
+  article_title: string;
+  assigned_to_user_id: string;
+  assigned_to_email: string;
+  assigned_by_user_id: string;
+  assigned_by_email: string;
+  assignment_type: EditorialAssignmentType;
+  status: EditorialAssignmentStatus;
+  priority: "low" | "normal" | "high" | "urgent";
+  due_at: string | null;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
+
+export type EditorialAssignmentArticleOption = {
+  id: string;
+  slug: string;
+  title: string;
+  status: string;
+  current_version_number: number;
+  published_version_number: number | null;
+};
+
+export type EditorialAssignmentStaffCandidate = {
+  id: string;
+  email: string;
+  roles: string[];
+};
+
+export type EditorialAssignmentEvent = {
+  id: string;
+  assignment_id: string;
+  actor_user_id: string | null;
+  event_type: string;
+  from_status: string | null;
+  to_status: string | null;
+  note: string | null;
+  details_json: Record<string, unknown>;
+  created_at: string;
+};
+
+export async function getMyEditorialAssignments(
+  status?: EditorialAssignmentStatus,
+): Promise<EditorialAssignment[]> {
+  const suffix = status ? "?status=" + encodeURIComponent(status) : "";
+  return request<EditorialAssignment[]>("/api/assignments/mine" + suffix);
+}
+
+export async function searchAssignmentArticles(query: string): Promise<EditorialAssignmentArticleOption[]> {
+  return request<EditorialAssignmentArticleOption[]>(
+    "/api/assignments/articles?query=" + encodeURIComponent(query),
+  );
+}
+
+export async function searchAssignmentStaff(
+  assignmentType: EditorialAssignmentType,
+  query: string,
+): Promise<EditorialAssignmentStaffCandidate[]> {
+  return request<EditorialAssignmentStaffCandidate[]>(
+    "/api/assignments/staff?assignment_type=" +
+      encodeURIComponent(assignmentType) +
+      "&query=" +
+      encodeURIComponent(query),
+  );
+}
+
+export async function createEditorialAssignment(
+  articleId: string,
+  payload: {
+    assigned_to_user_id: string;
+    assignment_type: EditorialAssignmentType;
+    priority: "low" | "normal" | "high" | "urgent";
+    due_at?: string | null;
+    note?: string | null;
+  },
+): Promise<EditorialAssignment> {
+  return request<EditorialAssignment>("/api/news/" + encodeURIComponent(articleId) + "/assignments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateEditorialAssignment(
+  assignmentId: string,
+  status: Exclude<EditorialAssignmentStatus, "assigned">,
+  note?: string,
+): Promise<EditorialAssignment> {
+  return request<EditorialAssignment>("/api/assignments/" + encodeURIComponent(assignmentId), {
+    method: "PATCH",
+    body: JSON.stringify({ status, note: note || null }),
+  });
+}
+
+export async function getEditorialAssignmentEvents(
+  assignmentId: string,
+): Promise<EditorialAssignmentEvent[]> {
+  return request<EditorialAssignmentEvent[]>(
+    "/api/assignments/" + encodeURIComponent(assignmentId) + "/events",
+  );
+}
