@@ -159,7 +159,7 @@ def create_breaking_news(
         raise HTTPException(status_code=422, detail="Breaking-news end time must be after its start time")
     item = BreakingNewsItem(
         article_id=payload.article_id,
-        priority=payload.priority.value,
+        priority=payload.priority,
         is_active=True,
         starts_at=starts_at,
         ends_at=payload.ends_at,
@@ -206,7 +206,7 @@ def update_breaking_news(
     if next_end is not None and next_end <= next_start:
         raise HTTPException(status_code=422, detail="Breaking-news end time must be after its start time")
     if "priority" in changes and changes["priority"] is not None:
-        changes["priority"] = changes["priority"].value
+        changes["priority"] = str(changes["priority"])
     for field, value in changes.items():
         setattr(item, field, value)
     item.updated_by_user_id = user.id

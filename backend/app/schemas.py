@@ -986,16 +986,12 @@ class NewsletterMessageResponse(BaseModel):
     message: str
 
 
-class BreakingNewsPriority(str, Enum):
-    NORMAL = "normal"
-    IMPORTANT = "important"
-    URGENT = "urgent"
-    CRITICAL = "critical"
+BreakingNewsPriority = Literal["normal", "important", "urgent", "critical"]
 
 
 class BreakingNewsCreate(BaseModel):
     article_id: str
-    priority: BreakingNewsPriority = BreakingNewsPriority.URGENT
+    priority: BreakingNewsPriority = "urgent"
     starts_at: datetime | None = None
     ends_at: datetime | None = None
     internal_note: str | None = Field(default=None, max_length=500)

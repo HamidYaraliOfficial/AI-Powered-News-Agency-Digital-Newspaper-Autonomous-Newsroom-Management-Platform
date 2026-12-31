@@ -66,8 +66,8 @@ export function BreakingNewsManager() {
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  async function searchStories(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function searchStories(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (draft.query.trim().length < 2) {
       setMessage("برای جست‌وجوی خبر حداقل دو نویسه وارد کنید.");
       return;
@@ -161,10 +161,7 @@ export function BreakingNewsManager() {
         <form className="newsroom-form" onSubmit={submit}>
           <div className="breaking-story-search">
             <input value={draft.query} onChange={(event) => updateDraft("query", event.target.value)} placeholder="عبارت جست‌وجو در خبرهای منتشرشده" />
-            <button type="button" className="session-revoke-button" disabled={busy} onClick={() => {
-              const event = new Event("submit", { bubbles: true, cancelable: true });
-              void searchStories(new EventTarget() as unknown as FormEvent<HTMLFormElement>);
-            }}>جست‌وجو</button>
+            <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void searchStories()}>جست‌وجو</button>
           </div>
           {results.length > 0 && (
             <div className="breaking-candidates">
