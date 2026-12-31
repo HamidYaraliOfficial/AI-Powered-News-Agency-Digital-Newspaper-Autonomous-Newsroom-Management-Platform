@@ -1403,7 +1403,7 @@ def get_published_news(slug: str, db: Session = Depends(get_db)) -> NewsPublicRe
             NewsArticle.published_version_number.is_not(None),
         )
     )
-    if article is None or article.status in {"unpublished", "retracted"}:
+    if article is None or article.status not in PUBLIC_ARTICLE_STATES:
         raise HTTPException(status_code=404, detail="Published article not found")
 
     version = db.scalar(
