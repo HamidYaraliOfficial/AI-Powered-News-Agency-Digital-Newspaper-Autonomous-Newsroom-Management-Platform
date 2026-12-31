@@ -91,12 +91,15 @@ The access JWT is returned in the response body and should be held in applicatio
 - POST /api/news/drafts — create a draft for newsroom roles.
 - PATCH /api/news/{id} — create a new draft version.
 - POST /api/news/{id}/sources — attach a traceable source record.
+- PATCH /api/news/{id}/risk — editor-in-chief/super-admin risk classification while the draft is editable.
 - POST /api/news/{id}/submit — submit only after at least one source is attached.
-- POST /api/news/{id}/decision — approve, request revision or reject.
-- POST /api/news/{id}/publish — publish only the currently approved version.
+- GET /api/news/fact-check/queue and POST /api/news/{id}/fact-check — independent fact-check evidence and decision.
+- GET /api/news/legal-review/queue and POST /api/news/{id}/legal-review — independent legal-area review and clearance/hold.
+- POST /api/news/{id}/decision — approve only after version-bound fact-check and, for sensitive/high-risk stories, legal clearance.
+- POST /api/news/{id}/publish — publish only the currently approved version after all gates pass.
 - GET /api/news/{id}/versions — inspect version history with authorization.
 
-The initial state machine and its limitations are documented in docs/NEWS_WORKFLOW.md. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup. Tip privacy, encryption key handling and public tracking boundaries are documented in docs/TIPS_PRIVACY.md.
+Fact-check and legal-review records are bound to an exact article version. A recorded source URL is not the same as a successful fact-check; sensitive and high-risk stories cannot pass editorial approval or publication without independent legal clearance. See docs/NEWS_WORKFLOW.md for the state machine, roles and limitations. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup. Tip privacy, encryption key handling and public tracking boundaries are documented in docs/TIPS_PRIVACY.md.
 
 ## Security notes
 
@@ -105,7 +108,7 @@ The initial state machine and its limitations are documented in docs/NEWS_WORKFL
 - Keep TIP_PII_ENCRYPTION_KEY and MFA_ENCRYPTION_KEY separate and outside GitHub. The first encrypts confidential tip fields; the second encrypts authenticator secrets. Losing either key without a recovery/rotation plan makes its protected data unreadable.
 - Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, REDIS_URL, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true, MFA_ENCRYPTION_KEY, TIP_PII_ENCRYPTION_KEY and an HTTPS PUBLIC_APP_URL before deployment.
 - MFA, email verification, password reset, distributed rate limiting, initial audit events and session controls are implemented and covered by CI. Full RBAC, broad audit coverage, formal account lockout, PostgreSQL concurrency verification, key rotation and production operational hardening remain open.
-- A source URL being recorded does not prove that its content is accurate. The Fact Checking workflow remains a planned subsystem.
+- A source URL being recorded does not prove that its content is accurate. Fact-check and legal-review workflows record human evidence and decisions; they do not automatically authenticate sources, verify pages or provide legal advice.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
 
 ## Project governance
