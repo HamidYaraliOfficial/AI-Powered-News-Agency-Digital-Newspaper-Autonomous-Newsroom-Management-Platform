@@ -55,7 +55,7 @@ function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString("fa-IR") : "بدون مهلت";
 }
 
-export function AssignmentsBoard() {
+export function AssignmentsBoard({ initialArticleSlug }: { initialArticleSlug?: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -94,6 +94,15 @@ export function AssignmentsBoard() {
         const [capability] = await Promise.all([getAssignmentCapabilities()]);
         if (!active) return;
         setCanAssign(capability.can_assign);
+        if (initialArticleSlug && capability.can_assign) {
+          const candidates = await searchAssignmentArticles(initialArticleSlug);
+          if (!active) return;
+          setArticleQuery(initialArticleSlug);
+          setArticles(candidates);
+          const match = candidates.find((candidate) => candidate.slug === initialArticleSlug);
+          if (match) setSelectedArticle(match);
+          else setMessage("خبر موردنظر برای تخصیص پیدا نشد؛ فهرست نتایج را بررسی کنید.");
+        }
         await reload();
       } catch (error) {
         if (active) {
