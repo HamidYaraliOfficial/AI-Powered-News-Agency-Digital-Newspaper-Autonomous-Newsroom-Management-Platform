@@ -157,9 +157,12 @@ This is the live execution plan for the repository. The original, full Persian r
 ### Phase 10 — Security, quality, performance and resilience
 - [ ] Complete threat model and abuse cases, including IDOR, SSRF, XSS, CSRF and prompt injection.
 - [x] Add transactional audit records for key authentication, editorial and tip-submission actions.
-- [ ] Complete authorization matrix and object-level access tests.
+- [x] Add normalized multi-role assignments, role/permission catalog, expiry/revocation state, admin manager and last-super-admin protection.
+- [x] Add tests for normalized role resolution, expiry/revocation and privilege assignment paths.
+- [ ] Migrate every domain endpoint from role lists to explicit permission checks; complete object/tenant/section scope tests.
 - [ ] Add security scanning, dependency checks and secret scanning.
-- [ ] Add API, UI, integration, concurrency and load tests.
+- [x] Add backend API/integration tests, PostgreSQL migration upgrade/downgrade and concurrent queue claiming tests.
+- [ ] Add browser end-to-end coverage, sustained load tests and production throughput validation.
 - [ ] Add observability, alerting, backup/restore drills and disaster recovery.
 - [ ] Add privacy/data-retention controls and operational audit review.
 - [ ] Verify that news delivery remains functional while AI services are offline.

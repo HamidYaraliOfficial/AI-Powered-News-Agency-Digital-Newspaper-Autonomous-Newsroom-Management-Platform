@@ -60,7 +60,7 @@ The \`PUT\` request requires:
 - a primary role included in that list;
 - an optional timezone-aware expiry timestamp in the future.
 
-Removed assignments are soft-revoked rather than deleted. Regranting a role reactivates its existing assignment record and updates grant metadata; audit events record the before/after role set. The API prevents removal of the last normalized active super administrator and prevents a super administrator from demoting their own primary administrative role.
+Removed assignments are soft-revoked rather than deleted. Regranting a role reactivates its existing assignment record and updates grant metadata; audit events record the before/after role set. This preserves current assignment state, while the audit event stream is the append-oriented record of each grant/revoke cycle. The API prevents removal of the last normalized active super administrator and prevents a super administrator from demoting their own primary administrative role.
 
 The web manager is available at \`/admin/rbac\`. A super administrator can search an account, inspect current/history assignments, select multiple roles, choose a primary role, set an optional expiry and save.
 
