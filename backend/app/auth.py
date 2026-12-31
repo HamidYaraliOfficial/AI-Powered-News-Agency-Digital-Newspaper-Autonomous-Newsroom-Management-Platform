@@ -1,4 +1,6 @@
 import secrets
+import hashlib
+from datetime import datetime, timedelta, timezone
 from datetime import timedelta, timezone
 from uuid import uuid4
 
@@ -10,10 +12,21 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.audit_service import add_audit_event
 from app.rate_limit import enforce_rate_limit
+from app.email_service import EmailDeliveryError, send_email
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import RefreshSession, User, utc_now
-from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, AuthSessionResponse
+from app.models import AuthActionToken, RefreshSession, User, utc_now
+from app.schemas import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+    AuthSessionResponse,
+    EmailVerificationRequest,
+    EmailAddressRequest,
+    PasswordResetRequest,
+    GenericMessageResponse,
+)
 from app.security import (
     create_access_token,
     decode_access_token,
@@ -94,6 +107,81 @@ def _token_response(user: User, session_id: str) -> TokenResponse:
     )
 
 
+
+
+
+def _create_action_token(
+    db: Session,
+    user: User,
+    purpose: str,
+    lifetime: timedelta,
+) -> str:
+    now = utc_now()
+    db.execute(
+        update(AuthActionToken)
+        .where(
+            AuthActionToken.user_id == user.id,
+            AuthActionToken.purpose == purpose,
+            AuthActionToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=now)
+    )
+    raw_token = secrets.token_urlsafe(32)
+    record = AuthActionToken(
+        user_id=user.id,
+        purpose=purpose,
+        token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        expires_at=now + lifetime,
+    )
+    db.add(record)
+    db.flush()
+    return raw_token
+
+
+def _valid_action_token(db: Session, raw_token: str, purpose: str) -> AuthActionToken | None:
+    if not 32 <= len(raw_token) <= 128:
+        return None
+    digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    record = db.scalar(
+        select(AuthActionToken)
+        .where(
+            AuthActionToken.token_digest == digest,
+            AuthActionToken.purpose == purpose,
+        )
+        .with_for_update()
+    )
+    if record is None or record.consumed_at is not None:
+        return None
+    expiry = record.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= utc_now():
+        return None
+    return record
+
+
+def _send_verification_email(user: User, raw_token: str) -> None:
+    verification_url = settings.public_app_url.rstrip("/") + "/verify-email?token=" + raw_token
+    send_email(
+        user.email,
+        "Verify your newsroom account",
+        "Use the following link to verify your email address. This link expires in 24 hours.\\n\\n"
+        + verification_url
+        + "\\n\\nIf you did not create this account, you can ignore this message.",
+    )
+
+
+def _send_password_reset_email(user: User, raw_token: str) -> None:
+    reset_url = settings.public_app_url.rstrip("/") + "/reset-password?token=" + raw_token
+    send_email(
+        user.email,
+        "Reset your newsroom password",
+        "Use the following link to reset your password. This link expires in 30 minutes.\\n\\n"
+        + reset_url
+        + "\\n\\nIf you did not request this change, ignore this message and secure your account.",
+    )
+
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> UserResponse:
     normalized_email = str(payload.email).strip().lower()
@@ -115,6 +203,14 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     )
     db.add(user)
     db.flush()
+    verification_token = None
+    if settings.require_email_verification or settings.smtp_host:
+        verification_token = _create_action_token(
+            db,
+            user,
+            "email_verification",
+            timedelta(hours=24),
+        )
     add_audit_event(
         db,
         action="auth.register",
@@ -125,6 +221,25 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     )
     db.commit()
     db.refresh(user)
+    if verification_token:
+        try:
+            _send_verification_email(user, verification_token)
+        except EmailDeliveryError:
+            add_audit_event(
+                db,
+                action="auth.email_delivery_failed",
+                resource_type="user",
+                resource_id=user.id,
+                actor_user_id=user.id,
+                outcome="failure",
+                metadata={"purpose": "email_verification"},
+                request_id=getattr(request.state, "request_id", None),
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Verification email could not be delivered. Request a new verification email.",
+            )
     return UserResponse.model_validate(user)
 
 
@@ -153,6 +268,23 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         window_seconds=900,
     )
     user = db.scalar(select(User).where(User.email == normalized_email))
+    if user is not None and user.is_active and settings.require_email_verification and not user.email_verified:
+        add_audit_event(
+            db,
+            action="auth.login_blocked_unverified",
+            resource_type="user",
+            resource_id=user.id,
+            actor_user_id=user.id,
+            outcome="denied",
+            metadata={"reason": "email_not_verified"},
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification is required before signing in",
+        )
+
     if user is None or not verify_password(payload.password, user.password_hash) or not user.is_active:
         add_audit_event(
             db,
@@ -287,6 +419,152 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
     return response
 
 
+
+
+
+
+
+@router.post("/verify-email", response_model=GenericMessageResponse)
+def verify_email(
+    payload: EmailVerificationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> GenericMessageResponse:
+    enforce_rate_limit(request, "auth:verify-email", limit=10 if settings.app_env == "production" else 1000, window_seconds=900)
+    token_record = _valid_action_token(db, payload.token, "email_verification")
+    if token_record is None:
+        raise HTTPException(status_code=400, detail="Verification token is invalid or expired")
+    user = db.get(User, token_record.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Verification token is invalid or expired")
+    token_record.consumed_at = utc_now()
+    user.email_verified = True
+    add_audit_event(
+        db,
+        action="auth.email_verified",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return GenericMessageResponse(message="Email address verified. You can now sign in.")
+
+
+@router.post("/verification/resend", response_model=GenericMessageResponse)
+def resend_verification(
+    payload: EmailAddressRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> GenericMessageResponse:
+    enforce_rate_limit(request, "auth:verification-resend", limit=5 if settings.app_env == "production" else 1000, window_seconds=3600)
+    normalized_email = str(payload.email).strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized_email))
+    token = None
+    if user is not None and user.is_active and not user.email_verified and settings.smtp_host:
+        token = _create_action_token(db, user, "email_verification", timedelta(hours=24))
+        add_audit_event(
+            db,
+            action="auth.email_verification_resent",
+            resource_type="user",
+            resource_id=user.id,
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        try:
+            _send_verification_email(user, token)
+        except EmailDeliveryError:
+            add_audit_event(
+                db,
+                action="auth.email_delivery_failed",
+                resource_type="user",
+                resource_id=user.id,
+                actor_user_id=user.id,
+                outcome="failure",
+                metadata={"purpose": "email_verification"},
+                request_id=getattr(request.state, "request_id", None),
+            )
+            db.commit()
+    return GenericMessageResponse(
+        message="If the account requires verification, a verification email will be sent."
+    )
+
+
+@router.post("/password/forgot", response_model=GenericMessageResponse)
+def request_password_reset(
+    payload: EmailAddressRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> GenericMessageResponse:
+    enforce_rate_limit(request, "auth:password-forgot", limit=5 if settings.app_env == "production" else 1000, window_seconds=3600)
+    normalized_email = str(payload.email).strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized_email))
+    if user is not None and user.is_active and settings.smtp_host:
+        token = _create_action_token(db, user, "password_reset", timedelta(minutes=30))
+        add_audit_event(
+            db,
+            action="auth.password_reset_requested",
+            resource_type="user",
+            resource_id=user.id,
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        try:
+            _send_password_reset_email(user, token)
+        except EmailDeliveryError:
+            add_audit_event(
+                db,
+                action="auth.email_delivery_failed",
+                resource_type="user",
+                resource_id=user.id,
+                actor_user_id=user.id,
+                outcome="failure",
+                metadata={"purpose": "password_reset"},
+                request_id=getattr(request.state, "request_id", None),
+            )
+            db.commit()
+    return GenericMessageResponse(
+        message="If an account exists for this address, password reset instructions will be sent."
+    )
+
+
+@router.post("/password/reset", response_model=GenericMessageResponse)
+def reset_password(
+    payload: PasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> GenericMessageResponse:
+    enforce_rate_limit(request, "auth:password-reset", limit=10 if settings.app_env == "production" else 1000, window_seconds=3600)
+    token_record = _valid_action_token(db, payload.token, "password_reset")
+    if token_record is None:
+        raise HTTPException(status_code=400, detail="Password reset token is invalid or expired")
+    user = db.get(User, token_record.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="Password reset token is invalid or expired")
+
+    token_record.consumed_at = utc_now()
+    user.password_hash = hash_password(payload.new_password)
+    revoked_at = utc_now()
+    db.execute(
+        update(RefreshSession)
+        .where(
+            RefreshSession.user_id == user.id,
+            RefreshSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=revoked_at)
+    )
+    add_audit_event(
+        db,
+        action="auth.password_reset_completed",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return GenericMessageResponse(message="Password reset successfully. Sign in with your new password.")
 
 
 @router.get("/sessions", response_model=list[AuthSessionResponse])
