@@ -86,7 +86,6 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news — published stories only.
 - GET /api/news/{slug} — published article detail with a public correction banner when applicable.
 - GET /api/news/public-notice/{slug} — safe public correction/withdrawal/retraction notice; internal notes are not disclosed.
-- GET /api/news/categories — active categories.
 - GET /api/news/search — case-insensitive published-version search with category/year/month filters and pagination.
 - GET /api/news/archive — published article counts grouped by year/month.
 - GET /api/account/saved-news, GET /api/account/saved-news/{slug}/status, POST/DELETE /api/account/saved-news/{slug} — private per-user reading list.
@@ -94,6 +93,9 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news/sitemap — compact paginated slugs and publication dates for sitemap generation.
 - Public SEO routes: /sitemap.xml, /robots.txt and /rss.xml.
 - GET /api/news/categories — active public category catalogue, including parent links, image URL and SEO metadata.
+- GET /api/news/categories/staff — editor-in-chief/super-admin search for eligible section editors and newsroom administrators.
+- GET /api/homepage/public — scheduled public homepage layout and published stories only.
+- GET /api/homepage/layout, PUT /api/homepage/layout — authorized editorial homepage layout read/update, including section order, visibility, time windows, theme, categories, curated published stories and breaking priority. Admin UI: /admin/homepage. See docs/HOMEPAGE_COMPOSER.md.
 - GET /api/news/categories/manage — full category catalogue for editor-in-chief/super-admin.
 - POST /api/news/categories, PATCH /api/news/categories/{id}, DELETE /api/news/categories/{id} — create, update and soft-deactivate categories; supports parent/child hierarchy, image URL, section owner and SEO fields. Parent cycles and deactivation with active children are rejected. The admin interface is /admin/categories. See docs/CATEGORY_MANAGEMENT.md.
 - POST/GET /api/news/{id}/assignments — create/list assignments for a story (requires news.assign).

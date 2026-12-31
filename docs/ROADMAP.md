@@ -197,11 +197,16 @@ This is the live execution plan for the repository. The original, full Persian r
 These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They extend the original delivery scope; they do not replace or simplify any earlier newsroom, CMS, security, SEO, editorial or AI requirements.
 
 ### Section 36 — Complete newsroom operations
-- [ ] 36.1 Build an unlimited hierarchical category manager with image, description, section owner, URL/slug and SEO metadata.
-  - [x] Backend foundation: parent/child hierarchy, image URL, section owner, SEO fields, create/list/update/deactivate API, cycle guards and audit events; migration seeds the 19 default Persian categories.
-  - [x] Initial Next.js administration page at /admin/categories with create/edit/soft-deactivate form and role-gated newsroom navigation.
-  - [ ] Re-run API and migration tests after the partial-update validation fix; complete UI usability, category landing/SEO metadata integration and acceptance.
+- [x] 36.1 Build an unlimited hierarchical category manager with image, description, section owner, URL/slug and SEO metadata.
+  - [x] Backend model and migration: arbitrary parent/child depth, image URL, active section owner, SEO title/description, create/list/update/soft-deactivate API, cycle guards, audit events and 19 seeded Persian categories.
+  - [x] Management page at /admin/categories with create/edit/reorder metadata/deactivate controls, eligible staff search and backend-enforced role validation.
+  - [x] Public category pages consume SEO title/description, Open Graph/Twitter image metadata and child-category navigation.
+  - [x] API and migration checks passed on CI, including the partial-update regression test.
 - [ ] 36.2 Build a database-driven homepage composer: lead story, breaking banner, featured stories, reorderable/hidden sections, per-section story limits, display windows and theme selection.
+  - [x] Relational settings/sections model, migration, seeded layout, role-protected read/update API, date/visibility/story validation, audit event and published-only public response.
+  - [x] Management page at /admin/homepage supports layout theme, section creation/removal/reordering, visibility, story limits, category, curated story search, time windows and breaking priority.
+  - [x] Public homepage renders the configured lead/featured/content sections and theme; breaking ticker requires an explicitly selected published story.
+  - [ ] Complete current CI run and browser-level responsive/accessibility acceptance.
 - [ ] 36.3 Extend archive/search to title, body, author, category, tag, date, content type and publication status, with suggestions, typo tolerance, pagination and sorting.
 - [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
 - [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.

@@ -4,7 +4,7 @@
 
 The category management slice extends the existing `news_categories` table without replacing article/category relationships. Article records continue to reference one category through `news_articles.category_id`. Existing category IDs and slugs remain stable during the migration.
 
-The implementation adds hierarchical categories, image metadata, a responsible section owner, SEO fields, administrative CRUD endpoints, soft deactivation, audit events and an initial Persian category catalogue. The first Next.js administration screen is available at `/admin/categories`.
+The implementation adds hierarchical categories, image metadata, an eligible newsroom section owner, SEO fields, administrative CRUD endpoints, soft deactivation, audit events, an initial Persian category catalogue and public category-page metadata/child navigation. The Next.js administration screen is available at `/admin/categories`. Its automated API/migration checks and Frontend build have passed CI.
 
 ## Data model
 
@@ -19,7 +19,7 @@ Migration: `backend/migrations/versions/0022_category_management.py`.
 | `seo_description` | Optional SEO description (max 320 characters) |
 | `updated_at` | Last category metadata update |
 
-`DELETE` is a soft deactivation. Historical article references are preserved. A category with active children cannot be deactivated until those children are moved or deactivated. The API rejects parent cycles. A parent must exist and be active; a responsible user must exist and be active.
+`DELETE` is a soft deactivation. Historical article references are preserved. A category with active children cannot be deactivated until those children are moved or deactivated. The API rejects parent cycles. A parent must exist and be active; a responsible user must be active and have the section-editor, editor-in-chief or super-admin role. Authorized managers can search eligible staff by email through `GET /api/news/categories/staff?query=...`.
 
 ## Seed catalogue
 
