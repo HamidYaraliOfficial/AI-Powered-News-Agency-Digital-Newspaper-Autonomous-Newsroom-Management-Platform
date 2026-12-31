@@ -638,3 +638,40 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 700px) {
   .newsletter-signup { grid-template-columns: minmax(0, 1fr); padding: 19px; gap: 14px; }
 }
+
+
+.editorial-source-governance-list { display: flex; flex-direction: column; gap: 12px; }
+.editorial-source-governance-card { padding: 14px; border: 1px solid var(--line); background: white; }
+.editorial-source-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.editorial-source-heading > div:first-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.editorial-source-heading a, .editorial-source-heading strong { color: var(--ink); font-family: var(--font-serif); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.editorial-source-heading small { color: var(--muted); font-size: 9px; }
+.editorial-source-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.editorial-source-badges span { padding: 4px 7px; border: 1px solid var(--line); color: var(--muted); font-size: 8px; }
+.editorial-source-badges .source-disputed, .editorial-source-badges .source-unavailable { color: #a53d34; border-color: #d3a29d; }
+.editorial-source-badges .source-active { color: #355f43; border-color: #9ab4a1; }
+.editorial-source-governance-card > p { color: var(--muted); font-size: 10px; line-height: 1.8; }
+.source-review-summary { padding-top: 8px; border-top: 1px solid var(--line); }
+.source-review-history { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; }
+.source-review-history article { padding: 9px; background: #f7f5ef; display: flex; flex-direction: column; gap: 5px; }
+.source-review-history article strong { font-size: 10px; }
+.source-review-history article small, .source-review-history article code { color: var(--muted); font-size: 8px; overflow-wrap: anywhere; }
+.source-governance-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.source-governance-actions > button, .source-governance-button-row button {
+  padding: 8px 11px; border: 1px solid var(--line); background: white; color: var(--ink);
+  font: inherit; font-size: 9px; cursor: pointer;
+}
+.source-governance-form { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--line); background: #fbfaf6; }
+.source-governance-form h4 { margin: 0; font-size: 11px; }
+.source-governance-form label { display: flex; flex-direction: column; gap: 5px; color: var(--ink); font-size: 9px; font-weight: 700; }
+.source-governance-form textarea, .source-governance-form select {
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 0;
+  background: white; color: var(--ink); font: inherit; font-size: 10px; line-height: 1.8;
+}
+.source-governance-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.source-governance-button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 620px) {
+  .editorial-source-heading { flex-direction: column; }
+  .editorial-source-badges { justify-content: flex-start; }
+  .source-governance-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
