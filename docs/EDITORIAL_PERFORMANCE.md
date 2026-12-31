@@ -6,6 +6,20 @@
 
 Allowed windows are 7–90 days. The admin interface is `/admin/performance`. API access is restricted to `editor_in_chief` and `super_admin`; the frontend navigation is only a convenience, and server-side role checks are authoritative.
 
+### Immutable report snapshots
+
+The manager can preserve a point-in-time copy of the current aggregate report:
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/performance/snapshots?days=30` | Calculate and save a 7/30/90-day report snapshot |
+| GET | `/api/performance/snapshots?limit=20` | List recent snapshot metadata |
+| GET | `/api/performance/snapshots/{snapshot_id}` | Retrieve and verify a saved snapshot |
+
+A snapshot contains the full JSON report, window start, generation time, creator ID and SHA-256 digest. The digest is calculated over canonical UTF-8 JSON (sorted keys, compact separators) and verified every time a snapshot is loaded. A mismatch fails closed with HTTP 409. Creation is audit-logged. There are deliberately no update/delete endpoints: a saved report is append-only and cannot be silently rewritten when live articles, assignments or AI tasks later change.
+
+The dashboard can save the currently selected reporting window and reopen a previously captured version. Snapshot creation is currently an explicit manager action; automatic nightly scheduling, retention policy and export are separate operational work and are not implied by this endpoint.
+
 The response contains four domains:
 
 - Editorial totals and publication flow.
