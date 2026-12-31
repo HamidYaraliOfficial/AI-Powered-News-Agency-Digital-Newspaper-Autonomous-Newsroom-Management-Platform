@@ -10,7 +10,7 @@
     "test:auth": "node --test tests/auth-refresh.test.cjs"
   },
   "dependencies": {
-    "next": "15.5.31",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
