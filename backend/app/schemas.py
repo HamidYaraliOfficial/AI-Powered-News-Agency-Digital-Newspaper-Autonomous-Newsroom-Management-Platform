@@ -474,3 +474,76 @@ class AIUsageSummaryResponse(BaseModel):
     estimated_cost_today_usd: float
     requests_this_month: int
     estimated_cost_this_month_usd: float
+
+
+
+class AIAgentTaskCreate(BaseModel):
+    agent_slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    task_type: Literal[
+        "draft",
+        "copy_edit",
+        "summarize",
+        "headline_suggestions",
+        "claim_extraction",
+        "seo",
+    ]
+    content: str = Field(min_length=1, max_length=30000)
+    instruction: str | None = Field(default=None, max_length=2000)
+
+
+class AIAgentTaskSummaryResponse(BaseModel):
+    id: str
+    correlation_id: str
+    agent_slug: str
+    task_type: str
+    status: str
+    requires_human_review: bool
+    attempts: int
+    input_digest: str
+    output_digest: str | None
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class AIAgentRunResponse(BaseModel):
+    id: str
+    attempt_number: int
+    provider_id: str | None
+    model_id: str | None
+    status: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int | None
+    error_code: str | None
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class AIAgentTaskDetailResponse(AIAgentTaskSummaryResponse):
+    input_text: str
+    output_text: str | None
+    runs: list[AIAgentRunResponse]
+
+
+class AIAgentDefinitionResponse(BaseModel):
+    id: str
+    slug: str
+    display_name: str
+    description: str
+    supported_tasks: list[str]
+    allowed_roles: list[str]
+    allowed_tools: list[str]
+    enabled: bool
+    prompt_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AIAgentDefinitionUpdate(BaseModel):
+    enabled: bool
+
+
+class AIAgentTaskCreateResponse(AIAgentTaskSummaryResponse):
+    message: str
