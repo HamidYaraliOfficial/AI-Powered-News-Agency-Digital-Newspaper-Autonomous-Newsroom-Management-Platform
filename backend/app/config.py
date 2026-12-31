@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     tip_pii_encryption_key: str = ""
     mfa_encryption_key: str = ""
     ai_provider_encryption_key: str = ""
+    ai_task_encryption_key: str = ""
     redis_url: str | None = None
     require_email_verification: bool = False
     smtp_host: str | None = None
@@ -54,6 +55,8 @@ class Settings(BaseSettings):
                 raise ValueError("MFA_ENCRYPTION_KEY is required in production.")
             if not self.ai_provider_encryption_key:
                 raise ValueError("AI_PROVIDER_ENCRYPTION_KEY is required in production.")
+            if not self.ai_task_encryption_key:
+                raise ValueError("AI_TASK_ENCRYPTION_KEY is required in production.")
             if not self.redis_url:
                 raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
             if not self.require_email_verification:
@@ -69,6 +72,7 @@ class Settings(BaseSettings):
             ("TIP_PII_ENCRYPTION_KEY", self.tip_pii_encryption_key),
             ("MFA_ENCRYPTION_KEY", self.mfa_encryption_key),
             ("AI_PROVIDER_ENCRYPTION_KEY", self.ai_provider_encryption_key),
+            ("AI_TASK_ENCRYPTION_KEY", self.ai_task_encryption_key),
         ):
             if key_value:
                 try:

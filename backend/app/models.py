@@ -447,3 +447,90 @@ class AIUsageRecord(Base):
     latency_ms: Mapped[int | None] = mapped_column(nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+
+class AIAgentDefinition(Base):
+    __tablename__ = "ai_agent_definitions"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_ai_agent_definition_slug"),
+        CheckConstraint("prompt_version > 0", name="ck_ai_agent_prompt_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    system_prompt_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    supported_tasks: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_roles: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_tools: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    prompt_version: Mapped[int] = mapped_column(default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class AIAgentTask(Base):
+    __tablename__ = "ai_agent_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'completed', 'failed', 'cancelled')",
+            name="ck_ai_agent_task_status",
+        ),
+        CheckConstraint("autonomy_level BETWEEN 0 AND 5", name="ck_ai_agent_task_autonomy"),
+        CheckConstraint("attempts >= 0", name="ck_ai_agent_task_attempts"),
+        Index("ix_ai_agent_tasks_owner_status", "requested_by_user_id", "status"),
+        Index("ix_ai_agent_tasks_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    correlation_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=lambda: str(uuid4()))
+    agent_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_definitions.id", ondelete="RESTRICT"), nullable=False)
+    requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    task_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
+    input_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    input_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    output_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    output_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requires_human_review: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    autonomy_level: Mapped[int] = mapped_column(default=1, nullable=False)
+    attempts: Mapped[int] = mapped_column(default=0, nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    runs: Mapped[list["AIAgentRun"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", order_by="AIAgentRun.attempt_number"
+    )
+
+
+class AIAgentRun(Base):
+    __tablename__ = "ai_agent_runs"
+    __table_args__ = (
+        UniqueConstraint("task_id", "attempt_number", name="uq_ai_agent_run_attempt"),
+        CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed')",
+            name="ck_ai_agent_run_status",
+        ),
+        CheckConstraint("attempt_number > 0", name="ck_ai_agent_run_attempt"),
+        CheckConstraint("input_tokens >= 0 AND output_tokens >= 0", name="ck_ai_agent_run_tokens"),
+        Index("ix_ai_agent_runs_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    task_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_tasks.id", ondelete="CASCADE"), nullable=False)
+    attempt_number: Mapped[int] = mapped_column(nullable=False)
+    provider_id: Mapped[str | None] = mapped_column(ForeignKey("ai_providers.id", ondelete="SET NULL"), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(default=0, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(default=0, nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    task: Mapped["AIAgentTask"] = relationship(back_populates="runs")
