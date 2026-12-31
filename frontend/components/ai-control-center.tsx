@@ -6,6 +6,7 @@ import {
   AIAgentWorkflowDefinitionDto,
   AIAgentWorkflowNodeInput,
   AIAgentWorkflowRunDto,
+  AIAgentTaskDto,
   AIModelCreatePayload,
   AIModelDto,
   AIProviderCreatePayload,
@@ -22,6 +23,7 @@ import {
   getAIProviders,
   getAIGatewayPolicy,
   getAIUsageSummary,
+  getAIAgentTasks,
   getOperationsWorkerHealth,
   getMyRoles,
   refreshAccessToken,
@@ -42,6 +44,10 @@ import {
   updateAIAgentWorkflowDefinition,
   startAIAgentWorkflowRun,
   cancelAIAgentWorkflowRun,
+  executeAIAgentTask,
+  cancelAIAgentTask,
+  retryAIAgentTask,
+  requestStopAIAgentTask,
 } from "@/lib/api";
 
 const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
@@ -65,6 +71,7 @@ export function AIControlCenter() {
   const [agents, setAgents] = useState<AIAgentDefinitionDto[]>([]);
   const [workflows, setWorkflows] = useState<AIAgentWorkflowDefinitionDto[]>([]);
   const [workflowRuns, setWorkflowRuns] = useState<AIAgentWorkflowRunDto[]>([]);
+  const [tasks, setTasks] = useState<AIAgentTaskDto[]>([]);
   const [workflowSlug, setWorkflowSlug] = useState("");
   const [workflowName, setWorkflowName] = useState("");
   const [workflowDescription, setWorkflowDescription] = useState("");
@@ -114,7 +121,7 @@ export function AIControlCenter() {
 
 
   async function loadAll() {
-    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus, workflowRows, workflowRunRows] = await Promise.all([
+    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus, workflowRows, workflowRunRows, taskRows] = await Promise.all([
       getAIProviders(),
       getAIModels(),
       getAIGatewayPolicy(),
@@ -123,6 +130,7 @@ export function AIControlCenter() {
       getOperationsWorkerHealth(),
       getAIAgentWorkflowDefinitions(),
       getAIAgentWorkflowRuns(),
+      getAIAgentTasks(),
     ]);
     setProviders(providerRows);
     setModels(modelRows);
@@ -133,6 +141,7 @@ export function AIControlCenter() {
     setWorkerHealth(workerStatus);
     setWorkflows(workflowRows);
     setWorkflowRuns(workflowRunRows);
+    setTasks(taskRows);
     if (!selectedWorkflowSlug && workflowRows[0]) setSelectedWorkflowSlug(workflowRows[0].slug);
     if (!modelProviderId && providerRows[0]) setModelProviderId(providerRows[0].id);
   }
@@ -738,6 +747,51 @@ export function AIControlCenter() {
             ))}
             {workflowRuns.length === 0 && <p className="news-empty">هنوز Workflow اجرا نشده است.</p>}
           </div>
+        </div>
+      </section>
+
+      <section className="newsroom-panel" aria-labelledby="ai-task-operations-title">
+        <div className="newsroom-panel-heading">
+          <div><span className="eyebrow">Task operations · Audit-aware controls</span><h2 id="ai-task-operations-title">مدیریت وظایف عامل‌ها</h2></div>
+          <span className="newsroom-count">{tasks.length} وظیفه</span>
+        </div>
+        <p className="tip-privacy-note">
+          مدیر می‌تواند Task صف‌شده را اجرا یا لغو کند، برای Task در حال اجرا درخواست توقف همکارانه ثبت کند و Task ناموفق مستقل را با حفظ تاریخچه دوباره در صف بگذارد. Taskهای متصل به DAG فقط از مسیر مدیریت Workflow قابل کنترل مجدد هستند.
+        </p>
+        <div className="ai-agent-admin-list">
+          {tasks.map((task) => (
+            <article key={task.id} className="ai-agent-admin-item">
+              <div>
+                <span className={task.status === "completed" ? "session-active" : task.status === "failed" || task.status === "cancelled" ? "session-revoked" : "newsroom-count"}>
+                  {task.status}{task.stop_requested_at ? " · توقف درخواست شده" : ""}
+                </span>
+                <h3>{task.agent_slug} · {task.task_type}</h3>
+                <small dir="ltr">{task.id} · تلاش مدل: {formatNumber(task.attempts)}</small>
+                <small>ایجاد: {new Date(task.created_at).toLocaleString("fa-IR")}</small>
+                {task.error_code && <small>خطا: {task.error_code}</small>}
+                {task.retry_of_task_id && <small dir="ltr">Retry root: {task.retry_of_task_id}</small>}
+                {task.status === "completed" && <small>خروجی نیازمند بازبینی انسانی · وضعیت بازبینی: {task.review_status ?? "pending"}</small>}
+              </div>
+              <div className="ai-agent-row-actions">
+                {task.status === "queued" && (
+                  <>
+                    <button type="button" disabled={busy} onClick={() => void runAction(() => executeAIAgentTask(task.id), "اجرای Task درخواست شد.")}>اجرای دستی</button>
+                    <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void runAction(() => cancelAIAgentTask(task.id), "Task صف‌شده لغو شد.")}>لغو</button>
+                  </>
+                )}
+                {task.status === "running" && !task.stop_requested_at && (
+                  <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void runAction(
+                    () => requestStopAIAgentTask(task.id, "درخواست توقف توسط مدیر از Autonomous Newsroom Control Center."),
+                    "درخواست توقف Task ثبت شد؛ پاسخ دیررس ارائه‌دهنده دور ریخته می‌شود.",
+                  )}>درخواست توقف</button>
+                )}
+                {task.status === "failed" && (
+                  <button type="button" disabled={busy} onClick={() => void runAction(() => retryAIAgentTask(task.id), "Task جدید و مرتبط در صف اجرا قرار گرفت.")}>اجرای مجدد</button>
+                )}
+              </div>
+            </article>
+          ))}
+          {tasks.length === 0 && <p className="news-empty">هنوز وظیفهٔ AI ثبت نشده است.</p>}
         </div>
       </section>
 
