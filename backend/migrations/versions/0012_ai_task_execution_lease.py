@@ -25,4 +25,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_ai_agent_tasks_status_lease", table_name="ai_agent_tasks")
-    op.drop_column("lease_expires_at")
+    op.drop_column("ai_agent_tasks", "lease_expires_at")
