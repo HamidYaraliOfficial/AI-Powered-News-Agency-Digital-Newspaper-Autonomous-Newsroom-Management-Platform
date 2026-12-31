@@ -61,7 +61,39 @@ class NewsSourceCreate(BaseModel):
         "official", "news_agency", "independent_media", "academic",
         "public_database", "document", "interview", "eyewitness", "other"
     ] = "other"
+    confidentiality_level: Literal["public", "confidential", "anonymous"] = "public"
     note: str | None = Field(default=None, max_length=5000)
+
+
+class NewsSourceReviewRequest(BaseModel):
+    decision: Literal["verified", "disputed", "needs_more_evidence", "unavailable"]
+    review_method: Literal[
+        "primary_document",
+        "official_record",
+        "direct_contact",
+        "cross_source_corroboration",
+        "archived_copy",
+        "other",
+    ]
+    evidence_note: str = Field(min_length=30, max_length=10000)
+    evidence_digest: str | None = Field(default=None, min_length=64, max_length=64, pattern=r"^[a-fA-F0-9]{64}$")
+
+
+class NewsSourceLifecycleUpdate(BaseModel):
+    lifecycle_status: Literal["active", "disputed", "unavailable", "archived", "superseded"]
+    reason: str = Field(min_length=20, max_length=3000)
+
+
+class NewsSourceReviewResponse(BaseModel):
+    id: str
+    source_id: str
+    version_number: int
+    reviewer_user_id: str | None
+    decision: str
+    review_method: str
+    evidence_note: str | None
+    evidence_digest: str | None
+    created_at: datetime
 
 
 class EditorialDecisionRequest(BaseModel):
@@ -214,10 +246,14 @@ class NewsSourceResponse(BaseModel):
     id: str
     version_number: int
     title: str
-    url: HttpUrl
+    url: HttpUrl | None
     source_type: str
     note: str | None
-    created_by_user_id: str
+    created_by_user_id: str | None
+    confidentiality_level: str
+    lifecycle_status: str
+    is_redacted: bool
+    latest_review_decision: str | None
     created_at: datetime
 
 
@@ -234,6 +270,7 @@ class NewsEditorialDetailResponse(BaseModel):
     article: NewsDraftResponse
     versions: list[NewsVersionResponse]
     sources: list[NewsSourceResponse]
+    source_reviews: list[NewsSourceReviewResponse] = Field(default_factory=list)
     approvals: list[NewsApprovalResponse]
     fact_checks: list["NewsFactCheckResponse"] = Field(default_factory=list)
     legal_reviews: list["NewsLegalReviewResponse"] = Field(default_factory=list)
