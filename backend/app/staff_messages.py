@@ -108,6 +108,7 @@ def _message_response(db: Session, item: StaffMessage) -> StaffMessageResponse:
 
 @router.get("/staff", response_model=list[StaffDirectoryCandidate])
 def list_staff_directory(
+    request: Request,
     limit: int = Query(default=100, ge=1, le=200),
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(STAFF_PERMISSION)),
