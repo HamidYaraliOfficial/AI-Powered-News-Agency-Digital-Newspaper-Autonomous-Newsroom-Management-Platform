@@ -51,8 +51,23 @@ A separate `newsletter-worker` service performs delivery. The worker:
 
 The worker never creates or activates subscriptions. The public subscribe route still requires explicit consent and an email confirmation. Production must configure SMTP and the dedicated newsletter encryption key. Do not copy production keys into repository files.
 
-### Delivery semantics and limitations
+### Delivery semantics, ambiguous SMTP outcomes and manager review
 
-The database queue is idempotent for a campaign/subscriber/period. SMTP delivery is an external side effect outside the database transaction; an ambiguous network timeout can occur after the provider accepted a message but before the worker records success. Therefore exactly-once email delivery cannot be guaranteed by SMTP alone. The worker uses leases and bounded retries, giving recoverable at-least-once delivery with a small duplicate risk under ambiguous provider failures. A provider with idempotency support or a transactional email outbox adapter is a future hardening step.
+The database queue is idempotent for a campaign/subscriber/period, but SMTP is an external side effect outside the database transaction. A timeout or disconnect can happen after the remote server accepted the message but before the worker receives the final response or persists success. SMTP alone cannot guarantee exactly-once delivery.
+
+The worker now distinguishes three outcomes:
+
+- **Sent:** SMTP returned success; the delivery is marked `sent`.
+- **Not sent:** failure occurred before message submission (for example connection, TLS or authentication), or the SMTP server explicitly rejected the recipient before accepting DATA. These failures use the existing bounded exponential retry policy.
+- **Unknown:** a timeout/disconnect occurred after message submission began, or a worker lease expired while a delivery was in `sending`. The row is moved to `delivery_unknown`, the campaign moves to `needs_review` for one-off campaigns, and automatic retries stop.
+
+The authorized campaign manager can inspect deliveries at `GET /api/newsletter/campaigns/{id}/deliveries` and resolve an uncertain delivery at `POST /api/newsletter/campaigns/{id}/deliveries/{delivery_id}/resolve`. The decision must include an audit reason:
+
+- `mark_sent`: record that the message was delivered; no retry is queued.
+- `confirm_not_sent_retry`: explicitly confirm that the recipient did not receive the message and return the delivery to the pending queue. The UI requires a second confirmation before this choice is submitted.
+
+The delivery API never returns subscriber email addresses or encrypted tokens. Audit events record the actor, delivery, decision, reason length and resulting state, not the recipient's PII or the raw SMTP error. A delivery whose status is unknown is never automatically resent after a worker crash or ambiguous SMTP response.
+
+This reduces duplicate risk by failing closed, but it does not create exactly-once guarantees: an administrator can make an incorrect decision, and an SMTP provider does not expose a universal idempotency key. A provider API with durable idempotency keys remains the recommended path for stronger delivery guarantees.
 
 This slice is text-only. It does not implement file attachments, end-to-end encryption, retention/export UI, group moderation, read receipts beyond last-read time, or real-provider deliverability testing.
