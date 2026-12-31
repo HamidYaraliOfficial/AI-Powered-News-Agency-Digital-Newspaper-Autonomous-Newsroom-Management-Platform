@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getServerNewsCategories, getServerPublishedNews, getSiteUrl } from "@/lib/public-server";
+import { getServerNewsCategories, getServerSitemapEntries, getSiteUrl } from "@/lib/public-server";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getSiteUrl();
@@ -11,7 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const [articles, categories] = await Promise.all([
-      getServerPublishedNews(1000),
+      getServerSitemapEntries(50000),
       getServerNewsCategories(),
     ]);
     for (const article of articles) {
