@@ -174,12 +174,24 @@ def _campaign_body(db: Session, campaign: NewsletterCampaign, period_key: str, n
 
 
 def _finalize_one_time_campaign_if_idle(db: Session, campaign: NewsletterCampaign) -> None:
-    if campaign.cadence != "once" or campaign.status != "sending":
+    if campaign.cadence != "once":
         return
 
-    # Tests and some worker sessions deliberately disable autoflush; make sure
-    # the delivery transition is visible to the aggregate status queries below.
+    # Serialize campaign finalization across worker replicas. Without the parent
+    # row lock, two workers completing the final deliveries at the same time
+    # could both observe the other's uncommitted "sending" row and leave the
+    # campaign permanently stuck in the sending state.
     db.flush()
+    locked_campaign = db.scalar(
+        select(NewsletterCampaign)
+        .where(NewsletterCampaign.id == campaign.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked_campaign is None or locked_campaign.cadence != "once" or locked_campaign.status != "sending":
+        return
+    campaign = locked_campaign
+
     outstanding = int(db.scalar(
         select(func.count(NewsletterCampaignDelivery.id)).where(
             NewsletterCampaignDelivery.campaign_id == campaign.id,
