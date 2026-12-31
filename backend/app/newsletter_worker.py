@@ -173,6 +173,42 @@ def _campaign_body(db: Session, campaign: NewsletterCampaign, period_key: str, n
     return "\n".join(lines)
 
 
+def _finalize_one_time_campaign_if_idle(db: Session, campaign: NewsletterCampaign) -> None:
+    if campaign.cadence != "once" or campaign.status != "sending":
+        return
+
+    outstanding = int(db.scalar(
+        select(func.count(NewsletterCampaignDelivery.id)).where(
+            NewsletterCampaignDelivery.campaign_id == campaign.id,
+            or_(
+                NewsletterCampaignDelivery.status.in_(("pending", "sending")),
+                and_(
+                    NewsletterCampaignDelivery.status == "failed",
+                    NewsletterCampaignDelivery.next_attempt_at.is_not(None),
+                ),
+            ),
+        )
+    ) or 0)
+    if outstanding:
+        return
+
+    unknown = int(db.scalar(
+        select(func.count(NewsletterCampaignDelivery.id)).where(
+            NewsletterCampaignDelivery.campaign_id == campaign.id,
+            NewsletterCampaignDelivery.status == "delivery_unknown",
+        )
+    ) or 0)
+    failed = int(db.scalar(
+        select(func.count(NewsletterCampaignDelivery.id)).where(
+            NewsletterCampaignDelivery.campaign_id == campaign.id,
+            NewsletterCampaignDelivery.status == "failed",
+        )
+    ) or 0)
+    campaign.status = "needs_review" if unknown else ("failed" if failed else "sent")
+    campaign.last_sent_at = campaign.last_sent_at or utc_now()
+    campaign.updated_at = utc_now()
+
+
 def deliver_one_due(
     session_factory: Callable = SessionLocal,
     *,
@@ -194,12 +230,38 @@ def deliver_one_due(
         NewsletterCampaignDelivery.lease_until <= current,
     )
     with session_factory() as db:
+        # A worker may have died before or after the remote SMTP server accepted
+        # the message. An expired sending lease is therefore not safe to retry.
+        expired = db.scalar(
+            select(NewsletterCampaignDelivery)
+            .join(NewsletterCampaign, NewsletterCampaign.id == NewsletterCampaignDelivery.campaign_id)
+            .where(
+                expired_lease,
+                NewsletterCampaign.status.in_(("scheduled", "sending")),
+            )
+            .order_by(NewsletterCampaignDelivery.created_at.asc(), NewsletterCampaignDelivery.id.asc())
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        if expired is not None:
+            expired.status = "delivery_unknown"
+            expired.lease_until = None
+            expired.next_attempt_at = None
+            expired.last_error_code = "worker_lease_expired_after_claim"
+            expired.updated_at = current
+            campaign = db.get(NewsletterCampaign, expired.campaign_id)
+            if campaign is not None:
+                _finalize_one_time_campaign_if_idle(db, campaign)
+            db.commit()
+            logger.warning("newsletter delivery %s moved to manual review after lease expiry", expired.id)
+            return True
+
         delivery = db.scalar(
             select(NewsletterCampaignDelivery)
             .join(NewsletterCampaign, NewsletterCampaign.id == NewsletterCampaignDelivery.campaign_id)
             .join(NewsletterSubscription, NewsletterSubscription.id == NewsletterCampaignDelivery.subscription_id)
             .where(
-                or_(due_pending, due_retry, expired_lease),
+                or_(due_pending, due_retry),
                 NewsletterCampaign.status.in_(("scheduled", "sending")),
                 NewsletterSubscription.status == "active",
             )
@@ -219,6 +281,7 @@ def deliver_one_due(
 
     success = False
     error_code = None
+    delivery_outcome = "not_sent"
     with session_factory() as db:
         delivery = db.get(NewsletterCampaignDelivery, delivery_id)
         if delivery is None:
@@ -245,9 +308,15 @@ def deliver_one_due(
                 body = _campaign_body(db, campaign, delivery.period_key, current, token)
                 send_email(recipient, campaign.subject, body)
                 success = True
-            except Exception as exc:
-                # The raw exception may contain a recipient or SMTP details; persist only its type.
+            except EmailDeliveryError as exc:
+                # Never store the raw error/message; retain only a bounded type code.
                 error_code = type(exc).__name__[:80]
+                delivery_outcome = exc.outcome
+            except Exception as exc:
+                # Unexpected errors before the SMTP sender reports submission are safe
+                # to retry; raw exception text can include recipient/SMTP details.
+                error_code = type(exc).__name__[:80]
+                delivery_outcome = "not_sent"
 
         delivery = db.get(NewsletterCampaignDelivery, delivery_id)
         if delivery is None:
@@ -261,6 +330,10 @@ def deliver_one_due(
             if campaign is not None:
                 campaign.last_sent_at = utc_now()
                 campaign.updated_at = utc_now()
+        elif delivery_outcome == "unknown":
+            delivery.status = "delivery_unknown"
+            delivery.last_error_code = error_code or "smtp_delivery_outcome_unknown"
+            delivery.next_attempt_at = None
         else:
             delivery.status = "failed"
             delivery.last_error_code = error_code or "delivery_failed"
@@ -268,33 +341,9 @@ def deliver_one_due(
                 utc_now() + timedelta(seconds=min(60 * (2 ** max(0, delivery.attempt_count - 1)), 3600))
                 if delivery.attempt_count < MAX_ATTEMPTS else None
             )
+        if campaign is not None:
+            _finalize_one_time_campaign_if_idle(db, campaign)
         db.commit()
-
-        if campaign is not None and campaign.cadence == "once" and campaign.status == "sending":
-            outstanding = int(db.scalar(
-                select(func.count(NewsletterCampaignDelivery.id)).where(
-                    NewsletterCampaignDelivery.campaign_id == campaign.id,
-                    or_(
-                        NewsletterCampaignDelivery.status == "pending",
-                        NewsletterCampaignDelivery.status == "sending",
-                        and_(
-                            NewsletterCampaignDelivery.status == "failed",
-                            NewsletterCampaignDelivery.next_attempt_at.is_not(None),
-                        ),
-                    ),
-                )
-            ) or 0)
-            if outstanding == 0:
-                failed = int(db.scalar(
-                    select(func.count(NewsletterCampaignDelivery.id)).where(
-                        NewsletterCampaignDelivery.campaign_id == campaign.id,
-                        NewsletterCampaignDelivery.status == "failed",
-                    )
-                ) or 0)
-                campaign.status = "failed" if failed else "sent"
-                campaign.last_sent_at = campaign.last_sent_at or utc_now()
-                campaign.updated_at = utc_now()
-                db.commit()
     if not success:
         logger.warning("newsletter delivery %s failed with %s", delivery_id, error_code)
     return True
