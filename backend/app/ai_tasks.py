@@ -179,7 +179,7 @@ def _get_accessible_task(db: Session, task_id: str, user: User, *, for_update: b
     task = db.scalar(statement)
     if task is None:
         raise HTTPException(status_code=404, detail="AI task not found")
-    caller_roles = active_role_slugs(db, user) | {user.role}
+    caller_roles = active_role_slugs(db, user)
     if task.requested_by_user_id != user.id and "super_admin" not in caller_roles:
         raise HTTPException(status_code=403, detail="You cannot access this AI task")
     return task
@@ -459,7 +459,7 @@ def list_available_ai_agents(
     return [
         _agent_response(agent)
         for agent in agents
-        if (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or [])
+        if (active_role_slugs(db, user)).intersection(agent.allowed_roles or [])
     ]
 
 
@@ -632,7 +632,7 @@ def create_ai_agent_task(
     )
     if agent is None or not agent.enabled:
         raise HTTPException(status_code=404, detail="AI agent is not available")
-    if not (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or []):
+    if not (active_role_slugs(db, user)).intersection(agent.allowed_roles or []):
         raise HTTPException(status_code=403, detail="This role cannot use the selected AI agent")
     if payload.task_type not in agent.supported_tasks:
         raise HTTPException(status_code=422, detail="The selected agent does not support this task type")
@@ -693,7 +693,7 @@ def list_my_ai_tasks(
     user: User = Depends(require_roles(*TASK_ROLES)),
 ) -> list[AIAgentTaskDetailResponse]:
     statement = select(AIAgentTask).order_by(AIAgentTask.created_at.desc()).limit(limit)
-    caller_roles = active_role_slugs(db, user) | {user.role}
+    caller_roles = active_role_slugs(db, user)
     if "super_admin" not in caller_roles:
         statement = statement.where(AIAgentTask.requested_by_user_id == user.id)
     tasks = db.scalars(statement).all()
@@ -855,7 +855,7 @@ def retry_failed_ai_task(
     owner = db.get(User, source.requested_by_user_id)
     if owner is None or not owner.is_active:
         raise HTTPException(status_code=409, detail="The original task owner is no longer active")
-    owner_roles = active_role_slugs(db, owner) | {owner.role}
+    owner_roles = active_role_slugs(db, owner)
     if not owner_roles.intersection(agent.allowed_roles or []):
         raise HTTPException(status_code=409, detail="The original task owner no longer has permission to run this agent")
 
@@ -947,7 +947,7 @@ async def execute_ai_agent_task(
     agent = db.get(AIAgentDefinition, task.agent_id)
     if agent is None or not agent.enabled:
         raise HTTPException(status_code=409, detail="AI agent was disabled before execution")
-    if not (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or []):
+    if not (active_role_slugs(db, user)).intersection(agent.allowed_roles or []):
         raise HTTPException(status_code=403, detail="This role cannot execute the selected AI agent")
 
     policy = db.scalar(select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default"))
