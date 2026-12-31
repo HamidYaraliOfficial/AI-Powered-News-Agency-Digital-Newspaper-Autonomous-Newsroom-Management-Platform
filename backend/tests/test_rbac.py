@@ -240,6 +240,10 @@ def test_rbac_admin_api_assigns_multiple_roles_and_rejects_last_super_admin_remo
             # Registration already created the target's normalized reader role.
             db.commit()
 
+        # The reader account has no users.roles.manage permission.
+        reader_denied = client.get("/api/admin/rbac/roles", headers=target_headers)
+        assert reader_denied.status_code == 403
+
         role_catalog = client.get("/api/admin/rbac/roles", headers=admin_headers)
         assert role_catalog.status_code == 200
         assert {item["slug"] for item in role_catalog.json()} >= {
