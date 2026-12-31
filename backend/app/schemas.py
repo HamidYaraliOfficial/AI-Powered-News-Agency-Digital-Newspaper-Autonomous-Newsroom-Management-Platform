@@ -359,3 +359,118 @@ class NewsLegalReviewResponse(BaseModel):
 
 
 NewsEditorialDetailResponse.model_rebuild()
+
+
+
+class AIProviderCreate(BaseModel):
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    display_name: str = Field(min_length=2, max_length=160)
+    provider_type: Literal["openai_compatible", "anthropic", "gemini", "ollama"]
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, min_length=8, max_length=4096)
+    enabled: bool = False
+
+
+class AIProviderUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=160)
+    base_url: str | None = Field(default=None, min_length=8, max_length=500)
+    api_key: str | None = Field(default=None, min_length=8, max_length=4096)
+    enabled: bool | None = None
+
+
+class AIProviderResponse(BaseModel):
+    id: str
+    slug: str
+    display_name: str
+    provider_type: str
+    base_url: str
+    has_credential: bool
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AIModelCreate(BaseModel):
+    provider_id: str
+    model_key: str = Field(min_length=1, max_length=200)
+    display_name: str = Field(min_length=2, max_length=200)
+    max_context_tokens: int = Field(default=8192, ge=1, le=2000000)
+    capabilities: list[str] = Field(default_factory=list, max_length=30)
+    supported_tasks: list[str] = Field(default_factory=list, max_length=30)
+    billing_tier: Literal["free", "paid", "unknown"] = "unknown"
+    license_name: str | None = Field(default=None, max_length=200)
+    commercial_use_allowed: bool | None = None
+    input_cost_per_million: float | None = Field(default=None, ge=0, le=100000)
+    output_cost_per_million: float | None = Field(default=None, ge=0, le=100000)
+    enabled: bool = False
+
+
+class AIModelUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=200)
+    max_context_tokens: int | None = Field(default=None, ge=1, le=2000000)
+    capabilities: list[str] | None = Field(default=None, max_length=30)
+    supported_tasks: list[str] | None = Field(default=None, max_length=30)
+    billing_tier: Literal["free", "paid", "unknown"] | None = None
+    license_name: str | None = Field(default=None, max_length=200)
+    commercial_use_allowed: bool | None = None
+    input_cost_per_million: float | None = Field(default=None, ge=0, le=100000)
+    output_cost_per_million: float | None = Field(default=None, ge=0, le=100000)
+    enabled: bool | None = None
+
+
+class AIModelResponse(BaseModel):
+    id: str
+    provider_id: str
+    provider_slug: str
+    model_key: str
+    display_name: str
+    max_context_tokens: int
+    capabilities: list[str]
+    supported_tasks: list[str]
+    billing_tier: str
+    license_name: str | None
+    commercial_use_allowed: bool | None
+    input_cost_per_million: float | None
+    output_cost_per_million: float | None
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AIGatewayPolicyUpdate(BaseModel):
+    ai_enabled: bool = False
+    autonomy_level: int = Field(default=0, ge=0, le=5)
+    allow_paid_models: bool = False
+    daily_request_limit: int = Field(default=500, ge=1, le=1000000)
+    daily_token_limit: int = Field(default=1000000, ge=1, le=1000000000)
+    monthly_budget_usd: float | None = Field(default=None, ge=0, le=100000000)
+    max_output_tokens: int = Field(default=4096, ge=1, le=32768)
+    default_model_id: str | None = None
+    fallback_model_id: str | None = None
+    task_routes: dict[str, str] = Field(default_factory=dict)
+
+
+class AIGatewayPolicyResponse(BaseModel):
+    ai_enabled: bool
+    autonomy_level: int
+    allow_paid_models: bool
+    daily_request_limit: int
+    daily_token_limit: int
+    monthly_budget_usd: float | None
+    max_output_tokens: int
+    default_model_id: str | None
+    fallback_model_id: str | None
+    task_routes: dict[str, str]
+    updated_by_user_id: str | None
+    updated_at: datetime
+
+
+class AIUsageSummaryResponse(BaseModel):
+    requests_today: int
+    successful_today: int
+    failed_today: int
+    input_tokens_today: int
+    output_tokens_today: int
+    estimated_cost_today_usd: float
+    requests_this_month: int
+    estimated_cost_this_month_usd: float
