@@ -50,6 +50,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add the Persian-first, RTL editorial home-page shell.
 - [x] Connect the latest-news section to the published-news API.
 - [x] Add a public news detail page that reads only published content.
+- [x] Add an initial role-aware newsroom workspace for draft submission, editorial queue and publication.
 - [ ] Add administrator-controlled homepage layout, category pages and archives.
 - [ ] Add search, tags, related stories, timeline and correction displays.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
@@ -61,6 +62,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add draft creation and editing endpoints with role checks.
 - [x] Add category listing and initial super-admin category creation.
 - [x] Add source records with validated HTTP(S) URLs.
+- [x] Add a first web workspace for reporters and editors to manage the initial CMS workflow.
 - [ ] Add tags, editorial sections and newsroom staff directory.
 - [ ] Implement assignments and Kanban/calendar views.
 - [ ] Add source confidentiality, source lifecycle and evidence quality review.
@@ -128,9 +130,9 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, and an initial version-bound editorial approval/publish flow. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin and staff-role CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, an initial version-bound editorial approval/publish flow, and a role-aware newsroom web workspace. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
 
-This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, MFA, abuse controls, audit trails, source verification, fact/legal review, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
+This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, MFA, abuse controls, audit trails, source verification, fact/legal review, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
 
 ## Change log
 
