@@ -1220,3 +1220,9 @@ export async function getEditorialAssignmentEvents(
     "/api/assignments/" + encodeURIComponent(assignmentId) + "/events",
   );
 }
+
+
+
+export async function getAssignmentCapabilities(): Promise<{ can_assign: boolean }> {
+  return request<{ can_assign: boolean }>("/api/assignments/capabilities");
+}
