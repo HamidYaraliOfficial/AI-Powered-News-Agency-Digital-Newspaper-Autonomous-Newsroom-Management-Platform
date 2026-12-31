@@ -93,7 +93,7 @@ def test_category_management_supports_hierarchy_seo_and_owner_metadata():
             headers=admin,
             json={"parent_id": child.json()["id"]},
         )
-        assert cycle.status_code == 409
+        assert cycle.status_code == 409, cycle.text
 
         parent_deactivate = client.delete(
             f"/api/news/categories/{parent_data['id']}",
@@ -107,10 +107,8 @@ def test_category_management_supports_hierarchy_seo_and_owner_metadata():
         )
         assert child_deactivate.status_code == 200
         assert child_deactivate.json()["is_active"] is False
-        assert client.get("/api/news/categories").json() == [
-            item for item in client.get("/api/news/categories").json()
-            if item["slug"] != "artificial-intelligence"
-        ]
+        remaining_public = client.get("/api/news/categories").json()
+        assert all(item["slug"] != "artificial-intelligence" for item in remaining_public)
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)

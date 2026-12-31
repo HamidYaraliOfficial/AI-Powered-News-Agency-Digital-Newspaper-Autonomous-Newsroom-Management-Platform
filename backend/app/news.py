@@ -643,7 +643,8 @@ def update_category(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         return _category_admin_response(category)
-    if any(changes.get(field) is None for field in ("name", "slug", "display_order", "is_active")):
+    required_fields = {"name", "slug", "display_order", "is_active"}
+    if any(field in changes and changes[field] is None for field in required_fields):
         raise HTTPException(status_code=422, detail="Required category fields cannot be null")
     new_slug = changes.get("slug")
     if new_slug and new_slug != category.slug and db.scalar(
