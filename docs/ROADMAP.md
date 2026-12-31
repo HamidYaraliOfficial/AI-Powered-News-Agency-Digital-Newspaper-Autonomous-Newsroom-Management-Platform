@@ -90,10 +90,16 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Create a new version on material draft edits; old-version approval cannot publish the new version.
 - [x] Require at least one source record before submission.
 - [ ] Implement configurable workflow definitions and workflow instances.
-- [ ] Implement independent fact-check and legal review records and gates.
+- [x] Add independent fact-check evidence and version-bound decisions.
+- [x] Add independent legal review areas, rationale and version-bound clearance/hold decisions.
+- [x] Require verified fact-check before editorial approval and publication.
+- [x] Require legal clearance for sensitive/high-risk stories.
+- [x] Enforce author/fact-checker/legal-reviewer/editor/publisher separation of duties.
+- [x] Add dedicated reviewer queues and dashboard forms for fact-check and legal review.
 - [ ] Implement scheduling, publish/unpublish and post-publication review.
 - [ ] Implement correction, retraction and append-only editorial history.
-- [ ] Implement role separation and dual-control policies for sensitive stories.
+- [x] Enforce initial author/fact-checker/legal/editor/publisher separation for all publication gates.
+- [ ] Expand to configurable organization-specific dual-control and multi-role permission policies.
 
 ### Phase 6 — Audience and reader services
 - [ ] Implement reader accounts, bookmarks and newsletter subscriptions.
@@ -152,9 +158,9 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, public news list/detail routes, a version-bound editorial approval/publish flow, a reviewer dossier, encrypted public news-tip intake, Redis-backed rate limiting, and an initial audit feed. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, public news list/detail routes, a version-bound editorial workflow, independent human fact-check and risk-based legal review gates, role-specific reviewer queues/forms, encrypted public news-tip intake, Redis-backed rate limiting, and an initial audit feed. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
 
-This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, stronger abuse controls, comprehensive audit coverage, source verification, fact/legal review, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
+This is still not the complete requested newsroom. Full RBAC, staff invitations, stronger abuse controls, comprehensive audit coverage, automated/source archival verification, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
 
 ## Change log
 
@@ -163,3 +169,4 @@ This is still an early implementation slice, not the complete requested newsroom
 | 2026-12-31 | Preserved the original 2,069-line Persian master prompt; added architecture and phased roadmap. |
 | 2026-12-31 | Added API/authentication foundation, rotating refresh sessions, Persian RTL frontend, CI and container setup. |
 | 2026-12-31 | Added Alembic identity/CMS migrations, interactive initial super-admin provisioning, news versions, sources and initial editorial approval/publishing flow. |
+| 2026-12-31 | Added TOTP MFA, one-time recovery codes, replay protection, account enrollment UI, fact-check and legal review gates, risk-aware publishing, independent reviewer queues and dashboard forms. |
