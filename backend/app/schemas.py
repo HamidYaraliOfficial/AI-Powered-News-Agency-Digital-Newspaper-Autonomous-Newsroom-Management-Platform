@@ -613,3 +613,18 @@ class RBACUserRoleUpdateResponse(BaseModel):
     primary_role: str
     roles: list[str]
     message: str
+
+
+
+class NewsSearchResponse(BaseModel):
+    items: list[NewsPublicResponse]
+    total: int
+    page: int
+    page_size: int
+    page_count: int
+
+
+class NewsArchiveBucketResponse(BaseModel):
+    year: int
+    month: int
+    article_count: int
