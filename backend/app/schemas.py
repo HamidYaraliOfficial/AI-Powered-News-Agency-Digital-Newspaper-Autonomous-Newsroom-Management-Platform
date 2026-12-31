@@ -151,7 +151,7 @@ class NewsTipStatusResponse(BaseModel):
 
 class NewsTipQueueItemResponse(BaseModel):
     id: str
-    title: str
+    title: str | None
     category: str | None
     event_location: str | None
     confidentiality: bool

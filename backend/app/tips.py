@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import require_roles
 from app.models import NewsTip, User, utc_now
+from app.privacy import decrypt_private, encrypt_private
 from app.schemas import (
     NewsTipCreate,
     NewsTipCreatedResponse,
@@ -48,15 +49,29 @@ def submit_news_tip(
             detail="Consent to the submission and privacy terms is required",
         )
 
+    try:
+        encrypted_reporter_name = encrypt_private(payload.reporter_name)
+        encrypted_contact_email = encrypt_private(
+            str(payload.contact_email).lower() if payload.contact_email else None
+        )
+        encrypted_title = encrypt_private(payload.title)
+        encrypted_description = encrypt_private(payload.description)
+        encrypted_location = encrypt_private(payload.event_location)
+    except RuntimeError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Private submission storage is not configured",
+        )
+
     tracking_code = secrets.token_urlsafe(32)
     tip = NewsTip(
         tracking_digest=_tracking_digest(tracking_code),
-        reporter_name=payload.reporter_name,
-        contact_email=str(payload.contact_email).lower() if payload.contact_email else None,
-        title=payload.title,
-        description=payload.description,
+        reporter_name_ciphertext=encrypted_reporter_name,
+        contact_email_ciphertext=encrypted_contact_email,
+        title_ciphertext=encrypted_title,
+        description_ciphertext=encrypted_description,
         category=payload.category,
-        event_location=payload.event_location,
+        event_location_ciphertext=encrypted_location,
         occurred_at=payload.occurred_at,
         confidentiality=payload.confidentiality,
         consent_at=utc_now(),
@@ -108,18 +123,23 @@ def list_tip_inbox(
         statement = statement.where(NewsTip.status == tip_status)
 
     tips = db.scalars(statement).all()
-    return [
-        NewsTipQueueItemResponse(
-            id=tip.id,
-            title=tip.title,
-            category=tip.category,
-            event_location=tip.event_location,
-            confidentiality=tip.confidentiality,
-            status=tip.status,
-            created_at=tip.created_at,
+    queue_items = []
+    for tip in tips:
+        # Keep confidential subject details out of the general editorial queue.
+        title = None if tip.confidentiality else decrypt_private(tip.title_ciphertext)
+        location = None if tip.confidentiality else decrypt_private(tip.event_location_ciphertext)
+        queue_items.append(
+            NewsTipQueueItemResponse(
+                id=tip.id,
+                title=title,
+                category=tip.category,
+                event_location=location,
+                confidentiality=tip.confidentiality,
+                status=tip.status,
+                created_at=tip.created_at,
+            )
         )
-        for tip in tips
-    ]
+    return queue_items
 
 
 @router.get("/{tip_id}/details", response_model=NewsTipPrivateDetailResponse)
@@ -132,14 +152,26 @@ def get_private_tip_details(
     if tip is None:
         raise HTTPException(status_code=404, detail="Tip not found")
 
+    try:
+        reporter_name = decrypt_private(tip.reporter_name_ciphertext)
+        contact_email = decrypt_private(tip.contact_email_ciphertext)
+        title = decrypt_private(tip.title_ciphertext)
+        description = decrypt_private(tip.description_ciphertext)
+        event_location = decrypt_private(tip.event_location_ciphertext)
+    except RuntimeError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Private tip data is unavailable; verify the encryption key configuration",
+        )
+
     return NewsTipPrivateDetailResponse(
         id=tip.id,
-        reporter_name=tip.reporter_name,
-        contact_email=tip.contact_email,
-        title=tip.title,
-        description=tip.description,
+        reporter_name=reporter_name,
+        contact_email=contact_email,
+        title=title,
+        description=description,
         category=tip.category,
-        event_location=tip.event_location,
+        event_location=event_location,
         occurred_at=tip.occurred_at,
         confidentiality=tip.confidentiality,
         status=tip.status,
