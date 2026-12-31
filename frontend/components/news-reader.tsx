@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, getPublishedNewsArticle, NewsPublicItem } from "@/lib/api";
 
-export function NewsReader({ slug }: { slug: string }) {
+export function NewsReader({ slug, siteUrl }: { slug: string; siteUrl: string }) {
   const [article, setArticle] = useState<NewsPublicItem | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -34,8 +34,31 @@ export function NewsReader({ slug }: { slug: string }) {
     return <main className="news-reader"><p>در حال دریافت خبر...</p></main>;
   }
 
+  const canonicalUrl = siteUrl + "/news/" + encodeURIComponent(article.slug);
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: article.title,
+    description: article.summary,
+    datePublished: article.published_at,
+    dateModified: article.published_at,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": canonicalUrl,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "دیدبان",
+    },
+  };
+  const structuredDataText = JSON.stringify(structuredData).replace(/</g, "\\u003c");
+
   return (
     <main className="news-reader">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: structuredDataText }}
+      />
       <header className="news-reader-top">
         <a className="news-reader-brand" href="/">دیدبان.</a>
         <div className="news-reader-actions">
