@@ -10,6 +10,8 @@ import {
   getEditorialQueue,
   getMyDrafts,
   NewsDraftItem,
+  NewsEditorialDetail,
+  getNewsEditorialDetail,
   publishNews,
   refreshAccessToken,
   submitNews,
@@ -53,6 +55,7 @@ export function NewsroomDashboard() {
   const [mine, setMine] = useState<NewsDraftItem[]>([]);
   const [pending, setPending] = useState<NewsDraftItem[]>([]);
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
+  const [editorialDetail, setEditorialDetail] = useState<NewsEditorialDetail | null>(null);
   const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
   const [privateTip, setPrivateTip] = useState<NewsTipPrivateDetail | null>(null);
   const [editingTipId, setEditingTipId] = useState<string | null>(null);
@@ -150,6 +153,21 @@ export function NewsroomDashboard() {
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "ثبت خبر کامل نشد. وضعیت پیش‌نویس را بررسی کنید.");
       await reload().catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+
+  async function showEditorialDetail(articleId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const detail = await getNewsEditorialDetail(articleId);
+      setEditorialDetail(detail);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "دریافت پروندهٔ تحریریه ممکن نشد.");
     } finally {
       setBusy(false);
     }
@@ -339,6 +357,7 @@ export function NewsroomDashboard() {
                 <article className="newsroom-review-item" key={item.id}>
                   <div><span className="newsroom-status status-submitted">در انتظار بررسی</span><h3>{item.title}</h3><p>{item.summary}</p><small>نویسنده: {item.author_user_id} · نسخه {item.current_version_number}</small></div>
                   <div className="newsroom-actions">
+                    <button disabled={busy} onClick={() => showEditorialDetail(item.id)}>پرونده و منابع</button>
                     <button disabled={busy} onClick={() => editorialDecision(item.id, "approved")}>تأیید</button>
                     <button disabled={busy} onClick={() => editorialDecision(item.id, "revision_required")}>درخواست اصلاح</button>
                     <button disabled={busy} onClick={() => editorialDecision(item.id, "rejected")}>رد خبر</button>
@@ -351,6 +370,59 @@ export function NewsroomDashboard() {
       )}
 
 
+
+
+
+      {editorialDetail && (
+        <section className="newsroom-panel newsroom-editorial-detail">
+          <div className="newsroom-panel-heading">
+            <div>
+              <span className="eyebrow">Editorial dossier · versioned review</span>
+              <h2>{editorialDetail.article.title}</h2>
+            </div>
+            <button type="button" onClick={() => setEditorialDetail(null)}>بستن پرونده</button>
+          </div>
+          <p className="editorial-detail-summary">{editorialDetail.article.summary}</p>
+          <div className="editorial-detail-body">{editorialDetail.article.body}</div>
+          <div className="editorial-detail-subheading">منابع ثبت‌شده ({editorialDetail.sources.length})</div>
+          {editorialDetail.sources.length === 0 ? (
+            <p className="news-empty">منبعی ثبت نشده است.</p>
+          ) : (
+            <ul className="editorial-source-list">
+              {editorialDetail.sources.map((source) => (
+                <li key={source.id}>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+                  <span>{source.source_type}</span>
+                  {source.note && <p>{source.note}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="editorial-detail-subheading">نسخه‌های خبر</div>
+          <div className="editorial-version-list">
+            {editorialDetail.versions.map((version) => (
+              <article key={version.version_number}>
+                <strong>نسخه {version.version_number}</strong>
+                <span>{version.edit_note || "بدون یادداشت ویرایش"}</span>
+                <small>{new Date(version.created_at).toLocaleString("fa-IR")}</small>
+              </article>
+            ))}
+          </div>
+          <div className="editorial-detail-subheading">تاریخچهٔ تصمیم‌ها</div>
+          {editorialDetail.approvals.length === 0 ? (
+            <p className="news-empty">هنوز تصمیمی ثبت نشده است.</p>
+          ) : (
+            <ul className="editorial-source-list">
+              {editorialDetail.approvals.map((approval) => (
+                <li key={approval.id}>
+                  <strong>نسخه {approval.version_number} · {statusLabel(approval.decision)}</strong>
+                  <span>{approval.note || "بدون یادداشت"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {canReview && (
         <section className="newsroom-panel">
