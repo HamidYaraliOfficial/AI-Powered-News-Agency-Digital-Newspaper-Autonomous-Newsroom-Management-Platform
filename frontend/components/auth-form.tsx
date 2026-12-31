@@ -8,6 +8,7 @@ import {
   logout,
   refreshAccessToken,
   register,
+  resendVerification,
 } from "@/lib/api";
 
 type Mode = "login" | "register";
@@ -19,6 +20,7 @@ export function AuthForm() {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -38,6 +40,7 @@ export function AuthForm() {
     event.preventDefault();
     setBusy(true);
     setMessage("");
+    setNeedsVerification(false);
     try {
       if (mode === "register") {
         await register(email, password);
@@ -47,7 +50,27 @@ export function AuthForm() {
       setPassword("");
       setMessage(mode === "register" ? "حساب کاربری ساخته شد و وارد شدید." : "ورود موفق بود.");
     } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : "ارتباط با سرور برقرار نشد.");
+      if (error instanceof ApiError && error.status === 403 && error.message.toLowerCase().includes("email verification")) {
+        setNeedsVerification(true);
+        setMessage("برای ورود ابتدا باید نشانی ایمیل خود را تأیید کنید.");
+      } else {
+        setMessage(error instanceof ApiError ? error.message : "ارتباط با سرور برقرار نشد.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+
+  async function resendVerificationEmail() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await resendVerification(email);
+      setMessage(result.message);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "ارسال ایمیل تأیید انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -82,6 +105,12 @@ export function AuthForm() {
           {busy ? "در حال انجام..." : "خروج امن"}
         </button>
         {message && <p className="auth-message" role="status">{message}</p>}
+      {needsVerification && (
+        <button className="auth-secondary-action" type="button" onClick={resendVerificationEmail} disabled={busy || !email}>
+          ارسال مجدد ایمیل تأیید
+        </button>
+      )}
+      {mode === "login" && <a className="account-security-link" href="/forgot-password">گذرواژه را فراموش کرده‌اید؟</a>}
       </section>
     );
   }
