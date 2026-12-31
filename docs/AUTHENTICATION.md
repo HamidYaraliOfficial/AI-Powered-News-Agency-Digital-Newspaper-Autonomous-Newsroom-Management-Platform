@@ -11,6 +11,7 @@ This document describes the current implementation in the repository. It disting
 | `backend/app/mfa_service.py` | TOTP secrets, Fernet encryption, replay-protected counters, single-use recovery-code digests and signed login challenges |
 | `backend/app/models.py` | User, RefreshSession, AuthActionToken, MFA challenge/recovery records and normalized RBAC persistence |
 | `backend/app/dependencies.py` | Bearer JWT validation, active-session lookup, `require_roles` and `require_permissions` |
+| `GET /api/auth/me/roles` | Returns only the authenticated caller's active normalized roles for multi-role client authorization |
 | `backend/app/rbac_service.py` and `backend/app/rbac.py` | Active-role/permission evaluation, role assignment and administration |
 | `backend/app/rate_limit.py` | Redis-backed request counters; production fails closed when Redis is unavailable |
 | `backend/app/config.py` | Environment configuration and Production startup validation |
@@ -71,6 +72,8 @@ The Access JWT includes:
 `decode_access_token` pins the accepted algorithm to HS256 and validates signature, issuer, audience, required claims, expiry and token type. `get_current_user` then loads the `RefreshSession` referenced by `sid`; missing, revoked, expired or user-mismatched sessions are rejected. The user record must still exist and be active.
 
 Authentication and authorization are separate. A valid Access JWT establishes the user identity; it does not itself grant editorial privileges. Route dependencies use `require_roles(...)` and `require_permissions(...)` to enforce role or permission requirements in the backend. The repository has normalized `roles`, `permissions`, `role_permissions` and `user_roles` tables, role expiry/revocation and an administrative RBAC manager. However, the roadmap still tracks migration of every domain endpoint to fine-grained permissions and object/section-level scope checks. Do not assume every domain route has completed that migration.
+
+The authenticated caller can retrieve their own active role slugs through `GET /api/auth/me/roles`. This endpoint returns no other user's data and lets multi-role clients make UI decisions using the same normalized active-role semantics as backend dependencies. The AI Control Center uses this endpoint so a user with `super_admin` as a secondary active role is not incorrectly hidden by the legacy primary-role field.
 
 ## 5. Refresh-token rotation and replay handling
 
