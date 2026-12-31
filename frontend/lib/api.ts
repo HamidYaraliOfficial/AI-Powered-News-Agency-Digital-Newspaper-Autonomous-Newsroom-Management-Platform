@@ -62,6 +62,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return parseResponse<T>(response);
 }
 
+
+async function requestText(path: string): Promise<string> {
+  const headers = new Headers();
+  if (accessToken) headers.set("Authorization", "Bearer " + accessToken);
+  const response = await fetch(API_BASE + path, {
+    method: "GET",
+    headers,
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const message = typeof body.detail === "string" ? body.detail : "Request failed";
+    throw new ApiError(response.status, message);
+  }
+  return response.text();
+}
+
 export async function register(email: string, password: string): Promise<ApiUser> {
   return request<ApiUser>("/api/auth/register", {
     method: "POST",
@@ -2671,6 +2688,14 @@ export async function comparePerformanceSnapshots(
   });
   return request<EditorialPerformanceSnapshotComparison>(
     "/api/performance/snapshots/compare?" + params.toString(),
+  );
+}
+
+
+export async function getPerformanceSnapshotCsv(snapshotId: string): Promise<string> {
+  await refreshAccessToken();
+  return requestText(
+    "/api/performance/snapshots/" + encodeURIComponent(snapshotId) + "/export.csv",
   );
 }
 
