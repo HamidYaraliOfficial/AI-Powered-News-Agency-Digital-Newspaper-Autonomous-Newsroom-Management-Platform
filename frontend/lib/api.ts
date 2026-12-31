@@ -340,6 +340,7 @@ export type NewsEditorialDetail = {
   }>;
   sources: Array<{
     id: string;
+    version_number: number;
     title: string;
     url: string;
     source_type: string;
