@@ -111,3 +111,57 @@ a { color: inherit; text-decoration: none; }
   .news-reader-top, .news-reader-footer { display: none; }
   .news-reader { width: 100%; margin: 0; }
 }
+
+
+.newsroom-shell { width: min(1120px, calc(100% - 36px)); margin: 42px auto 80px; }
+.newsroom-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--ink); }
+.newsroom-header h1 { margin: 8px 0; font: 700 clamp(34px, 5vw, 52px)/1.3 Georgia, serif; }
+.newsroom-header p { margin: 0; color: var(--muted); font-size: 12px; }
+.newsroom-primary-button, .newsroom-primary-link { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; border: 0; background: var(--ink); color: white; font: inherit; font-size: 12px; cursor: pointer; }
+.newsroom-primary-button:disabled { opacity: .55; cursor: wait; }
+.newsroom-primary-link { margin-top: 12px; }
+.newsroom-panel { margin-top: 26px; padding: 24px; border: 1px solid var(--line); background: #fbfaf6; }
+.newsroom-panel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.newsroom-panel-heading h2 { margin: 6px 0 0; font: 700 25px/1.4 Georgia, serif; }
+.newsroom-note, .newsroom-count { color: var(--muted); font-size: 11px; }
+.newsroom-form { padding-top: 20px; }
+.newsroom-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.newsroom-form label { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.newsroom-form input, .newsroom-form textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); font: inherit; font-size: 13px; font-weight: 400; }
+.newsroom-form textarea { resize: vertical; line-height: 1.9; }
+.newsroom-form input:focus, .newsroom-form textarea:focus { outline: 2px solid #9c2f2855; border-color: var(--accent); }
+.full-span { grid-column: 1 / -1; }
+.newsroom-source-block { margin: 22px 0; padding: 18px; background: #f0eee7; }
+.newsroom-source-block h3 { margin: 0 0 14px; font: 700 17px Georgia, serif; }
+.newsroom-source-block p { margin: 12px 0 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.newsroom-message { margin: 18px 0; padding: 12px 15px; border-right: 3px solid var(--accent); background: #eeece5; font-size: 12px; line-height: 1.8; }
+.newsroom-list { display: flex; flex-direction: column; }
+.newsroom-item, .newsroom-review-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 22px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.newsroom-item:last-child, .newsroom-review-item:last-child { border-bottom: 0; }
+.newsroom-item h3, .newsroom-review-item h3 { margin: 8px 0 5px; font: 700 18px/1.5 Georgia, serif; }
+.newsroom-item p, .newsroom-review-item p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.9; }
+.newsroom-item time { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.newsroom-status { display: inline-block; padding: 4px 8px; background: #eeece5; color: var(--muted); font-size: 10px; }
+.status-submitted { background: #f4e8d8; color: #82551c; }
+.status-approved { background: #e5eee6; color: #315b3c; }
+.status-rejected { background: #f3e5e3; color: #8d3028; }
+.status-revision_required { background: #f2eedf; color: #7a6728; }
+.newsroom-review-item small { display: inline-block; margin-top: 8px; color: var(--muted); font-size: 10px; }
+.newsroom-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; }
+.newsroom-actions button { padding: 8px 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.newsroom-actions button:first-child { border-color: var(--ink); background: var(--ink); color: white; }
+.newsroom-actions button:disabled { opacity: .5; cursor: wait; }
+.newsroom-empty { margin-top: 45px; padding: 40px; border: 1px solid var(--line); background: #fbfaf6; }
+.newsroom-empty h1 { margin: 10px 0; font: 700 32px Georgia, serif; }
+.newsroom-empty p { color: var(--muted); font-size: 13px; line-height: 1.9; }
+@media (max-width: 760px) {
+  .newsroom-shell { width: min(100% - 24px, 620px); margin-top: 24px; }
+  .newsroom-header { align-items: flex-start; flex-direction: column; }
+  .newsroom-panel { padding: 17px; }
+  .newsroom-form-grid { grid-template-columns: 1fr; }
+  .full-span { grid-column: auto; }
+  .newsroom-item, .newsroom-review-item { flex-direction: column; }
+  .newsroom-actions { width: 100%; }
+  .newsroom-actions button { flex: 1; }
+  .newsroom-empty { padding: 24px; }
+}
