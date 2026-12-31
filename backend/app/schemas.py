@@ -105,3 +105,19 @@ class NewsVersionResponse(BaseModel):
     edit_note: str | None
     created_by_user_id: str
     created_at: datetime
+
+
+
+class NewsCategoryCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str | None = Field(default=None, max_length=500)
+    display_order: int = Field(default=0, ge=0, le=10000)
+
+
+class NewsCategoryResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    description: str | None
+    display_order: int
