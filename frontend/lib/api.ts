@@ -983,6 +983,7 @@ export type AIAgentTaskDto = {
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   requires_human_review: boolean;
   attempts: number;
+  retry_of_task_id: string | null;
   input_digest: string;
   output_digest: string | null;
   error_code: string | null;
@@ -1040,6 +1041,12 @@ export async function executeAIAgentTask(taskId: string): Promise<AIAgentTaskDto
 
 export async function cancelAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
   return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId) + "/cancel", {
+    method: "POST",
+  });
+}
+
+export async function retryAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId) + "/retry", {
     method: "POST",
   });
 }
