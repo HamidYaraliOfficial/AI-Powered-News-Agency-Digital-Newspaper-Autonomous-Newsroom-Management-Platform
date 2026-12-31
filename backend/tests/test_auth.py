@@ -121,3 +121,41 @@ def test_refresh_requires_csrf_proof():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_logout_revokes_access_token_and_sets_cookie_scopes():
+    client, engine = build_client()
+    try:
+        client.post(
+            "/api/auth/register",
+            json={"email": "logout@example.com", "password": "a-very-long-test-password"},
+        )
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "logout@example.com", "password": "a-very-long-test-password"},
+        )
+        assert login.status_code == 200
+        access_token = login.json()["access_token"]
+
+        cookies = login.headers.get_list("set-cookie")
+        refresh_cookie = next(value for value in cookies if value.startswith("refresh_token="))
+        csrf_cookie = next(value for value in cookies if value.startswith("csrf_token="))
+        assert "httponly" in refresh_cookie.lower()
+        assert "path=/api/auth" in refresh_cookie.lower()
+        assert "httponly" not in csrf_cookie.lower()
+        assert "path=/" in csrf_cookie.lower()
+
+        csrf = client.cookies.get("csrf_token")
+        logout = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
+        assert logout.status_code == 204
+
+        profile = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        assert profile.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
