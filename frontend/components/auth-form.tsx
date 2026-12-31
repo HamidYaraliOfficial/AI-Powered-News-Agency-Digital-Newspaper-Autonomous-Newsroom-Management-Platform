@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import {
   ApiError,
   ApiUser,
+  completeMfaLogin,
   login,
   logout,
   refreshAccessToken,
@@ -21,6 +22,8 @@ export function AuthForm() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -42,11 +45,27 @@ export function AuthForm() {
     setMessage("");
     setNeedsVerification(false);
     try {
+      if (mfaChallengeToken) {
+        const currentUser = await completeMfaLogin(mfaChallengeToken, mfaCode.trim());
+        setUser(currentUser);
+        setMfaChallengeToken(null);
+        setMfaCode("");
+        setPassword("");
+        setMessage("ورود دومرحله‌ای موفق بود.");
+        return;
+      }
+
       if (mode === "register") {
         await register(email, password);
       }
-      const currentUser = await login(email, password);
-      setUser(currentUser);
+      const result = await login(email, password);
+      if ("mfa_required" in result && result.mfa_required) {
+        setMfaChallengeToken(result.challenge_token);
+        setPassword("");
+        setMessage("گذرواژه تأیید شد. کد شش‌رقمی برنامهٔ Authenticator یا کد بازیابی را وارد کنید.");
+        return;
+      }
+      setUser(result.user);
       setPassword("");
       setMessage(mode === "register" ? "حساب کاربری ساخته شد و وارد شدید." : "ورود موفق بود.");
     } catch (error) {
@@ -60,8 +79,6 @@ export function AuthForm() {
       setBusy(false);
     }
   }
-
-
 
   async function resendVerificationEmail() {
     setBusy(true);
@@ -134,32 +151,64 @@ export function AuthForm() {
       </div>
 
       <form onSubmit={submit}>
-        <label htmlFor="auth-email">ایمیل</label>
-        <input
-          id="auth-email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="name@example.com"
-        />
-        <label htmlFor="auth-password">گذرواژه</label>
-        <input
-          id="auth-password"
-          type="password"
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          minLength={mode === "register" ? 12 : 1}
-          maxLength={128}
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder={mode === "register" ? "حداقل ۱۲ نویسه" : "گذرواژه"}
-        />
-        <button className="auth-submit" type="submit" disabled={busy}>
-          {busy ? "در حال بررسی..." : mode === "login" ? "ورود امن" : "ایجاد حساب"}
-        </button>
-      </form>
+        {mfaChallengeToken ? (
+          <>
+            <label htmlFor="auth-mfa-code">کد دومرحله‌ای یا کد بازیابی</label>
+            <input
+              id="auth-mfa-code"
+              type="text"
+              inputMode="text"
+              autoComplete="one-time-code"
+              required
+              minLength={6}
+              maxLength={32}
+              dir="ltr"
+              value={mfaCode}
+              onChange={(event) => setMfaCode(event.target.value)}
+              placeholder="000000"
+            />
+            <button className="auth-submit" type="submit" disabled={busy}>
+              {busy ? "در حال تأیید..." : "تکمیل ورود دومرحله‌ای"}
+            </button>
+            <button
+              className="auth-secondary-action"
+              type="button"
+              disabled={busy}
+              onClick={() => { setMfaChallengeToken(null); setMfaCode(""); setMessage("برای شروع دوباره، گذرواژه را وارد کنید."); }}
+            >
+              بازگشت به ورود با گذرواژه
+            </button>
+          </>
+        ) : (
+          <>
+            <label htmlFor="auth-email">ایمیل</label>
+            <input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@example.com"
+            />
+            <label htmlFor="auth-password">گذرواژه</label>
+            <input
+              id="auth-password"
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              minLength={mode === "register" ? 12 : 1}
+              maxLength={128}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={mode === "register" ? "حداقل ۱۲ نویسه" : "گذرواژه"}
+            />
+            <button className="auth-submit" type="submit" disabled={busy}>
+              {busy ? "در حال بررسی..." : mode === "login" ? "ورود امن" : "ایجاد حساب"}
+            </button>
+          </>
+        )}
+      </form>>
       {message && <p className="auth-message" role="status">{message}</p>}
       <p className="auth-footnote">
         نشست تمدید با کوکی HttpOnly انجام می‌شود و access token در حافظهٔ صفحه نگهداری می‌شود.
