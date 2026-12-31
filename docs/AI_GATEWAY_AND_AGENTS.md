@@ -120,6 +120,16 @@ See [AI_AGENT_WORKFLOWS.md](AI_AGENT_WORKFLOWS.md) for the DAG schema, cycle det
 
 The orchestrator uses the existing gateway and task worker and blocks agents with unreviewed tools. A completed node requiring approval cannot satisfy downstream dependencies until an independent reviewer approves the exact output digest. Workflow approval is not article approval and never publishes content.
 
+## Per-agent model assignment and budget ceilings
+
+Each agent definition can pin a specific enabled model through `assigned_model_id`. When no model is assigned, the agent inherits the global task route/default model. Assignment is validated against every supported task, provider/model enablement, billing tier, the global paid-model switch and explicit commercial-use permission. An assigned model that does not support one of the agent's declared task types is rejected.
+
+When a task is queued, its resolved `selected_model_id` is persisted on the task row. This applies to normal tasks, manual retries and DAG workflow nodes. The worker revalidates the pinned model at execution time; a model disabled or disallowed after queueing causes a fail-closed error rather than silently switching the task to a different primary model. The configured global fallback model remains a separate, policy-validated fallback.
+
+Each agent may also define optional `daily_request_limit`, `daily_token_limit` and `monthly_budget_usd` fields. An unset value inherits the global gateway ceiling; a set value adds a stricter agent-specific ceiling. The global and per-agent limits are both enforced before each provider request is reserved. Usage accounting includes reserved/in-flight requests so concurrent workers cannot oversubscribe the same allowance while the global policy row lock serializes reservations. A zero monthly budget is valid and prevents non-zero estimated spend; free models remain usable when their verified cost is zero.
+
+The Control Center exposes the assigned model and three optional budget fields. Changing an agent's model or task compatibility revalidates the binding. Existing queued tasks keep their previously selected model ID and do not silently follow later agent configuration changes.
+
 ## Manual retry of failed tasks
 
 A failed standalone task can be retried through `POST /api/ai/tasks/{task_id}/retry`. Retry creates a new task row linked to the root task using `retry_of_task_id`; it never overwrites the failed task, output, error, or run history. The original owner remains the execution identity, while the retrying actor is recorded in the audit event.
