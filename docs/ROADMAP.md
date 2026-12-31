@@ -133,7 +133,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add a super-admin audit feed to the newsroom workspace.
 - [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
 - [ ] Implement comment moderation, user reports, appeals and rate limits.
-- [ ] Implement notifications and internal newsroom messaging.
+- [x] Add database-backed private in-app notifications for assignment creation, status changes and cancellations, with per-user inbox isolation and read state.
+- [ ] Add internal newsroom messaging, mentions, delivery preferences and digest notifications.
 
 ### Phase 7 — AI Model Gateway and governance
 - [x] Implement encrypted provider credential storage and encrypted model registry.
