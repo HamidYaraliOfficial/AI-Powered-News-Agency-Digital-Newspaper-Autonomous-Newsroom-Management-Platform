@@ -80,3 +80,23 @@ export async function getServerSitemapEntries(maxItems = 50000): Promise<ServerS
   }
   return items;
 }
+
+
+
+export type ServerPublicNotice = {
+  slug: string;
+  notice_type: "correction" | "withdrawal" | "retraction";
+  message: string;
+  notice_at: string;
+  public_version_number: number | null;
+};
+
+export async function getServerPublicNotice(slug: string): Promise<ServerPublicNotice | null> {
+  try {
+    return await publicGet<ServerPublicNotice>(
+      "/api/news/public-notice/" + encodeURIComponent(slug),
+    );
+  } catch {
+    return null;
+  }
+}
