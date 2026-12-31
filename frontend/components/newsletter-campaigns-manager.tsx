@@ -4,9 +4,12 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApiError,
   NewsletterCampaign,
+  NewsletterCampaignDelivery,
   cancelNewsletterCampaign,
   createNewsletterCampaign,
+  getNewsletterCampaignDeliveries,
   getNewsletterCampaigns,
+  resolveNewsletterCampaignDelivery,
   scheduleNewsletterCampaign,
 } from "@/lib/api";
 
@@ -16,6 +19,7 @@ const STATUS: Record<NewsletterCampaign["status"], string> = {
   sending: "در صف ارسال",
   sent: "ارسال‌شده",
   failed: "دارای خطای ارسال",
+  needs_review: "نیازمند بررسی مدیر",
   cancelled: "لغوشده",
 };
 
@@ -33,6 +37,10 @@ export function NewsletterCampaignsManager() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null);
+  const [deliveriesByCampaign, setDeliveriesByCampaign] = useState<Record<string, NewsletterCampaignDelivery[]>>({});
+  const [resolutionReasons, setResolutionReasons] = useState<Record<string, string>>({});
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   const load = useCallback(async () => {
     setCampaigns(await getNewsletterCampaigns());
@@ -119,6 +127,63 @@ export function NewsletterCampaignsManager() {
     }
   }
 
+  async function toggleDeliveries(campaign: NewsletterCampaign) {
+    if (expandedCampaignId === campaign.id) {
+      setExpandedCampaignId(null);
+      return;
+    }
+    setExpandedCampaignId(campaign.id);
+    setReviewBusy(true);
+    setError("");
+    try {
+      const rows = await getNewsletterCampaignDeliveries(campaign.id, 100, 0);
+      setDeliveriesByCampaign((current) => ({ ...current, [campaign.id]: rows }));
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "دریافت وضعیت تحویل‌های کمپین انجام نشد.");
+      setExpandedCampaignId(null);
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function resolveDelivery(
+    campaign: NewsletterCampaign,
+    delivery: NewsletterCampaignDelivery,
+    decision: "mark_sent" | "confirm_not_sent_retry",
+  ) {
+    const reason = (resolutionReasons[delivery.id] ?? "").trim();
+    if (reason.length < 10) {
+      setError("برای تصمیم دربارهٔ تحویل نامعلوم، دلیل حداقل ۱۰ نویسه‌ای ثبت کنید.");
+      return;
+    }
+    if (
+      decision === "confirm_not_sent_retry" &&
+      !window.confirm("فقط در صورت اطمینان از اینکه گیرنده ایمیل را دریافت نکرده است، Retry را تأیید کنید. ادامه می‌دهید؟")
+    ) return;
+
+    setReviewBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await resolveNewsletterCampaignDelivery(campaign.id, delivery.id, decision, reason);
+      setResolutionReasons((current) => ({ ...current, [delivery.id]: "" }));
+      const [rows] = await Promise.all([
+        getNewsletterCampaignDeliveries(campaign.id, 100, 0),
+        load(),
+      ]);
+      setDeliveriesByCampaign((current) => ({ ...current, [campaign.id]: rows }));
+      setNotice(
+        decision === "mark_sent"
+          ? "تحویل با تأیید مدیر به‌عنوان ارسال‌شده ثبت شد."
+          : "عدم دریافت توسط مدیر تأیید شد؛ تحویل دوباره در صف Worker قرار گرفت.",
+      );
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "ثبت تصمیم دربارهٔ تحویل نامعلوم انجام نشد.");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
   return (
     <main className="site-shell">
       <header className="browser-header">
@@ -175,6 +240,11 @@ export function NewsletterCampaignsManager() {
                 </div>
                 <p>{campaign.introduction}</p>
                 <small>گیرندگان: {campaign.recipient_count.toLocaleString("fa-IR")} · موفق: {campaign.sent_count.toLocaleString("fa-IR")} · خطای نهایی: {campaign.failed_count.toLocaleString("fa-IR")}</small>
+                {campaign.delivery_unknown_count > 0 && (
+                  <strong className="newsletter-unknown-count">
+                    {campaign.delivery_unknown_count.toLocaleString("fa-IR")} تحویل با نتیجهٔ نامعلوم؛ ارسال مجدد خودکار متوقف شده است.
+                  </strong>
+                )}
                 <small>برنامه: {campaign.cadence === "daily" ? "روزانه" : "یک‌بار"} · زمان بعدی: {date(campaign.next_run_at)}</small>
                 <div className="newsletter-campaign-actions">
                   {["draft", "failed"].includes(campaign.status) && (
@@ -183,7 +253,51 @@ export function NewsletterCampaignsManager() {
                   {["draft", "scheduled"].includes(campaign.status) && (
                     <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void cancel(campaign)}>لغو</button>
                   )}
+                  {campaign.delivery_unknown_count > 0 && (
+                    <button type="button" className="session-revoke-button" disabled={reviewBusy}
+                      onClick={() => void toggleDeliveries(campaign)}>
+                      {expandedCampaignId === campaign.id ? "بستن بررسی تحویل" : "بررسی تحویل‌های نامعلوم"}
+                    </button>
+                  )}
                 </div>
+                {expandedCampaignId === campaign.id && (
+                  <div className="newsletter-delivery-review">
+                    {reviewBusy && !deliveriesByCampaign[campaign.id] ? (
+                      <p className="news-empty">در حال دریافت وضعیت تحویل‌ها...</p>
+                    ) : (deliveriesByCampaign[campaign.id] ?? []).filter((item) => item.status === "delivery_unknown").length === 0 ? (
+                      <p className="news-empty">تحویل نامعلومی برای بررسی باقی نمانده است.</p>
+                    ) : (deliveriesByCampaign[campaign.id] ?? [])
+                      .filter((item) => item.status === "delivery_unknown")
+                      .map((delivery) => (
+                        <div className="newsletter-uncertain-delivery" key={delivery.id}>
+                          <strong>نتیجهٔ SMTP نامعلوم</strong>
+                          <small dir="ltr">Delivery: {delivery.id}</small>
+                          <small>دوره: {delivery.period_key} · تلاش‌ها: {delivery.attempt_count.toLocaleString("fa-IR")}</small>
+                          <small>کد خطا: {delivery.last_error_code ?? "—"}</small>
+                          <label>دلیل تصمیم مدیر
+                            <textarea rows={2} minLength={10} maxLength={500}
+                              value={resolutionReasons[delivery.id] ?? ""}
+                              onChange={(event) => setResolutionReasons((current) => ({
+                                ...current,
+                                [delivery.id]: event.target.value,
+                              }))}
+                              placeholder="مثلاً تأیید از پنل ارائه‌دهنده ایمیل که پیام پذیرفته نشده است..." />
+                          </label>
+                          <div className="newsletter-campaign-actions">
+                            <button type="button" disabled={reviewBusy || (resolutionReasons[delivery.id] ?? "").trim().length < 10}
+                              onClick={() => void resolveDelivery(campaign, delivery, "mark_sent")}>
+                              ثبت به‌عنوان ارسال‌شده
+                            </button>
+                            <button type="button" className="session-revoke-button"
+                              disabled={reviewBusy || (resolutionReasons[delivery.id] ?? "").trim().length < 10}
+                              onClick={() => void resolveDelivery(campaign, delivery, "confirm_not_sent_retry")}>
+                              تأیید عدم دریافت و Retry
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </article>
             ))}
           </div>
