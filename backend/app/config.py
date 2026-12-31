@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     cookie_domain: str | None = None
     tip_pii_encryption_key: str = ""
     redis_url: str | None = None
+    require_email_verification: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_starttls: bool = True
+    public_app_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000"
 
     @model_validator(mode="after")
@@ -41,6 +49,12 @@ class Settings(BaseSettings):
                 raise ValueError("TIP_PII_ENCRYPTION_KEY is required in production.")
             if not self.redis_url:
                 raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
+            if not self.require_email_verification:
+                raise ValueError("REQUIRE_EMAIL_VERIFICATION must be enabled in production.")
+            if not self.smtp_host or not self.smtp_from_email:
+                raise ValueError("SMTP_HOST and SMTP_FROM_EMAIL are required in production.")
+            if self.smtp_username and not self.smtp_password:
+                raise ValueError("SMTP_PASSWORD is required when SMTP_USERNAME is set.")
         if self.tip_pii_encryption_key:
             try:
                 Fernet(self.tip_pii_encryption_key.encode("utf-8"))

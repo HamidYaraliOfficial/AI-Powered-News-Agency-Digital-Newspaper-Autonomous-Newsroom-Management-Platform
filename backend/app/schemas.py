@@ -20,6 +20,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: str
     is_active: bool
+    email_verified: bool
     created_at: datetime
 
 
@@ -233,3 +234,21 @@ class AuthSessionResponse(BaseModel):
     expires_at: datetime
     revoked_at: datetime | None
     is_current: bool
+
+
+
+class EmailVerificationRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+
+
+class EmailAddressRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class GenericMessageResponse(BaseModel):
+    message: str
