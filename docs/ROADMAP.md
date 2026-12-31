@@ -232,12 +232,18 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [ ] Complete CI verification for the final search commits and browser-level accessibility/usability acceptance.
 - [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
 - [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
+  - [x] Keep the public ticker linked only to active, in-window items backed by published article versions; preserve normal/important/urgent/critical presentation.
+  - [x] Fix the PATCH handler registration so priority/window/note updates reach the intended endpoint.
+  - [x] Add append-only event records with actor, timestamp, before/after snapshots and an authorized history API/UI.
+  - [x] Notify active newsroom leadership and section editors on create/update/deactivation; expose a per-user breaking-news alert preference.
+  - [x] Add a rapid assignment handoff that preselects the exact article in the permission-checked editorial assignment board.
+  - [ ] Complete CI for migration 0036 and the latest backend/frontend changes; run browser-level responsive/accessibility acceptance.
 - [ ] 36.6 Complete newsletter subscription and campaign delivery (daily digest and selected stories), staff messaging, story-linked conversations and notification preferences.
   - [x] Preserve the public double-opt-in subscription flow; encrypt addresses and keep verification/unsubscribe bearer tokens out of plaintext storage.
   - [x] Add role-protected campaign drafts, current-published-version story validation, one-off/daily scheduling, cancellation and delivery counters.
   - [x] Add a separate newsletter worker with database leases, bounded retries, active-subscriber rechecks and per-period uniqueness.
   - [x] Add private direct/story-linked staff threads, per-request membership checks, non-enumerating 404s and same-transaction message notifications.
-  - [x] Add user-controlled in-app preferences for assignments, feedback routing and staff messages.
+  - [x] Add user-controlled in-app preferences for assignments, feedback routing, staff messages and breaking-news alerts.
   - [x] Add the Persian RTL messaging workspace, campaign manager, notification preferences UI and API integration.
   - [ ] Complete CI on the latest messaging/newsletter commit and test actual concurrency/worker recovery on PostgreSQL.
   - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
@@ -286,6 +292,16 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 | 2026-12-31 | Added encrypted AI Gateway, model/provider policy, four adapter contracts, supervised agent tasks, durable queue worker, execution leases and draft-only CMS hand-off. |
 | 2026-12-31 | Appended requirements 36–38 to the full Persian master prompt and added explicit acceptance tracking for newsroom completeness and the Autonomous Newsroom Control Center. |
 
+
+### Requirement 36.5 — breaking-news desk (implementation record)
+
+- [x] Preserve four priority levels and a published-only public ticker with start/end windows.
+- [x] Correct the update-route decorator placement; priority, timing and internal-note edits reach the intended PATCH handler.
+- [x] Persist create/update/deactivate events in `breaking_news_events`, with actor attribution and before/after snapshots.
+- [x] Keep event history private behind newsroom administrative roles and expose the last 100 events in the breaking-news manager.
+- [x] Send database-backed in-app alerts to active newsroom leadership and section editors, respecting per-user alert preferences.
+- [x] Provide a rapid assignment handoff that preselects the linked story on the existing permission-checked assignment board.
+- [ ] Confirm migration 0036 and the latest test/build/security pipeline; perform browser-level interaction/accessibility testing.
 
 ### Requirement 36.4 — reporter profiles (implementation record)
 
