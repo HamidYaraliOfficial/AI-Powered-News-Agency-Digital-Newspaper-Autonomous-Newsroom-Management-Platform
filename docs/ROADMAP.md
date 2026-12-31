@@ -216,6 +216,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
 - [x] 36.1 Build an unlimited hierarchical category manager with image, description, section owner, URL/slug and SEO metadata.
   - [x] Backend model and migration: arbitrary parent/child depth, image URL, active section owner, SEO title/description, create/list/update/soft-deactivate API, cycle guards, audit events and 19 seeded Persian categories.
   - [x] Management page at /admin/categories with create/edit/reorder metadata/deactivate controls, eligible staff search and backend-enforced role validation.
+  - [x] Restore soft-deactivated categories from the admin UI; active-child guards remain enforced server-side and image/owner/SEO metadata are visible in the management list.
   - [x] Public category pages consume SEO title/description, Open Graph/Twitter image metadata and child-category navigation.
   - [x] API and migration checks passed on CI, including the partial-update regression test.
 - [ ] 36.2 Build a database-driven homepage composer: lead story, breaking banner, featured stories, reorderable/hidden sections, per-section story limits, display windows and theme selection.
