@@ -1,39 +1,12 @@
-"use client";
+import { notFound } from "next/navigation";
+import { PrintButton } from "@/components/print-button";
+import { getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
 
-import { useEffect, useState } from "react";
-import { ApiError, getPublishedNewsArticle, NewsPublicItem } from "@/lib/api";
+export async function NewsReader({ slug }: { slug: string }) {
+  const article = await getServerPublishedArticle(slug);
+  if (!article) notFound();
 
-export function NewsReader({ slug, siteUrl }: { slug: string; siteUrl: string }) {
-  const [article, setArticle] = useState<NewsPublicItem | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    getPublishedNewsArticle(slug)
-      .then((item) => {
-        if (active) setArticle(item);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else setFailed(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [slug]);
-
-  if (notFound) {
-    return <main className="news-reader"><p>این خبر پیدا نشد یا هنوز منتشر نشده است.</p><a href="/">بازگشت به روزنامه</a></main>;
-  }
-  if (failed) {
-    return <main className="news-reader"><p>دریافت خبر ممکن نشد.</p><a href="/">بازگشت به روزنامه</a></main>;
-  }
-  if (!article) {
-    return <main className="news-reader"><p>در حال دریافت خبر...</p></main>;
-  }
-
+  const siteUrl = getSiteUrl();
   const canonicalUrl = siteUrl + "/news/" + encodeURIComponent(article.slug);
   const structuredData = {
     "@context": "https://schema.org",
@@ -63,7 +36,8 @@ export function NewsReader({ slug, siteUrl }: { slug: string; siteUrl: string })
         <a className="news-reader-brand" href="/">دیدبان.</a>
         <div className="news-reader-actions">
           <a href="/">صفحهٔ اصلی</a>
-          <button type="button" onClick={() => window.print()}>چاپ خبر</button>
+          <a href="/rss.xml">RSS</a>
+          <PrintButton />
         </div>
       </header>
       <article>
@@ -72,7 +46,6 @@ export function NewsReader({ slug, siteUrl }: { slug: string; siteUrl: string })
         {article.subtitle && <p className="news-reader-subtitle">{article.subtitle}</p>}
         <div className="news-reader-meta">
           <time dateTime={article.published_at}>{new Date(article.published_at).toLocaleString("fa-IR")}</time>
-          <span>زمان مطالعهٔ تقریبی</span>
         </div>
         <p className="news-reader-summary">{article.summary}</p>
         <div className="news-reader-body">{article.body}</div>
