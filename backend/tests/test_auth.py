@@ -33,7 +33,7 @@ def test_register_login_me_and_refresh_rotation():
     try:
         registered = client.post(
             "/api/auth/register",
-            json={"email": "editor@example.test", "password": "a-very-long-test-password"},
+            json={"email": "editor@example.com", "password": "a-very-long-test-password"},
         )
         assert registered.status_code == 201
         assert registered.json()["role"] == "reader"
@@ -41,13 +41,13 @@ def test_register_login_me_and_refresh_rotation():
 
         duplicate = client.post(
             "/api/auth/register",
-            json={"email": "EDITOR@example.test", "password": "a-very-long-test-password"},
+            json={"email": "EDITOR@example.com", "password": "a-very-long-test-password"},
         )
         assert duplicate.status_code == 409
 
         login = client.post(
             "/api/auth/login",
-            json={"email": "editor@example.test", "password": "a-very-long-test-password"},
+            json={"email": "editor@example.com", "password": "a-very-long-test-password"},
         )
         assert login.status_code == 200
         access_token = login.json()["access_token"]
@@ -60,7 +60,7 @@ def test_register_login_me_and_refresh_rotation():
             headers={"Authorization": f"Bearer {access_token}"},
         )
         assert profile.status_code == 200
-        assert profile.json()["email"] == "editor@example.test"
+        assert profile.json()["email"] == "editor@example.com"
 
         csrf = client.cookies.get("csrf_token")
         refreshed = client.post("/api/auth/refresh", headers={"X-CSRF-Token": csrf})
@@ -89,11 +89,11 @@ def test_login_rejects_invalid_credentials_and_me_requires_token():
 
         client.post(
             "/api/auth/register",
-            json={"email": "reader@example.test", "password": "a-very-long-test-password"},
+            json={"email": "reader@example.com", "password": "a-very-long-test-password"},
         )
         invalid = client.post(
             "/api/auth/login",
-            json={"email": "reader@example.test", "password": "incorrect-password"},
+            json={"email": "reader@example.com", "password": "incorrect-password"},
         )
         assert invalid.status_code == 401
         assert invalid.json()["detail"] == "Invalid email or password"
@@ -108,11 +108,11 @@ def test_refresh_requires_csrf_proof():
     try:
         client.post(
             "/api/auth/register",
-            json={"email": "csrf@example.test", "password": "a-very-long-test-password"},
+            json={"email": "csrf@example.com", "password": "a-very-long-test-password"},
         )
         login = client.post(
             "/api/auth/login",
-            json={"email": "csrf@example.test", "password": "a-very-long-test-password"},
+            json={"email": "csrf@example.com", "password": "a-very-long-test-password"},
         )
         assert login.status_code == 200
         response = client.post("/api/auth/refresh")
