@@ -67,8 +67,7 @@ def setup_client():
                     permission_id=permissions[permission_slug],
                 ))
         db.commit()
-        role_ids = {role.slug: role.id for role in role_rows}
-    return client, engine, factory, role_ids
+    return client, engine, factory, roles
 
 
 def create_user(client, factory, roles, email, role_slug):
