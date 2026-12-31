@@ -23,6 +23,7 @@ export type MfaChallenge = {
 export type LoginResult = { user: ApiUser } | MfaChallenge;
 
 let accessToken: string | null = null;
+let refreshInFlight: Promise<ApiUser> | null = null;
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -90,15 +91,27 @@ export async function completeMfaLogin(
   return result.user;
 }
 
-export async function refreshAccessToken(): Promise<ApiUser> {
-  const csrf = readCookie("csrf_token");
-  if (!csrf) throw new ApiError(403, "CSRF token is unavailable; sign in again");
-  const result = await request<TokenResponse>("/api/auth/refresh", {
-    method: "POST",
-    headers: { "X-CSRF-Token": csrf },
+export function refreshAccessToken(): Promise<ApiUser> {
+  // Refresh-token rotation is single-use. Coalesce parallel calls in this
+  // browser runtime so sibling components cannot trigger false replay detection.
+  if (refreshInFlight) return refreshInFlight;
+
+  let pending: Promise<ApiUser>;
+  pending = (async () => {
+    const csrf = readCookie("csrf_token");
+    if (!csrf) throw new ApiError(403, "CSRF token is unavailable; sign in again");
+    const result = await request<TokenResponse>("/api/auth/refresh", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf },
+    });
+    accessToken = result.access_token;
+    return result.user;
+  })().finally(() => {
+    if (refreshInFlight === pending) refreshInFlight = null;
   });
-  accessToken = result.access_token;
-  return result.user;
+
+  refreshInFlight = pending;
+  return pending;
 }
 
 export async function logout(): Promise<void> {
