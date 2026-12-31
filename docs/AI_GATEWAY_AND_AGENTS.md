@@ -114,6 +114,12 @@ The agent task UI supports task creation, status/run history, output inspection 
 
 The reporter/editor must add a source for the current version, check facts and attributions, pass the legal review when risk requires it, and obtain independent editorial approval before publication.
 
+## Multi-agent workflow orchestration
+
+See [AI_AGENT_WORKFLOWS.md](AI_AGENT_WORKFLOWS.md) for the DAG schema, cycle detection, idempotency, node approval gates, reviewer separation, routes and production limits. The workflow editor is available in the AI Model Control Center at `/admin/ai`; the independent task-review inbox is `/admin/ai/reviews`.
+
+The orchestrator uses the existing gateway and task worker and blocks agents with unreviewed tools. A completed node requiring approval cannot satisfy downstream dependencies until an independent reviewer approves the exact output digest. Workflow approval is not article approval and never publishes content.
+
 ## API surface
 
 | Method | Path | Purpose |
@@ -139,7 +145,7 @@ The independent worker uses the same server-side execution service and does not 
 
 ## Limitations and production requirements
 
-- The task worker is a first durable consumer, not a full workflow orchestrator. There are no dependency graphs, inter-agent messages, cycle detection, dynamic retries, human approval UI inbox, or idempotent multi-step workflow engine yet.
+- The task worker now coordinates bounded multi-agent DAG workflows with cycle detection, idempotent run creation, dependency gating and a separate human review inbox. Automatic workflow retries, reassignment, provider-side idempotency and production-scale parallel execution remain open.
 - Provider connection health checks, real provider contract verification, provider-specific rate-limit handling, cost reconciliation against invoices and load/concurrency tests on PostgreSQL remain open.
 - No vector memory, RAG, knowledge graph, automated web research, source archival or media verification is included in this initial agent slice.
 - The task UI can surface sensitive article material to the provider configured by the administrator. Operators must assess data-processing agreements, retention, region and privacy requirements before sending content.

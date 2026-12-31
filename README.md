@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 62%**
 
-`[████████████░░░░░░░░] 159/257 معیار پذیرش نقشهٔ راه`
+`[████████████░░░░░░░░] 160/259 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -217,3 +217,11 @@ A newly created profile is private. Only an active account with a journalist rol
 - Docker Compose starts ClamAV on the private service network. Configure `CLAMD_HOST`, `MEDIA_STORAGE_ROOT`, `MEDIA_UPLOAD_MAX_BYTES` and `CLAMD_TIMEOUT_SECONDS` through the deployment environment.
 - Direct PDF, SVG, office-document and archive uploads are intentionally unsupported until a separate CDR/security review exists. External URLs are never fetched server-side.
 - See [docs/MEDIA_UPLOAD_SECURITY.md](docs/MEDIA_UPLOAD_SECURITY.md) and [docs/SECURITY_BASELINE.md](docs/SECURITY_BASELINE.md).
+
+
+## Multi-agent AI workflow governance
+
+The AI Model Control Center includes a DAG workflow editor and run monitor at `/admin/ai`. Definitions are limited to 12 nodes and validated for missing dependencies/cycles. Runs use encrypted inputs and requester-scoped idempotency keys; node execution still goes through the normal AI gateway, role checks, policy, budget and emergency kill switch. Nodes marked for approval block dependent work until an independent reviewer approves the exact output digest in `/admin/ai/reviews`.
+
+Approval permits use of output as draft input only. It does not submit, fact-check, legally clear or publish a news story. Automatic workflow retries, supervisor reassignment and provider-side exactly-once behaviour remain unimplemented. See [docs/AI_AGENT_WORKFLOWS.md](docs/AI_AGENT_WORKFLOWS.md).
+
