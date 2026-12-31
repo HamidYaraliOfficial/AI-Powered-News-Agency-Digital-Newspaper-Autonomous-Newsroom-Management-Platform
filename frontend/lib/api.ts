@@ -971,6 +971,42 @@ export async function getAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
   return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId));
 }
 
+export type AIAgentDefinitionCreatePayload = {
+  slug: string;
+  display_name: string;
+  description: string;
+  system_prompt: string;
+  supported_tasks: Array<"draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo">;
+  allowed_roles: Array<"reporter" | "section_editor" | "editor_in_chief" | "super_admin" | "fact_checker" | "legal_reviewer">;
+  allowed_tools?: string[];
+  enabled?: boolean;
+};
+
+export type AIAgentDefinitionUpdatePayload = Partial<Omit<AIAgentDefinitionCreatePayload, "slug">>;
+
+export async function createAIAgentDefinition(payload: AIAgentDefinitionCreatePayload): Promise<AIAgentDefinitionDto> {
+  return request<AIAgentDefinitionDto>("/api/ai/admin/agents", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAIAgentDefinition(
+  slug: string,
+  payload: AIAgentDefinitionUpdatePayload,
+): Promise<AIAgentDefinitionDto> {
+  return request<AIAgentDefinitionDto>("/api/ai/admin/agents/" + encodeURIComponent(slug), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateAIAgentDefinition(slug: string): Promise<AIAgentDefinitionDto> {
+  return request<AIAgentDefinitionDto>("/api/ai/admin/agents/" + encodeURIComponent(slug), {
+    method: "DELETE",
+  });
+}
+
 export async function getAdminAIAgents(): Promise<AIAgentDefinitionDto[]> {
   return request<AIAgentDefinitionDto[]>("/api/ai/admin/agents");
 }

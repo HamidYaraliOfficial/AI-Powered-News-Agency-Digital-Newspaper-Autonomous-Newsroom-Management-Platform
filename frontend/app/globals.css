@@ -991,3 +991,18 @@ a { color: inherit; text-decoration: none; }
   .staff-message-actions { display: grid; }
   .newsletter-campaign-heading { flex-direction: column; }
 }
+
+
+.ai-agent-definition-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; border: 1px solid var(--line); padding: 14px; margin: 14px 0; }
+.ai-agent-definition-form label { display: grid; gap: 6px; font-size: 10px; }
+.ai-agent-definition-form input, .ai-agent-definition-form textarea { width: 100%; padding: 9px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; }
+.ai-agent-form-title { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ai-agent-form-title h3 { margin: 0; font: 500 15px var(--font-serif); }
+.ai-agent-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-agent-row-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.ai-agent-row-actions button { padding: 6px 9px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 10px; cursor: pointer; }
+@media (max-width: 720px) {
+  .ai-agent-definition-form { grid-template-columns: 1fr; }
+  .ai-agent-form-title { align-items: flex-start; flex-direction: column; }
+  .ai-agent-row-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+}

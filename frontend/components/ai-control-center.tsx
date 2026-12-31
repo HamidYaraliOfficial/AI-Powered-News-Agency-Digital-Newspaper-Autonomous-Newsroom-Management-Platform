@@ -27,6 +27,9 @@ import {
   updateAIProvider,
   updateAIGatewayPolicy,
   setAIAgentEnabled,
+  createAIAgentDefinition,
+  updateAIAgentDefinition,
+  deactivateAIAgentDefinition,
   activateAIEmergencyStop,
   recoverAIEmergencyStop,
 } from "@/lib/api";
@@ -77,6 +80,14 @@ export function AIControlCenter() {
   const [modelOutputCost, setModelOutputCost] = useState("");
 
   const [routeJson, setRouteJson] = useState("{}");
+  const [agentEditingSlug, setAgentEditingSlug] = useState<string | null>(null);
+  const [agentSlug, setAgentSlug] = useState("");
+  const [agentName, setAgentName] = useState("");
+  const [agentDescription, setAgentDescription] = useState("");
+  const [agentPrompt, setAgentPrompt] = useState("");
+  const [agentTasks, setAgentTasks] = useState("draft");
+  const [agentRoles, setAgentRoles] = useState("reporter, section_editor");
+
 
   async function loadAll() {
     const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus] = await Promise.all([
@@ -127,6 +138,85 @@ export function AIControlCenter() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function resetAgentForm() {
+    setAgentEditingSlug(null);
+    setAgentSlug("");
+    setAgentName("");
+    setAgentDescription("");
+    setAgentPrompt("");
+    setAgentTasks("draft");
+    setAgentRoles("reporter, section_editor");
+  }
+
+  function editAgentDefinition(agent: AIAgentDefinitionDto) {
+    setAgentEditingSlug(agent.slug);
+    setAgentSlug(agent.slug);
+    setAgentName(agent.display_name);
+    setAgentDescription(agent.description);
+    // The existing prompt is encrypted and intentionally never returned to the browser.
+    // Leaving this field empty keeps the current prompt unchanged.
+    setAgentPrompt("");
+    setAgentTasks(agent.supported_tasks.join(", "));
+    setAgentRoles(agent.allowed_roles.join(", "));
+    setMessage("عامل انتخاب شد. برای حفظ prompt فعلی، فیلد دستور را خالی بگذارید؛ واردکردن prompt جدید نسخه را افزایش می‌دهد.");
+  }
+
+  async function submitAgentDefinition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const tasks = splitComma(agentTasks);
+    const roles = splitComma(agentRoles);
+    if (!tasks.length || !roles.length) {
+      setMessage("حداقل یک وظیفه و یک نقش مجاز باید ثبت شود.");
+      return;
+    }
+    const allowedTasks = new Set(["draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"]);
+    const allowedRoles = new Set(["reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"]);
+    if (tasks.some((value) => !allowedTasks.has(value)) || roles.some((value) => !allowedRoles.has(value))) {
+      setMessage("وظیفه یا نقش انتخاب‌شده در فهرست مجاز Agentها نیست.");
+      return;
+    }
+    if (!agentEditingSlug && agentPrompt.trim().length < 30) {
+      setMessage("برای ایجاد Agent جدید، prompt حداقل ۳۰ نویسه‌ای لازم است.");
+      return;
+    }
+    if (agentPrompt.trim() && agentPrompt.trim().length < 30) {
+      setMessage("prompt جدید باید حداقل ۳۰ نویسه داشته باشد.");
+      return;
+    }
+    const payload = {
+      display_name: agentName.trim(),
+      description: agentDescription.trim(),
+      supported_tasks: tasks as Array<"draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo">,
+      allowed_roles: roles as Array<"reporter" | "section_editor" | "editor_in_chief" | "super_admin" | "fact_checker" | "legal_reviewer">,
+    };
+    await runAction(async () => {
+      if (agentEditingSlug) {
+        await updateAIAgentDefinition(agentEditingSlug, {
+          ...payload,
+          ...(agentPrompt.trim() ? { system_prompt: agentPrompt.trim() } : {}),
+        });
+      } else {
+        await createAIAgentDefinition({
+          slug: agentSlug.trim().toLowerCase(),
+          ...payload,
+          system_prompt: agentPrompt.trim(),
+          enabled: false,
+          allowed_tools: [],
+        });
+      }
+      resetAgentForm();
+    }, agentEditingSlug
+      ? "تعریف عامل به‌روزرسانی شد؛ در صورت تغییر prompt نسخه افزایش یافت."
+      : "Agent سفارشی با وضعیت غیرفعال ساخته شد.");
+  }
+
+  async function deactivateAgent(slug: string) {
+    await runAction(
+      () => deactivateAIAgentDefinition(slug),
+      "Agent به‌صورت نرم غیرفعال شد؛ سابقه و taskهای پیشین حفظ شدند.",
+    );
   }
 
   async function submitProvider(event: FormEvent<HTMLFormElement>) {
@@ -421,6 +511,47 @@ export function AIControlCenter() {
           <span className="newsroom-count">{agents.length} عامل</span>
         </div>
         <p className="tip-privacy-note">عامل‌ها دستور نسخه‌بندی‌شده و مجوز task محدود دارند. حتی عامل فعال‌شده اجازهٔ انتشار، تغییر وضعیت خبر یا دسترسی به ابزار خارجی ندارد.</p>
+        <form className="ai-agent-definition-form ai-form-grid" onSubmit={submitAgentDefinition}>
+          <div className="ai-agent-form-title">
+            <h3>{agentEditingSlug ? "ویرایش عامل موجود" : "ایجاد عامل سفارشی"}</h3>
+            {agentEditingSlug && <button type="button" className="session-revoke-button" onClick={resetAgentForm}>لغو ویرایش</button>}
+          </div>
+          <label>شناسهٔ یکتا (slug)
+            <input value={agentSlug} onChange={(event) => setAgentSlug(event.target.value)} dir="ltr"
+              pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={80} required disabled={Boolean(agentEditingSlug)}
+              placeholder="مثلاً newsroom-research-assistant" />
+          </label>
+          <label>نام نمایشی
+            <input value={agentName} onChange={(event) => setAgentName(event.target.value)} minLength={2} maxLength={160} required />
+          </label>
+          <label className="full-span">توضیح
+            <textarea value={agentDescription} onChange={(event) => setAgentDescription(event.target.value)} rows={2}
+              minLength={10} maxLength={500} required />
+          </label>
+          <label className="full-span">System prompt جدید
+            <textarea value={agentPrompt} onChange={(event) => setAgentPrompt(event.target.value)} rows={5}
+              minLength={30} maxLength={16000}
+              placeholder={agentEditingSlug ? "خالی بگذارید تا prompt فعلی حفظ شود؛ برای جایگزینی، prompt کامل جدید را وارد کنید." : "قواعد رفتاری، محدودیت‌ها، عدم جعل منبع و الزام بازبینی انسانی را دقیق بنویسید."}
+              required={!agentEditingSlug} />
+          </label>
+          <label>وظایف مجاز (با کاما جدا کنید)
+            <input value={agentTasks} onChange={(event) => setAgentTasks(event.target.value)} dir="ltr"
+              placeholder="draft, summarize, copy_edit" required />
+          </label>
+          <label>نقش‌های مجاز (با کاما جدا کنید)
+            <input value={agentRoles} onChange={(event) => setAgentRoles(event.target.value)} dir="ltr"
+              placeholder="reporter, section_editor" required />
+          </label>
+          <p className="tip-privacy-note full-span">
+            Prompt ذخیره‌شده قابل بازیابی نیست و فقط رمز‌شده نگهداری می‌شود. ابزارها، اینترنت، shell و دسترسی مستقیم به DB فعلاً قفل هستند؛ عامل جدید نیز تا فعال‌سازی مستقل مدیر غیرفعال می‌ماند.
+          </p>
+          <div className="ai-agent-form-actions full-span">
+            <button type="submit" className="newsroom-primary-button" disabled={busy || !agentName.trim() || !agentDescription.trim() || (!agentEditingSlug && !agentSlug.trim())}>
+              {busy ? "در حال ذخیره..." : agentEditingSlug ? "ذخیره تغییرات عامل" : "ایجاد عامل غیرفعال"}
+            </button>
+          </div>
+        </form>
+
         <div className="ai-agent-admin-list">
           {agents.map((agent) => (
             <article key={agent.id} className="ai-agent-admin-item">
@@ -431,16 +562,14 @@ export function AIControlCenter() {
                 <small>{agent.slug} · نسخه دستور {agent.prompt_version} · وظایف: {agent.supported_tasks.join("، ")}</small>
                 <small>نقش‌ها: {agent.allowed_roles.join("، ")} · ابزارهای مجاز: {agent.allowed_tools.length}</small>
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => runAction(
+              <div className="ai-agent-row-actions">
+                <button type="button" disabled={busy} onClick={() => editAgentDefinition(agent)}>ویرایش</button>
+                <button type="button" disabled={busy} onClick={() => runAction(
                   () => setAIAgentEnabled(agent.slug, !agent.enabled),
                   "وضعیت عامل به‌روزرسانی شد.",
-                )}
-              >
-                {agent.enabled ? "غیرفعال‌سازی" : "فعال‌سازی"}
-              </button>
+                )}>{agent.enabled ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
+                <button type="button" className="session-revoke-button" disabled={busy || !agent.enabled} onClick={() => void deactivateAgent(agent.slug)}>توقف نرم</button>
+              </div>
             </article>
           ))}
         </div>
