@@ -1,5 +1,6 @@
 import secrets
 import hashlib
+import jwt
 from datetime import timedelta, timezone
 from hashlib import sha256
 from hmac import new as hmac_new
@@ -7,7 +8,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -16,7 +17,7 @@ from app.rate_limit import enforce_rate_limit
 from app.email_service import EmailDeliveryError, send_email
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import AuthActionToken, RefreshSession, User, utc_now
+from app.models import AuthActionToken, MfaLoginChallenge, MfaRecoveryCode, RefreshSession, User, utc_now
 from app.schemas import (
     LoginRequest,
     RegisterRequest,
@@ -27,6 +28,28 @@ from app.schemas import (
     EmailAddressRequest,
     PasswordResetRequest,
     GenericMessageResponse,
+    MfaChallengeResponse,
+    MfaLoginRequest,
+    MfaSetupRequest,
+    MfaSetupResponse,
+    MfaEnableRequest,
+    MfaDisableRequest,
+    MfaRecoveryCodesResponse,
+    MfaStatusResponse,
+)
+from app.mfa_service import (
+    MFA_CHALLENGE_MINUTES,
+    MFA_SETUP_MINUTES,
+    MfaConfigurationError,
+    build_provisioning_uri,
+    create_mfa_challenge,
+    decode_mfa_challenge,
+    decrypt_mfa_secret,
+    digest_recovery_code,
+    encrypt_mfa_secret,
+    generate_recovery_codes,
+    generate_totp_secret,
+    verify_totp,
 )
 from app.security import (
     create_access_token,
@@ -244,8 +267,8 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     return UserResponse.model_validate(user)
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, response: Response, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+@router.post("/login", response_model=TokenResponse | MfaChallengeResponse)
+def login(payload: LoginRequest, response: Response, request: Request, db: Session = Depends(get_db)) -> TokenResponse | MfaChallengeResponse:
     normalized_email = str(payload.email).strip().lower()
     login_ip_limit = 20 if settings.app_env == "production" else 1000
     login_identity_limit = 5 if settings.app_env == "production" else 1000
@@ -296,6 +319,30 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
             detail="Email verification is required before signing in",
         )
 
+    if user.mfa_enabled:
+        challenge_token, challenge_id, challenge_expires = create_mfa_challenge(user.id)
+        db.add(
+            MfaLoginChallenge(
+                id=challenge_id,
+                user_id=user.id,
+                expires_at=challenge_expires,
+                failed_attempts=0,
+            )
+        )
+        add_audit_event(
+            db,
+            action="auth.mfa_challenge_issued",
+            resource_type="user",
+            resource_id=user.id,
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        return MfaChallengeResponse(
+            challenge_token=challenge_token,
+            expires_in=MFA_CHALLENGE_MINUTES * 60,
+        )
+
     refresh_token, refresh_session = _make_refresh_session(db, user.id)
     add_audit_event(
         db,
@@ -311,6 +358,280 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
     csrf_token = new_csrf_token()
     _set_auth_cookies(response, refresh_token, csrf_token)
     return _token_response(user, refresh_session.id)
+
+
+
+
+@router.post("/login/mfa", response_model=TokenResponse)
+def complete_mfa_login(
+    payload: MfaLoginRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    enforce_rate_limit(
+        request,
+        "auth:mfa:login",
+        limit=10 if settings.app_env == "production" else 1000,
+        window_seconds=900,
+    )
+    try:
+        challenge = decode_mfa_challenge(payload.challenge_token)
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="MFA challenge is invalid or expired")
+
+    challenge_record = db.scalar(
+        select(MfaLoginChallenge)
+        .where(MfaLoginChallenge.id == challenge["jti"])
+        .with_for_update()
+    )
+    user = db.get(User, challenge["sub"])
+    if (
+        challenge_record is None
+        or user is None
+        or challenge_record.user_id != user.id
+        or challenge_record.consumed_at is not None
+        or not user.is_active
+        or not user.mfa_enabled
+    ):
+        raise HTTPException(status_code=401, detail="MFA challenge is invalid or expired")
+
+    expiry = challenge_record.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= utc_now() or challenge_record.failed_attempts >= 5:
+        challenge_record.consumed_at = utc_now()
+        db.commit()
+        raise HTTPException(status_code=401, detail="MFA challenge is invalid or expired")
+
+    verified_by_recovery = False
+    try:
+        if user.mfa_secret_ciphertext:
+            totp_secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
+            valid = verify_totp(totp_secret, payload.code)
+        else:
+            valid = False
+    except MfaConfigurationError:
+        raise HTTPException(status_code=503, detail="MFA secret is unavailable; contact an administrator")
+
+    recovery_record = None
+    if not valid:
+        recovery_record = db.scalar(
+            select(MfaRecoveryCode)
+            .where(
+                MfaRecoveryCode.user_id == user.id,
+                MfaRecoveryCode.token_digest == digest_recovery_code(payload.code),
+                MfaRecoveryCode.used_at.is_(None),
+            )
+            .with_for_update()
+        )
+        valid = recovery_record is not None
+        verified_by_recovery = valid
+
+    if not valid:
+        challenge_record.failed_attempts += 1
+        if challenge_record.failed_attempts >= 5:
+            challenge_record.consumed_at = utc_now()
+        db.commit()
+        raise HTTPException(status_code=401, detail="MFA verification failed")
+
+    if recovery_record is not None:
+        recovery_record.used_at = utc_now()
+    challenge_record.consumed_at = utc_now()
+    refresh_token, refresh_session = _make_refresh_session(db, user.id)
+    add_audit_event(
+        db,
+        action="auth.mfa_login",
+        resource_type="refresh_session",
+        resource_id=refresh_session.id,
+        actor_user_id=user.id,
+        metadata={"recovery_code_used": verified_by_recovery},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(refresh_session)
+
+    _set_auth_cookies(response, refresh_token, new_csrf_token())
+    return _token_response(user, refresh_session.id)
+
+
+@router.post("/mfa/setup", response_model=MfaSetupResponse)
+def setup_mfa(
+    payload: MfaSetupRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MfaSetupResponse:
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Password verification failed")
+    if user.mfa_enabled:
+        raise HTTPException(status_code=409, detail="MFA is already enabled")
+    try:
+        secret = generate_totp_secret()
+        user.mfa_pending_secret_ciphertext = encrypt_mfa_secret(secret)
+        user.mfa_pending_created_at = utc_now()
+        add_audit_event(
+            db,
+            action="auth.mfa_setup_started",
+            resource_type="user",
+            resource_id=user.id,
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+    except MfaConfigurationError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="MFA encryption is not configured")
+    return MfaSetupResponse(
+        secret=secret,
+        provisioning_uri=build_provisioning_uri(secret, user.email),
+        expires_in=MFA_SETUP_MINUTES * 60,
+    )
+
+
+@router.post("/mfa/enable", response_model=MfaRecoveryCodesResponse)
+def enable_mfa(
+    payload: MfaEnableRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MfaRecoveryCodesResponse:
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Password verification failed")
+    if user.mfa_enabled or not user.mfa_pending_secret_ciphertext or not user.mfa_pending_created_at:
+        raise HTTPException(status_code=409, detail="No pending MFA setup is available")
+    pending_at = user.mfa_pending_created_at
+    if pending_at.tzinfo is None:
+        pending_at = pending_at.replace(tzinfo=timezone.utc)
+    if pending_at + timedelta(minutes=MFA_SETUP_MINUTES) <= utc_now():
+        user.mfa_pending_secret_ciphertext = None
+        user.mfa_pending_created_at = None
+        db.commit()
+        raise HTTPException(status_code=400, detail="MFA setup has expired; start again")
+    try:
+        secret = decrypt_mfa_secret(user.mfa_pending_secret_ciphertext)
+    except MfaConfigurationError:
+        raise HTTPException(status_code=503, detail="MFA secret is unavailable")
+    if not verify_totp(secret, payload.code):
+        raise HTTPException(status_code=400, detail="Authenticator code is invalid")
+
+    raw_codes, code_digests = generate_recovery_codes()
+    db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete()
+    for digest in code_digests:
+        db.add(MfaRecoveryCode(user_id=user.id, token_digest=digest))
+    user.mfa_secret_ciphertext = user.mfa_pending_secret_ciphertext
+    user.mfa_pending_secret_ciphertext = None
+    user.mfa_pending_created_at = None
+    user.mfa_enabled = True
+    add_audit_event(
+        db,
+        action="auth.mfa_enabled",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        metadata={"recovery_codes_issued": len(raw_codes)},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return MfaRecoveryCodesResponse(
+        recovery_codes=raw_codes,
+        message="MFA is enabled. Store these recovery codes securely; they are shown only once.",
+    )
+
+
+@router.get("/mfa/status", response_model=MfaStatusResponse)
+def mfa_status(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MfaStatusResponse:
+    remaining = db.scalar(
+        select(func.count()).select_from(MfaRecoveryCode).where(
+            MfaRecoveryCode.user_id == user.id,
+            MfaRecoveryCode.used_at.is_(None),
+        )
+    ) or 0
+    return MfaStatusResponse(enabled=user.mfa_enabled, remaining_recovery_codes=remaining)
+
+
+@router.post("/mfa/recovery-codes", response_model=MfaRecoveryCodesResponse)
+def regenerate_recovery_codes(
+    payload: MfaEnableRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MfaRecoveryCodesResponse:
+    if not user.mfa_enabled or not user.mfa_secret_ciphertext:
+        raise HTTPException(status_code=409, detail="MFA is not enabled")
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Password verification failed")
+    try:
+        secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
+    except MfaConfigurationError:
+        raise HTTPException(status_code=503, detail="MFA secret is unavailable")
+    if not verify_totp(secret, payload.code):
+        raise HTTPException(status_code=401, detail="Authenticator code is invalid")
+    raw_codes, code_digests = generate_recovery_codes()
+    db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete()
+    for digest in code_digests:
+        db.add(MfaRecoveryCode(user_id=user.id, token_digest=digest))
+    add_audit_event(
+        db,
+        action="auth.mfa_recovery_codes_regenerated",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        metadata={"recovery_codes_issued": len(raw_codes)},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return MfaRecoveryCodesResponse(
+        recovery_codes=raw_codes,
+        message="New recovery codes generated. Previous codes are no longer valid.",
+    )
+
+
+@router.post("/mfa/disable", response_model=GenericMessageResponse)
+def disable_mfa(
+    payload: MfaDisableRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> GenericMessageResponse:
+    if not user.mfa_enabled or not user.mfa_secret_ciphertext:
+        raise HTTPException(status_code=409, detail="MFA is not enabled")
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Password verification failed")
+    try:
+        secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
+    except MfaConfigurationError:
+        raise HTTPException(status_code=503, detail="MFA secret is unavailable")
+    if not verify_totp(secret, payload.code):
+        raise HTTPException(status_code=401, detail="Authenticator code is invalid")
+
+    user.mfa_enabled = False
+    user.mfa_secret_ciphertext = None
+    user.mfa_pending_secret_ciphertext = None
+    user.mfa_pending_created_at = None
+    db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete()
+    db.execute(
+        update(RefreshSession)
+        .where(
+            RefreshSession.user_id == user.id,
+            RefreshSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=utc_now())
+    )
+    add_audit_event(
+        db,
+        action="auth.mfa_disabled",
+        resource_type="user",
+        resource_id=user.id,
+        actor_user_id=user.id,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    return GenericMessageResponse(message="MFA disabled. All existing sessions have been revoked; sign in again.")
+
 
 
 @router.post("/refresh", response_model=TokenResponse)
