@@ -862,17 +862,25 @@ def update_news_source_lifecycle(
     )
     db.commit()
     db.refresh(source)
+    viewer_roles = active_role_slugs(db, user)
+    can_view_source = (
+        source.confidentiality_level == "public"
+        or source.created_by_user_id == user.id
+        or bool(viewer_roles.intersection({"editor_in_chief", "super_admin"}))
+    )
     return NewsSourceResponse(
         id=source.id,
         version_number=source.version_number,
-        title=source.title,
-        url=source.url,
+        title=source.title if can_view_source else (
+            "[منبع ناشناس]" if source.confidentiality_level == "anonymous" else "[منبع محرمانه]"
+        ),
+        url=source.url if can_view_source else None,
         source_type=source.source_type,
-        note=source.note,
-        created_by_user_id=source.created_by_user_id,
+        note=source.note if can_view_source else None,
+        created_by_user_id=source.created_by_user_id if can_view_source else None,
         confidentiality_level=source.confidentiality_level,
         lifecycle_status=source.lifecycle_status,
-        is_redacted=False,
+        is_redacted=not can_view_source,
         latest_review_decision=None,
         created_at=source.created_at,
     )
@@ -1547,14 +1555,15 @@ def get_editorial_detail(
             id=review.id,
             source_id=review.source_id,
             version_number=review.version_number,
-            reviewer_user_id=review.reviewer_user_id if review.source_id in visible_source_ids else None,
+            reviewer_user_id=review.reviewer_user_id,
             decision=review.decision,
             review_method=review.review_method,
-            evidence_note=review.evidence_note if review.source_id in visible_source_ids else None,
-            evidence_digest=review.evidence_digest if review.source_id in visible_source_ids else None,
+            evidence_note=review.evidence_note,
+            evidence_digest=review.evidence_digest,
             created_at=review.created_at,
         )
         for review in source_reviews
+        if review.source_id in visible_source_ids
     ]
     return NewsEditorialDetailResponse(
         article=_draft_response(article),
@@ -1587,7 +1596,8 @@ def get_editorial_detail(
                 is_redacted=source.id not in visible_source_ids,
                 latest_review_decision=(
                     source_reviews_by_id[source.id][-1].decision
-                    if source_reviews_by_id.get(source.id) else None
+                    if source.id in visible_source_ids and source_reviews_by_id.get(source.id)
+                    else None
                 ),
                 created_at=source.created_at,
             )
