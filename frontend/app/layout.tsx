@@ -3,8 +3,18 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "روزنامه دیجیتال | تحریریه هوشمند",
-  description: "زیرساخت یکپارچه روزنامه دیجیتال و مدیریت تحریریه",
+  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
+  title: {
+    default: "دیدبان | روزنامهٔ دیجیتال",
+    template: "%s | دیدبان",
+  },
+  description: "روزنامهٔ دیجیتال با انتشار مسئولانه، نسخه‌های شفاف و تحریریهٔ مستقل",
+  applicationName: "دیدبان",
+  openGraph: {
+    type: "website",
+    siteName: "دیدبان",
+    locale: "fa_IR",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
