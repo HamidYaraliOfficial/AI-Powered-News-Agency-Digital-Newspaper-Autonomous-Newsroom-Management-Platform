@@ -83,7 +83,10 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ### Phase 6 — Audience and reader services
 - [ ] Implement reader accounts, bookmarks and newsletter subscriptions.
-- [ ] Implement reader-submitted tips with tracking codes and confidentiality controls.
+- [x] Add public reader-submitted tips with one-time random tracking codes and digest-only tracking storage.
+- [x] Encrypt tip identity and content fields with a dedicated Fernet key; fail closed when it is missing.
+- [x] Separate public tracking responses from internal notes and private detail access.
+- [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
 - [ ] Implement comment moderation, user reports, appeals and rate limits.
 - [ ] Implement notifications and internal newsroom messaging.
 
@@ -131,7 +134,7 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin and staff-role CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, an initial version-bound editorial approval/publish flow, and a role-aware newsroom web workspace. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 registration/login, short-lived JWT access tokens, rotating opaque refresh sessions, CSRF checks, first-super-admin and staff-role CLI provisioning, a Persian RTL Next.js frontend, public news list/detail routes, an initial version-bound editorial approval/publish flow, and a role-aware newsroom web workspace, plus encrypted public news-tip intake and status tracking. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
 
 This is still an early implementation slice, not the complete requested newsroom. Full RBAC, staff invitations, MFA, abuse controls, audit trails, source verification, fact/legal review, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
 

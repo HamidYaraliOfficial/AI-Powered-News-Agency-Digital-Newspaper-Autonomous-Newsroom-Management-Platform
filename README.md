@@ -23,6 +23,8 @@ Requirements: Python 3.12+, Node.js 20+, Docker Compose (recommended).
 
 ~~~bash
 cp .env.example .env
+# Generate a dedicated Fernet key and place it in TIP_PII_ENCRYPTION_KEY in .env
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 docker compose up --build
 ~~~
 
@@ -95,6 +97,7 @@ The initial state machine and its limitations are documented in docs/NEWS_WORKFL
 ## Security notes
 
 - Never commit .env, provider credentials, signing keys or production secrets.
+- Keep TIP_PII_ENCRYPTION_KEY outside GitHub. It encrypts tip identity and content fields; losing or rotating it without a re-encryption plan makes those encrypted fields unreadable.
 - Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, and HTTPS before deployment.
 - The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, distributed rate limiting, full RBAC, audit trails and production operational hardening remain open.
 - A source URL being recorded does not prove that its content is accurate. The Fact Checking workflow remains a planned subsystem.

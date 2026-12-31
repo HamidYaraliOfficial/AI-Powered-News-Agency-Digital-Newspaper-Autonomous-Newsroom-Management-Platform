@@ -32,6 +32,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-newsroom}:${POSTGRES_PASSWORD:-local-development-only}@db:5432/${POSTGRES_DB:-newsroom}
       JWT_ISSUER: newsroom-api
       JWT_AUDIENCE: newsroom-client
+      TIP_PII_ENCRYPTION_KEY: ${TIP_PII_ENCRYPTION_KEY:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
       CORS_ORIGINS: http://localhost:3000
