@@ -322,6 +322,9 @@ def resolve_uncertain_delivery(
 
     delivery.lease_until = None
     delivery.updated_at = now
+    # The session factory disables autoflush; campaign aggregate queries must
+    # see this delivery's new state before deciding whether the campaign is held.
+    db.flush()
     if campaign.cadence == "once":
         pending_or_retryable = int(db.scalar(
             select(func.count(NewsletterCampaignDelivery.id)).where(
