@@ -70,7 +70,7 @@ POST /api/auth/logout requires the CSRF double-submit check. The API hashes the 
 - Access token: signed JWT returned in response JSON; short lifetime (10 minutes by default). Browser code should keep it in memory, not localStorage or sessionStorage.
 - Refresh token: random opaque value in an HttpOnly cookie; never returned in JSON; never stored in plaintext in the database.
 - Refresh database value: SHA-256 digest, session family, expiry, revocation timestamp and replacement link.
-- CSRF token: separate random cookie, echoed in a request header for refresh/logout.
+- CSRF token: separate random, JavaScript-readable cookie scoped to `/`, echoed in `X-CSRF-Token` for refresh/logout; it contains no authentication credential.
 - Signing secret: environment variable JWT_SECRET_KEY; never commit it. Production startup rejects a short signing secret.
 - Provider API keys: not yet implemented. Future credentials must be encrypted server-side and must never reach frontend code, logs or agent prompts.
 
