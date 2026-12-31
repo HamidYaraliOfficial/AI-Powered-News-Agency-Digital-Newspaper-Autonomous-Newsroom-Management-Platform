@@ -25,6 +25,11 @@ Returns active public categories in display order. Inactive categories are not e
 Query parameters:
 - q: optional text query, 1–120 characters.
 - category: optional active category slug.
+- author_slug: optional slug of an active, publicly visible reporter profile; private profiles return 404.
+- tag: optional tag slug used by a currently published version.
+- content_type: optional published content type.
+- from_date / to_date: optional UTC calendar-date boundaries.
+- author_id: legacy compatibility filter; the public reader UI uses author_slug instead.
 - year: optional calendar year (1900–2200).
 - month: optional month (1–12); requires year.
 - page: 1-based page number, default 1.
@@ -52,7 +57,7 @@ Unpublished and retracted article bodies are excluded. Their old slugs can retur
 
 ## UI behaviour
 
-The search/browser component loads active categories and archive buckets, then fetches paginated published results from the public API. The category name is resolved from the active category list using category_id. Month filtering remains disabled until a year is selected because the API requires the pair.
+The search/browser component loads active categories, archive buckets, tags and the public reporter directory, then fetches paginated published results from the public API. Readers choose a journalist by display name/job title; the client submits only the public profile slug and never asks for an internal employee UUID. Private or inactive profiles cannot be used as author filters. The category name is resolved from the active category list using category_id. Month filtering remains disabled until a year is selected because the API requires the pair.
 
 Search and archive are public and do not require a login. Administrative and draft routes remain behind the newsroom role guards. The public UI intentionally does not display author private contact details, tip data, sources marked private, reviewer identity or editorial notes.
 
