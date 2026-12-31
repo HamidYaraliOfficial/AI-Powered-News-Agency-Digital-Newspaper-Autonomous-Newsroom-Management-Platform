@@ -17,16 +17,28 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
       robots: { index: false, follow: false },
     };
   }
+  const title = category.seo_title || category.name;
+  const description =
+    category.seo_description ||
+    category.description ||
+    "خبرهای منتشرشده در دستهٔ " + category.name;
   return {
-    title: category.name,
-    description: category.description || "خبرهای منتشرشده در دستهٔ " + category.name,
+    title,
+    description,
     alternates: {
       canonical: new URL("/category/" + encodeURIComponent(slug), getSiteUrl()),
     },
     openGraph: {
       type: "website",
-      title: category.name + " | دیدبان",
-      description: category.description || "خبرهای منتشرشده در این دسته‌بندی",
+      title: title + " | دیدبان",
+      description,
+      ...(category.image_url ? { images: [{ url: category.image_url, alt: category.name }] } : {}),
+    },
+    twitter: {
+      card: category.image_url ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(category.image_url ? { images: [category.image_url] } : {}),
     },
   };
 }
@@ -34,6 +46,34 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
   const categories = await getServerNewsCategories();
-  if (!categories.some((item) => item.slug === slug)) notFound();
-  return <NewsBrowser mode="search" initialCategorySlug={slug} />;
+  const category = categories.find((item) => item.slug === slug);
+  if (!category) notFound();
+  const children = categories.filter((item) => item.parent_id === category.id);
+
+  return (
+    <main className="category-page-shell">
+      <header className="category-page-header">
+        <div className="category-page-heading">
+          <span className="eyebrow">سرویس خبری · دیدبان</span>
+          <h1>{category.name}</h1>
+          {category.description && <p>{category.description}</p>}
+          {children.length > 0 && (
+            <nav className="category-child-navigation" aria-label={"زیرشاخه‌های " + category.name}>
+              {children.map((child) => (
+                <a key={child.id} href={"/category/" + encodeURIComponent(child.slug)}>
+                  {child.name}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+        {category.image_url && (
+          <div className="category-page-image">
+            <img src={category.image_url} alt={"تصویر سرویس " + category.name} loading="eager" />
+          </div>
+        )}
+      </header>
+      <NewsBrowser mode="search" initialCategorySlug={slug} />
+    </main>
+  );
 }

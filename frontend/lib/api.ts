@@ -1010,6 +1010,10 @@ export type NewsCategoryItem = {
   name: string;
   slug: string;
   description: string | null;
+  parent_id?: string | null;
+  image_url?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   display_order: number;
 };
 
