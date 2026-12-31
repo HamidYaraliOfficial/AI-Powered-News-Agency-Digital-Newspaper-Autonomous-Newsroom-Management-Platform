@@ -296,6 +296,14 @@ def test_correction_keeps_old_public_version_until_new_version_passes_all_gates(
         assert public_v2.status_code == 200
         assert public_v2.json()["version_number"] == 2
         assert public_v2.json()["body"] != original_body
+        assert public_v2.json()["public_notice_type"] == "correction"
+        assert "اصلاح" in public_v2.json()["public_notice"]
+
+        notice = client.get("/api/news/public-notice/correction-lifecycle-test")
+        assert notice.status_code == 200
+        assert notice.json()["notice_type"] == "correction"
+        assert "نسخهٔ تأییدشده" in notice.json()["message"]
+        assert "inaccurate fictional number" not in notice.text
 
         with factory() as db:
             events = db.scalars(
@@ -339,6 +347,12 @@ def test_unpublish_and_retract_remove_public_visibility_and_keep_audit_history()
         assert retracted.status_code == 200
         assert retracted.json()["status"] == "retracted"
         assert retracted.json()["retracted_at"] is not None
+        public_notice = client.get("/api/news/public-notice/retract-lifecycle-test")
+        assert public_notice.status_code == 200
+        assert public_notice.json()["notice_type"] == "retraction"
+        assert "ابطال شده" not in public_notice.json()["message"] or "پس گرفته" in public_notice.json()["message"]
+        assert "material reporting failure" not in public_notice.text
+        assert client.get("/api/news/retract-lifecycle-test").status_code == 404
         assert client.get("/api/news").json() == []
         assert client.get("/api/news/retract-lifecycle-test").status_code == 404
 
