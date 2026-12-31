@@ -23,8 +23,8 @@ Requirements: Python 3.12+, Node.js 20+, Docker Compose (recommended).
 
 ~~~bash
 cp .env.example .env
-# Generate four independent Fernet keys. Store each value in .env and never reuse keys.
-python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('MFA_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_PROVIDER_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_TASK_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
+# Generate five independent Fernet keys. Store each value in .env and never reuse keys.
+python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('MFA_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_PROVIDER_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_TASK_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('NEWSLETTER_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
 # Store all generated values in .env.
 docker compose up --build
 ~~~
@@ -114,8 +114,8 @@ Fact-check and legal-review records are bound to an exact article version. A rec
 
 - Never commit .env, provider credentials, signing keys or production secrets.
 - Production requires REDIS_URL for distributed limits on public tip submission and tracking. If Redis is unavailable in production, those endpoints fail closed.
-- Keep TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY and AI_TASK_ENCRYPTION_KEY separate and outside GitHub. They respectively encrypt confidential tip fields, authenticator secrets, provider credentials and AI prompts/task inputs/outputs. Losing a key without a recovery/rotation plan makes its protected data unreadable.
-- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, REDIS_URL, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true, the four independent Fernet keys, and an HTTPS PUBLIC_APP_URL before deployment.
+- Keep TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY, AI_TASK_ENCRYPTION_KEY and NEWSLETTER_PII_ENCRYPTION_KEY separate and outside GitHub. They respectively encrypt confidential tip fields, authenticator secrets, provider credentials, AI prompts/task inputs/outputs and newsletter subscriber emails. Losing a key without a recovery/rotation plan makes its protected data unreadable.
+- Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, REDIS_URL, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true, the five independent Fernet keys, and an HTTPS PUBLIC_APP_URL before deployment.
 - MFA, email verification, password reset, distributed rate limiting, initial audit events, session controls and the first normalized multi-role RBAC manager are implemented. The PostgreSQL migration chain and queue `SKIP LOCKED` concurrency path are included in CI. Endpoint-by-endpoint permission migration, object-level/organization scopes, broad audit coverage, formal account lockout, key rotation and production operational hardening remain open.
 - A source URL being recorded does not prove that its content is accurate. Fact-check and legal-review workflows record human evidence and decisions; they do not automatically authenticate sources, verify pages or provide legal advice.
 - AI Gateway and provider adapters are available at /admin/ai; the supervised agent task workspace is /newsroom/ai; normalized role administration is /admin/rbac. AI is off by default, unknown-license models are blocked and no agent can publish. See docs/AI_GATEWAY_AND_AGENTS.md and docs/RBAC.md.
