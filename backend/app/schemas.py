@@ -1188,6 +1188,113 @@ class UserNotificationActionResponse(BaseModel):
 
 
 
+
+
+
+class StaffMessageThreadCreateRequest(BaseModel):
+    member_user_ids: list[str] = Field(min_length=1, max_length=19)
+    article_slug: str | None = Field(default=None, min_length=1, max_length=160)
+    title: str | None = Field(default=None, min_length=2, max_length=180)
+
+
+class StaffMessageCreateRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+
+
+class StaffMessageMemberResponse(BaseModel):
+    user_id: str
+    email: EmailStr
+    role: str
+
+
+class StaffMessageThreadResponse(BaseModel):
+    id: str
+    thread_type: Literal["direct", "story"]
+    title: str
+    article_slug: str | None
+    member_count: int
+    unread_count: int
+    last_message_preview: str | None
+    last_message_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class StaffMessageResponse(BaseModel):
+    id: str
+    sender_user_id: str
+    sender_email: EmailStr
+    body: str
+    created_at: datetime
+
+
+class StaffMessageListResponse(BaseModel):
+    thread_id: str
+    items: list[StaffMessageResponse]
+    limit: int
+    offset: int
+
+
+class StaffDirectoryCandidate(BaseModel):
+    id: str
+    email: EmailStr
+    role: str
+
+
+class NotificationPreferencesResponse(BaseModel):
+    assignment_notifications: bool
+    feedback_notifications: bool
+    message_notifications: bool
+    updated_at: datetime
+
+
+class NotificationPreferencesUpdateRequest(BaseModel):
+    assignment_notifications: bool | None = None
+    feedback_notifications: bool | None = None
+    message_notifications: bool | None = None
+
+
+class NewsletterCampaignCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=180)
+    subject: str = Field(min_length=2, max_length=240)
+    introduction: str = Field(min_length=2, max_length=10000)
+    campaign_type: Literal["daily_digest", "selected_stories", "custom"]
+    cadence: Literal["once", "daily"] = "once"
+    article_slugs: list[str] = Field(default_factory=list, max_length=20)
+
+
+class NewsletterCampaignUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    subject: str | None = Field(default=None, min_length=2, max_length=240)
+    introduction: str | None = Field(default=None, min_length=2, max_length=10000)
+    campaign_type: Literal["daily_digest", "selected_stories", "custom"] | None = None
+    cadence: Literal["once", "daily"] | None = None
+    article_slugs: list[str] | None = Field(default=None, max_length=20)
+
+
+class NewsletterCampaignScheduleRequest(BaseModel):
+    scheduled_at: datetime
+
+
+class NewsletterCampaignResponse(BaseModel):
+    id: str
+    name: str
+    subject: str
+    introduction: str
+    campaign_type: Literal["daily_digest", "selected_stories", "custom"]
+    cadence: Literal["once", "daily"]
+    article_slugs: list[str]
+    status: Literal["draft", "scheduled", "sending", "sent", "failed", "cancelled"]
+    scheduled_at: datetime | None
+    next_run_at: datetime | None
+    last_sent_at: datetime | None
+    recipient_count: int
+    sent_count: int
+    failed_count: int
+    created_at: datetime
+
+
+
 class NewsletterSubscribeRequest(BaseModel):
     email: EmailStr
     consent: bool = Field(description="Explicit consent to receive the newspaper newsletter")

@@ -834,7 +834,7 @@ class UserNotification(Base):
     __tablename__ = "user_notifications"
     __table_args__ = (
         CheckConstraint(
-            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned')",
+            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received')",
             name="ck_user_notification_type",
         ),
         Index("ix_user_notifications_recipient_read_created", "recipient_user_id", "read_at", "created_at"),
@@ -1068,3 +1068,109 @@ class MediaRightsEvent(Base):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     changed_fields: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    assignment_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    feedback_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    message_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class StaffMessageThread(Base):
+    __tablename__ = "staff_message_threads"
+    __table_args__ = (
+        CheckConstraint("thread_type IN ('direct', 'story')", name="ck_staff_message_thread_type"),
+        CheckConstraint("(thread_type = 'direct' AND article_id IS NULL) OR (thread_type = 'story' AND article_id IS NOT NULL)", name="ck_staff_message_thread_article"),
+        Index("ix_staff_message_threads_updated", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    thread_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    article_id: Mapped[str | None] = mapped_column(ForeignKey("news_articles.id", ondelete="SET NULL"), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class StaffMessageThreadMember(Base):
+    __tablename__ = "staff_message_thread_members"
+    __table_args__ = (
+        UniqueConstraint("thread_id", "user_id", name="uq_staff_message_thread_member"),
+        Index("ix_staff_message_thread_members_user", "user_id", "thread_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    thread_id: Mapped[str] = mapped_column(ForeignKey("staff_message_threads.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    muted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class StaffMessage(Base):
+    __tablename__ = "staff_messages"
+    __table_args__ = (
+        CheckConstraint("length(body) > 0 AND length(body) <= 5000", name="ck_staff_message_body_length"),
+        Index("ix_staff_messages_thread_created", "thread_id", "created_at", "id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    thread_id: Mapped[str] = mapped_column(ForeignKey("staff_message_threads.id", ondelete="CASCADE"), nullable=False)
+    sender_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NewsletterCampaign(Base):
+    __tablename__ = "newsletter_campaigns"
+    __table_args__ = (
+        CheckConstraint("campaign_type IN ('daily_digest', 'selected_stories', 'custom')", name="ck_newsletter_campaign_type"),
+        CheckConstraint("cadence IN ('once', 'daily')", name="ck_newsletter_campaign_cadence"),
+        CheckConstraint("status IN ('draft', 'scheduled', 'sending', 'sent', 'failed', 'cancelled')", name="ck_newsletter_campaign_status"),
+        Index("ix_newsletter_campaigns_due", "status", "next_run_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    subject: Mapped[str] = mapped_column(String(240), nullable=False)
+    introduction: Mapped[str] = mapped_column(Text, nullable=False)
+    campaign_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    cadence: Mapped[str] = mapped_column(String(12), default="once", nullable=False)
+    article_slugs: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    updated_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class NewsletterCampaignDelivery(Base):
+    __tablename__ = "newsletter_campaign_deliveries"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "subscription_id", "period_key", name="uq_newsletter_campaign_delivery_period"),
+        CheckConstraint("status IN ('pending', 'sending', 'sent', 'failed')", name="ck_newsletter_campaign_delivery_status"),
+        Index("ix_newsletter_campaign_deliveries_due", "status", "next_attempt_at", "lease_until"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("newsletter_campaigns.id", ondelete="CASCADE"), nullable=False)
+    subscription_id: Mapped[str] = mapped_column(ForeignKey("newsletter_subscriptions.id", ondelete="CASCADE"), nullable=False)
+    period_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    attempt_count: Mapped[int] = mapped_column(default=0, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
