@@ -1425,3 +1425,86 @@ export async function searchNewsCategoryStaff(query: string): Promise<NewsCatego
     "/api/news/categories/staff?query=" + encodeURIComponent(query),
   );
 }
+
+
+export type HomepageTheme = "editorial" | "classic" | "minimal" | "magazine";
+export type HomepageSectionType = "lead" | "breaking" | "featured" | "latest" | "category" | "custom";
+export type HomepageSectionTheme = "editorial" | "compact" | "image-led";
+export type BreakingPriority = "normal" | "important" | "urgent" | "critical";
+
+export type HomepageStory = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  category_id: string | null;
+  published_at: string;
+  version_number: number;
+};
+
+export type HomepageSection = {
+  id: string;
+  section_key: string;
+  title: string;
+  section_type: HomepageSectionType;
+  category_id: string | null;
+  selected_article_ids: string[];
+  selected_stories: HomepageStory[];
+  display_order: number;
+  story_limit: number;
+  is_visible: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  theme: HomepageSectionTheme;
+  breaking_priority: BreakingPriority;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HomepageSectionInput = {
+  id?: string;
+  section_key: string;
+  title: string;
+  section_type: HomepageSectionType;
+  category_id?: string | null;
+  selected_article_ids: string[];
+  display_order: number;
+  story_limit: number;
+  is_visible: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  theme: HomepageSectionTheme;
+  breaking_priority: BreakingPriority;
+};
+
+export type HomepageLayout = {
+  theme: HomepageTheme;
+  sections: HomepageSection[];
+};
+
+export type HomepageLayoutInput = {
+  theme: HomepageTheme;
+  sections: HomepageSectionInput[];
+};
+
+export type HomepagePublicSection = Omit<HomepageSection, "selected_stories"> & {
+  stories: HomepageStory[];
+};
+
+export type HomepagePublicData = {
+  theme: HomepageTheme;
+  sections: HomepagePublicSection[];
+};
+
+export async function getHomepageLayout(): Promise<HomepageLayout> {
+  return request<HomepageLayout>("/api/homepage/layout");
+}
+
+export async function saveHomepageLayout(payload: HomepageLayoutInput): Promise<HomepageLayout> {
+  return request<HomepageLayout>("/api/homepage/layout", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+

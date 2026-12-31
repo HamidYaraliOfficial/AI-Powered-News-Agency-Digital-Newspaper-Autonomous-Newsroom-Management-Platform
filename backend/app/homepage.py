@@ -12,6 +12,7 @@ from app.schemas import (
     HomepagePublicResponse,
     HomepagePublicSectionResponse,
     HomepageSectionResponse,
+    HomepageSectionAdminResponse,
     HomepageStoryResponse,
 )
 
@@ -55,7 +56,13 @@ def _layout_response(db: Session) -> HomepageLayoutResponse:
     ).all()
     return HomepageLayoutResponse(
         theme=settings.theme if settings else "editorial",
-        sections=[_layout_section_response(section) for section in sections],
+        sections=[
+            HomepageSectionAdminResponse(
+                **_layout_section_response(section).model_dump(),
+                selected_stories=_section_stories(db, section),
+            )
+            for section in sections
+        ],
     )
 
 

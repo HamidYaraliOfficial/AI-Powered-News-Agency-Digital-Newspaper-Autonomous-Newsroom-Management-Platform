@@ -177,11 +177,6 @@ class HomepageSectionResponse(BaseModel):
     updated_at: datetime
 
 
-class HomepageLayoutResponse(BaseModel):
-    theme: str
-    sections: list[HomepageSectionResponse]
-
-
 class HomepageStoryResponse(BaseModel):
     id: str
     slug: str
@@ -191,6 +186,15 @@ class HomepageStoryResponse(BaseModel):
     category_id: str | None
     published_at: datetime
     version_number: int
+
+
+class HomepageSectionAdminResponse(HomepageSectionResponse):
+    selected_stories: list[HomepageStoryResponse]
+
+
+class HomepageLayoutResponse(BaseModel):
+    theme: str
+    sections: list[HomepageSectionAdminResponse]
 
 
 class HomepagePublicSectionResponse(HomepageSectionResponse):
