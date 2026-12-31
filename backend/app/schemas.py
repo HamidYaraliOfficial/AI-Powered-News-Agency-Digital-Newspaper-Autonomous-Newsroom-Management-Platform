@@ -1414,6 +1414,24 @@ class NewsletterCampaignScheduleRequest(BaseModel):
     scheduled_at: datetime
 
 
+class NewsletterDeliveryResolveRequest(BaseModel):
+    decision: Literal["mark_sent", "confirm_not_sent_retry"]
+    reason: str = Field(min_length=10, max_length=500)
+
+
+class NewsletterCampaignDeliveryResponse(BaseModel):
+    id: str
+    subscription_id: str
+    period_key: str
+    status: Literal["pending", "sending", "sent", "failed", "delivery_unknown"]
+    attempt_count: int
+    next_attempt_at: datetime | None
+    lease_until: datetime | None
+    sent_at: datetime | None
+    last_error_code: str | None
+    updated_at: datetime
+
+
 class NewsletterCampaignResponse(BaseModel):
     id: str
     name: str
@@ -1422,13 +1440,14 @@ class NewsletterCampaignResponse(BaseModel):
     campaign_type: Literal["daily_digest", "selected_stories", "custom"]
     cadence: Literal["once", "daily"]
     article_slugs: list[str]
-    status: Literal["draft", "scheduled", "sending", "sent", "failed", "cancelled"]
+    status: Literal["draft", "scheduled", "sending", "sent", "failed", "needs_review", "cancelled"]
     scheduled_at: datetime | None
     next_run_at: datetime | None
     last_sent_at: datetime | None
     recipient_count: int
     sent_count: int
     failed_count: int
+    delivery_unknown_count: int
     created_at: datetime
 
 
