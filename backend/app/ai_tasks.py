@@ -659,8 +659,14 @@ def update_ai_agent(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="At least one agent property must be provided")
-    if any(value is None for value in changes.values()):
-        raise HTTPException(status_code=422, detail="Agent properties cannot be set to null")
+    nullable_agent_fields = {
+        "assigned_model_id",
+        "daily_request_limit",
+        "daily_token_limit",
+        "monthly_budget_usd",
+    }
+    if any(value is None and field not in nullable_agent_fields for field, value in changes.items()):
+        raise HTTPException(status_code=422, detail="This agent property cannot be set to null")
     if changes.get("allowed_tools"):
         raise HTTPException(
             status_code=422,
