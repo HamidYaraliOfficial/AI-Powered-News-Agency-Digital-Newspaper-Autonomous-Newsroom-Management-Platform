@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, JSON, Numeric, String, Text, UniqueConstraint,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint,
+    Index, JSON, Numeric, String, Table, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -14,6 +14,32 @@ def utc_now() -> datetime:
 
 class Base(DeclarativeBase):
     pass
+
+
+news_version_tags = Table(
+    "news_version_tags",
+    Base.metadata,
+    Column("version_id", String(36), ForeignKey("news_versions.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", String(36), ForeignKey("news_tags.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class NewsTag(Base):
+    __tablename__ = "news_tags"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_news_tags_slug"),
+        Index("ix_news_tags_name", "name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    versions: Mapped[list["NewsVersion"]] = relationship(
+        secondary=news_version_tags,
+        back_populates="tags",
+    )
 
 
 class User(Base):
@@ -238,11 +264,16 @@ class NewsVersion(Base):
     subtitle: Mapped[str | None] = mapped_column(String(500), nullable=True)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    content_type: Mapped[str] = mapped_column(String(32), default="news", nullable=False)
     edit_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     article: Mapped["NewsArticle"] = relationship(back_populates="versions")
+    tags: Mapped[list["NewsTag"]] = relationship(
+        secondary=news_version_tags,
+        back_populates="versions",
+    )
 
 
 class NewsApproval(Base):

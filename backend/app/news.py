@@ -8,7 +8,7 @@ from app.database import get_db
 from app.rbac_service import active_role_slugs
 from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_permissions, require_roles
-from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
+from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsTag, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
     NewsDraftCreate,
@@ -42,6 +42,8 @@ from app.schemas import (
     NewsArchiveBucketResponse,
     NewsSearchItemResponse,
     NewsSitemapItemResponse,
+    NewsTagInput,
+    NewsTagResponse,
     NewsPublicNoticeResponse,
 )
 
@@ -65,6 +67,10 @@ PUBLIC_ARTICLE_STATES = (
 
 
 def _draft_response(article: NewsArticle) -> NewsDraftResponse:
+    current_version = next(
+        (version for version in article.versions if version.version_number == article.current_version_number),
+        None,
+    )
     return NewsDraftResponse(
         id=article.id,
         slug=article.slug,
@@ -72,6 +78,11 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
         subtitle=article.subtitle,
         summary=article.summary,
         body=article.body,
+        content_type=current_version.content_type if current_version else "news",
+        tags=[
+            NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug)
+            for tag in (current_version.tags if current_version else [])
+        ],
         status=article.status,
         risk_level=article.risk_level,
         risk_assessment_note=article.risk_assessment_note,
@@ -109,6 +120,8 @@ def _public_response(article: NewsArticle, version: NewsVersion, db: Session | N
         subtitle=version.subtitle,
         summary=version.summary,
         body=version.body,
+        content_type=version.content_type,
+        tags=[NewsTagResponse(id=tag.id, name=tag.name, slug=tag.slug) for tag in version.tags],
         category_id=article.category_id,
         published_at=article.published_at,
         author_user_id=article.author_user_id,
@@ -120,6 +133,33 @@ def _public_response(article: NewsArticle, version: NewsVersion, db: Session | N
         ),
         public_notice_at=correction_event.created_at if correction_event else None,
     )
+
+
+def _sync_version_tags(
+    db: Session,
+    version: NewsVersion,
+    tag_inputs: list[NewsTagInput],
+) -> None:
+    by_slug: dict[str, NewsTagInput] = {}
+    for item in tag_inputs:
+        existing_input = by_slug.get(item.slug)
+        if existing_input and existing_input.name != item.name:
+            raise HTTPException(status_code=422, detail="A tag slug cannot map to multiple names in one request")
+        by_slug[item.slug] = item
+    if len(by_slug) > 20:
+        raise HTTPException(status_code=422, detail="A news version cannot have more than 20 tags")
+
+    tags: list[NewsTag] = []
+    for item in by_slug.values():
+        tag = db.scalar(select(NewsTag).where(NewsTag.slug == item.slug))
+        if tag is None:
+            tag = NewsTag(name=item.name, slug=item.slug)
+            db.add(tag)
+            db.flush()
+        elif tag.name != item.name:
+            raise HTTPException(status_code=409, detail="Tag slug already exists with a different name")
+        tags.append(tag)
+    version.tags = tags
 
 
 def _get_article(db: Session, article_id: str, *, for_update: bool = False) -> NewsArticle:
@@ -820,10 +860,20 @@ def create_news_draft(
             subtitle=payload.subtitle,
             summary=payload.summary,
             body=payload.body,
+            content_type=payload.content_type,
             edit_note=payload.edit_note,
             created_by_user_id=user.id,
         )
     )
+    db.flush()
+    created_version = db.scalar(
+        select(NewsVersion).where(
+            NewsVersion.article_id == article.id,
+            NewsVersion.version_number == 1,
+        )
+    )
+    if created_version is not None:
+        _sync_version_tags(db, created_version, payload.tags)
     add_audit_event(
         db,
         action="news.draft_created",
@@ -853,10 +903,24 @@ def update_news_draft(
 
     changes = payload.model_dump(exclude_unset=True)
     edit_note = changes.pop("edit_note", "Content update")
-    if not changes:
+    requested_content_type = changes.pop("content_type", None)
+    tag_inputs = changes.pop("tags", None)
+    metadata_changed = requested_content_type is not None or "tags" in payload.model_fields_set
+    if not changes and not metadata_changed:
         raise HTTPException(status_code=422, detail="At least one content field must be provided")
+    if "tags" in payload.model_fields_set and tag_inputs is None:
+        raise HTTPException(status_code=422, detail="Tags must be an array; use an empty array to clear tags")
     if "category_id" in changes:
         _ensure_category(db, changes["category_id"])
+
+    previous_version = db.scalar(
+        select(NewsVersion).where(
+            NewsVersion.article_id == article.id,
+            NewsVersion.version_number == article.current_version_number,
+        )
+    )
+    if previous_version is None:
+        raise HTTPException(status_code=409, detail="Current news version is missing")
 
     for field, value in changes.items():
         setattr(article, field, value)
@@ -865,18 +929,24 @@ def update_news_draft(
     article.current_version_number = next_version
     article.status = "correction_draft" if article.published_version_number is not None else "draft"
     article.updated_at = utc_now()
-    db.add(
-        NewsVersion(
-            article_id=article.id,
-            version_number=next_version,
-            title=article.title,
-            subtitle=article.subtitle,
-            summary=article.summary,
-            body=article.body,
-            edit_note=edit_note,
-            created_by_user_id=user.id,
-        )
+    next_content_type = requested_content_type or previous_version.content_type
+    next_version_record = NewsVersion(
+        article_id=article.id,
+        version_number=next_version,
+        title=article.title,
+        subtitle=article.subtitle,
+        summary=article.summary,
+        body=article.body,
+        content_type=next_content_type,
+        edit_note=edit_note,
+        created_by_user_id=user.id,
     )
+    db.add(next_version_record)
+    db.flush()
+    if tag_inputs is not None:
+        _sync_version_tags(db, next_version_record, tag_inputs)
+    else:
+        next_version_record.tags = list(previous_version.tags)
     add_audit_event(
         db,
         action="news.draft_updated",
@@ -1523,6 +1593,14 @@ def start_news_correction(
         raise HTTPException(status_code=409, detail="A correction workflow is already open for this story")
 
     previous_version = article.published_version_number
+    previous_version_record = db.scalar(
+        select(NewsVersion).where(
+            NewsVersion.article_id == article.id,
+            NewsVersion.version_number == previous_version,
+        )
+    )
+    if previous_version_record is None:
+        raise HTTPException(status_code=409, detail="Published news version is missing")
     next_version = article.current_version_number + 1
     article.title = payload.title
     article.subtitle = payload.subtitle
@@ -1539,10 +1617,20 @@ def start_news_correction(
             subtitle=payload.subtitle,
             summary=payload.summary,
             body=payload.body,
+            content_type=previous_version_record.content_type,
             edit_note="Correction: " + payload.correction_note,
             created_by_user_id=user.id,
         )
     )
+    db.flush()
+    correction_version = db.scalar(
+        select(NewsVersion).where(
+            NewsVersion.article_id == article.id,
+            NewsVersion.version_number == next_version,
+        )
+    )
+    if correction_version is not None:
+        correction_version.tags = list(previous_version_record.tags)
     _record_lifecycle_event(
         db,
         article=article,

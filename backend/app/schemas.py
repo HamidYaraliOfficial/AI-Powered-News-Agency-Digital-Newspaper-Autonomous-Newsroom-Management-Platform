@@ -35,6 +35,23 @@ from typing import Literal
 from pydantic import HttpUrl
 
 
+NEWS_CONTENT_TYPES = (
+    "news", "report", "analysis", "opinion", "interview", "feature",
+    "investigative", "photo_gallery", "video", "podcast", "announcement", "newsletter",
+)
+
+
+class NewsTagInput(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class NewsTagResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+
+
 class NewsDraftCreate(BaseModel):
     slug: str = Field(min_length=3, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     title: str = Field(min_length=8, max_length=300)
@@ -42,6 +59,11 @@ class NewsDraftCreate(BaseModel):
     summary: str = Field(min_length=20, max_length=3000)
     body: str = Field(min_length=50, max_length=100000)
     category_id: str | None = None
+    content_type: Literal[
+        "news", "report", "analysis", "opinion", "interview", "feature",
+        "investigative", "photo_gallery", "video", "podcast", "announcement", "newsletter",
+    ] = "news"
+    tags: list[NewsTagInput] = Field(default_factory=list, max_length=20)
     edit_note: str | None = Field(default="Initial draft", max_length=500)
 
 
@@ -51,6 +73,11 @@ class NewsDraftUpdate(BaseModel):
     summary: str | None = Field(default=None, min_length=20, max_length=3000)
     body: str | None = Field(default=None, min_length=50, max_length=100000)
     category_id: str | None = None
+    content_type: Literal[
+        "news", "report", "analysis", "opinion", "interview", "feature",
+        "investigative", "photo_gallery", "video", "podcast", "announcement", "newsletter",
+    ] | None = None
+    tags: list[NewsTagInput] | None = Field(default=None, max_length=20)
     edit_note: str = Field(default="Content update", max_length=500)
 
 
@@ -108,6 +135,8 @@ class NewsDraftResponse(BaseModel):
     subtitle: str | None
     summary: str
     body: str
+    content_type: str = "news"
+    tags: list[NewsTagResponse] = Field(default_factory=list)
     status: str
     risk_level: str
     risk_assessment_note: str | None
@@ -129,6 +158,8 @@ class NewsPublicResponse(BaseModel):
     subtitle: str | None
     summary: str
     body: str
+    content_type: str = "news"
+    tags: list[NewsTagResponse] = Field(default_factory=list)
     category_id: str | None
     published_at: datetime
     author_user_id: str
