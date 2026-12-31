@@ -146,7 +146,7 @@ Fact-check and legal-review records are bound to an exact article version. A rec
 - AI Gateway and provider adapters are available at /admin/ai; the supervised agent task workspace is /newsroom/ai; normalized role administration is /admin/rbac. AI is off by default, unknown-license models are blocked and no agent can publish. See docs/AI_GATEWAY_AND_AGENTS.md and docs/RBAC.md.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
 - Production backup, restore, readiness and worker-monitoring guidance is in docs/OPERATIONS.md; a validated PostgreSQL backup script is in scripts/backup-postgres.sh.
-- Newsletter uses double opt-in at /newsletter with one-click confirmation and unsubscribe pages; subscriber emails are encrypted at rest. Campaign delivery is not yet implemented.
+- Newsletter uses double opt-in at /newsletter with one-click confirmation and unsubscribe pages; subscriber emails are encrypted at rest. The campaign manager supports daily digests and selected-story campaigns, leased delivery with bounded retries, and audited manual review of ambiguous SMTP outcomes. One-off campaigns move to `needs_review` until every unknown delivery is resolved; see `docs/NEWSROOM_MESSAGING_NEWSLETTER.md`.
 - Logged-in readers can bookmark public articles from the reader and manage their private list at /account/saved.
 
 ## Project governance
