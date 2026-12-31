@@ -203,10 +203,12 @@ A newly created profile is private. Only an active account with a journalist rol
 ## Editorial and AI Performance Reporting
 
 - Private dashboard: `/admin/performance` (editor-in-chief and super-admin).
-- API: `GET /api/performance/summary?days=30` (accepted range 7–90 days).
+- Live API: `GET /api/performance/summary?days=30` (accepted range 7–90 days).
+- Immutable report snapshots: `POST /api/performance/snapshots?days=30`, `GET /api/performance/snapshots` and `GET /api/performance/snapshots/{id}`; snapshots preserve the full report JSON and verify its SHA-256 digest on retrieval.
+- The admin dashboard can save and reopen historical report versions; snapshots are append-only and do not change when live newsroom data changes.
 - Reports editorial publication flow, reporter throughput, category activity, assignment performance and AI task/provider usage.
 - Department reporting currently uses category as a section proxy because no standalone department entity exists.
-- Metrics are operational indicators, not a validated content-quality score. See `docs/EDITORIAL_PERFORMANCE.md` for definitions and caveats.
+- Metrics are operational indicators, not a validated content-quality score. Automatic snapshot scheduling, retention/export and period-over-period comparison remain future work. See `docs/EDITORIAL_PERFORMANCE.md` for definitions and caveats.
 
 
 ## Secure binary media upload
