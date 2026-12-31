@@ -280,3 +280,43 @@ def test_public_category_list_exposes_only_active_categories():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_feed_and_sitemap_endpoints_return_compact_public_metadata_only():
+    client, engine, factory = setup_client()
+    try:
+        seed_news(factory)
+
+        feed = client.get("/api/news/feed?limit=20")
+        assert feed.status_code == 200
+        items = feed.json()
+        assert len(items) == 4
+        assert all("body" not in item for item in items)
+        assert all("author_user_id" not in item for item in items)
+        assert {item["slug"] for item in items} == {
+            "quantum-network-lab",
+            "edge-computing-study",
+            "open-data-report",
+            "correction-still-in-review",
+        }
+        correction = next(item for item in items if item["slug"] == "correction-still-in-review")
+        assert correction["title"] == "Older Published Version"
+        assert correction["version_number"] == 1
+
+        first = client.get("/api/news/sitemap?offset=0&limit=2")
+        second = client.get("/api/news/sitemap?offset=2&limit=2")
+        assert first.status_code == 200 and second.status_code == 200
+        sitemap_slugs = {item["slug"] for item in first.json() + second.json()}
+        assert sitemap_slugs == {
+            "quantum-network-lab",
+            "edge-computing-study",
+            "open-data-report",
+            "correction-still-in-review",
+        }
+        assert all("body" not in item for item in first.json() + second.json())
+        assert "draft-secret-article" not in sitemap_slugs
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
