@@ -93,3 +93,25 @@ def decrypt_provider_credential(ciphertext: str) -> str:
         return _fernet().decrypt(ciphertext.encode("ascii")).decode("utf-8")
     except (InvalidToken, UnicodeDecodeError, ValueError) as exc:
         raise AIProviderCredentialError("Stored provider credential cannot be decrypted") from exc
+
+
+
+def _task_fernet() -> Fernet:
+    key = settings.ai_task_encryption_key
+    if not key:
+        raise AIProviderCredentialError("AI_TASK_ENCRYPTION_KEY is not configured")
+    try:
+        return Fernet(key.encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise AIProviderCredentialError("AI_TASK_ENCRYPTION_KEY is invalid") from exc
+
+
+def encrypt_ai_task_data(value: str) -> str:
+    return _task_fernet().encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_ai_task_data(ciphertext: str) -> str:
+    try:
+        return _task_fernet().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, UnicodeDecodeError, ValueError) as exc:
+        raise AIProviderCredentialError("Stored AI task data cannot be decrypted") from exc
