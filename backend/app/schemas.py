@@ -740,3 +740,30 @@ class NewsAssignmentArticleOption(BaseModel):
     status: str
     current_version_number: int
     published_version_number: int | None
+
+
+class UserNotificationResponse(BaseModel):
+    id: str
+    actor_user_id: str | None
+    actor_email: EmailStr | None
+    notification_type: str
+    title: str
+    message: str
+    resource_type: str
+    resource_id: str
+    action_url: str
+    is_read: bool
+    read_at: datetime | None
+    created_at: datetime
+
+
+class UserNotificationListResponse(BaseModel):
+    items: list[UserNotificationResponse]
+    unread_count: int
+    limit: int
+    offset: int
+
+
+class UserNotificationActionResponse(BaseModel):
+    updated_count: int
+    message: str
