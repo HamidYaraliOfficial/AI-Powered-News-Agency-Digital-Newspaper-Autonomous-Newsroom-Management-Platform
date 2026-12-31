@@ -1226,3 +1226,53 @@ export async function getEditorialAssignmentEvents(
 export async function getAssignmentCapabilities(): Promise<{ can_assign: boolean }> {
   return request<{ can_assign: boolean }>("/api/assignments/capabilities");
 }
+
+
+
+export type UserNotification = {
+  id: string;
+  actor_user_id: string | null;
+  actor_email: string | null;
+  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled";
+  title: string;
+  message: string;
+  resource_type: string;
+  resource_id: string;
+  action_url: string;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type UserNotificationList = {
+  items: UserNotification[];
+  unread_count: number;
+  limit: number;
+  offset: number;
+};
+
+export async function getMyNotifications(
+  unreadOnly = false,
+  limit = 50,
+  offset = 0,
+): Promise<UserNotificationList> {
+  const params = new URLSearchParams({
+    unread_only: String(unreadOnly),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return request<UserNotificationList>("/api/notifications?" + params.toString());
+}
+
+export async function markNotificationRead(notificationId: string): Promise<{ updated_count: number; message: string }> {
+  return request<{ updated_count: number; message: string }>(
+    "/api/notifications/" + encodeURIComponent(notificationId) + "/read",
+    { method: "PATCH" },
+  );
+}
+
+export async function markAllNotificationsRead(): Promise<{ updated_count: number; message: string }> {
+  return request<{ updated_count: number; message: string }>("/api/notifications/read-all", {
+    method: "POST",
+  });
+}
