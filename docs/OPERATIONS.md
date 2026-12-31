@@ -102,3 +102,15 @@ The restore command above is destructive to objects in the target database becau
 ## Open production acceptance
 
 The repository does not yet include automated backup scheduling, WAL/PITR configuration, restore drills executed against a real production-like environment, external observability/alerting, TLS proxy configuration, secret-manager integration or formal RPO/RTO approval. Those remain release gates, not completed features.
+
+
+## Newsletter double opt-in
+
+- Public page: /newsletter; the homepage also embeds the consent form.
+- POST /api/newsletter/subscribe accepts an email address and explicit consent. It always responds generically and does not disclose whether the address is already subscribed.
+- A confirmation email is sent only after rate limits and SMTP configuration checks. The subscription remains pending until the recipient opens /newsletter/confirm?token=... and explicitly confirms.
+- Confirmation token and unsubscribe token are random bearer values; the database stores only SHA-256 digests. Both are one-time-use.
+- POST /api/newsletter/confirm activates the subscription. POST /api/newsletter/unsubscribe cancels pending or active subscriptions.
+- Subscriber email is stored only as Fernet ciphertext; lookup uses an HMAC digest with NEWSLETTER_PII_ENCRYPTION_KEY. The raw email is not returned by any public endpoint or written to audit metadata.
+- NEWSLETTER_PII_ENCRYPTION_KEY is a separate production secret. Rotating it requires re-encrypting email ciphertext and recomputing every HMAC digest as a controlled data migration; do not rotate it by replacing the environment value alone.
+- The API does not expose a subscriber list and the system does not yet send recurring newsletter campaigns. Campaign scheduling, list segmentation, suppression lists, bounce processing, complaint feedback and retention automation remain open.
