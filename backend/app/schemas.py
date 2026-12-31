@@ -355,3 +355,6 @@ class NewsLegalReviewResponse(BaseModel):
     areas_reviewed: list[str]
     rationale: str
     created_at: datetime
+
+
+NewsEditorialDetailResponse.model_rebuild()
