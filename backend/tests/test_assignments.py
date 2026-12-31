@@ -64,7 +64,7 @@ def setup_client():
             for permission_slug in permission_slugs:
                 db.add(RolePermission(
                     role_id=roles[role_slug],
-                    permission_id=permissions[permission_slug].id,
+                    permission_id=permissions[permission_slug],
                 ))
         db.commit()
         role_ids = {role.slug: role.id for role in role_rows}
