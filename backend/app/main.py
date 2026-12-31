@@ -8,6 +8,7 @@ from app.audit import router as audit_router
 from app.ai_gateway import router as ai_gateway_router
 from app.ai_tasks import router as ai_tasks_router
 from app.news import router as news_router
+from app.operations import router as operations_router
 from app.tips import router as tips_router
 from app.config import settings
 from app.database import get_db
@@ -44,7 +45,20 @@ def liveness() -> dict[str, str]:
 @app.get("/health/ready", tags=["health"])
 def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
     db.execute(text("SELECT 1"))
-    return {"status": "ready"}
+    redis_status = "not_configured"
+    if settings.app_env == "production" or settings.redis_url:
+        from app.rate_limit import get_redis_client
+        from redis.exceptions import RedisError
+
+        client = get_redis_client()
+        if client is None:
+            raise HTTPException(status_code=503, detail="Redis is required but not configured")
+        try:
+            client.ping()
+            redis_status = "ok"
+        except RedisError as exc:
+            raise HTTPException(status_code=503, detail="Redis readiness check failed") from exc
+    return {"status": "ready", "database": "ok", "redis": redis_status}
 
 
 
@@ -62,3 +76,4 @@ async def request_id_middleware(request, call_next):
 
 from app.rbac import router as rbac_router
 app.include_router(rbac_router)
+app.include_router(operations_router)
