@@ -385,7 +385,7 @@ def complete_mfa_login(
         .where(MfaLoginChallenge.id == challenge["jti"])
         .with_for_update()
     )
-    user = db.get(User, challenge["sub"])
+    user = db.scalar(select(User).where(User.id == challenge["sub"]).with_for_update())
     if (
         challenge_record is None
         or user is None
@@ -467,6 +467,9 @@ def setup_mfa(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account is unavailable")
 ) -> MfaSetupResponse:
     if not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Password verification failed")
@@ -501,6 +504,9 @@ def enable_mfa(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account is unavailable")
 ) -> MfaRecoveryCodesResponse:
     if not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Password verification failed")
@@ -567,6 +573,9 @@ def regenerate_recovery_codes(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account is unavailable")
 ) -> MfaRecoveryCodesResponse:
     if not user.mfa_enabled or not user.mfa_secret_ciphertext:
         raise HTTPException(status_code=409, detail="MFA is not enabled")
@@ -608,6 +617,9 @@ def disable_mfa(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account is unavailable")
 ) -> GenericMessageResponse:
     if not user.mfa_enabled or not user.mfa_secret_ciphertext:
         raise HTTPException(status_code=409, detail="MFA is not enabled")
