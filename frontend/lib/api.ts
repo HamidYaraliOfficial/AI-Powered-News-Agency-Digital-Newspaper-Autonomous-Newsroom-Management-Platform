@@ -14,6 +14,14 @@ type TokenResponse = {
   user: ApiUser;
 };
 
+export type MfaChallenge = {
+  mfa_required: true;
+  challenge_token: string;
+  expires_in: number;
+};
+
+export type LoginResult = { user: ApiUser } | MfaChallenge;
+
 let accessToken: string | null = null;
 
 export class ApiError extends Error {
@@ -60,10 +68,23 @@ export async function register(email: string, password: string): Promise<ApiUser
   });
 }
 
-export async function login(email: string, password: string): Promise<ApiUser> {
-  const result = await request<TokenResponse>("/api/auth/login", {
+export async function login(email: string, password: string): Promise<LoginResult> {
+  const result = await request<TokenResponse | MfaChallenge>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+  if ("mfa_required" in result && result.mfa_required) return result;
+  accessToken = result.access_token;
+  return { user: result.user };
+}
+
+export async function completeMfaLogin(
+  challengeToken: string,
+  code: string,
+): Promise<ApiUser> {
+  const result = await request<TokenResponse>("/api/auth/login/mfa", {
+    method: "POST",
+    body: JSON.stringify({ challenge_token: challengeToken, code }),
   });
   accessToken = result.access_token;
   return result.user;
