@@ -390,13 +390,18 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Add draft, edit, schedule and cancel campaign endpoints guarded by `newsletter.manage`.
 - [x] Validate selected stories against their current published version and use current published versions in campaign content.
 - [x] Add a separate newsletter worker with leases, bounded retries and unique campaign/subscriber/period delivery records.
+- [x] Classify definitely-not-sent SMTP failures separately from ambiguous post-submission outcomes; move uncertain deliveries and expired sending leases to manual review instead of retrying automatically.
+- [x] Add an audited manager workflow to inspect uncertain deliveries, mark a confirmed delivery as sent, or explicitly confirm non-delivery before retry.
+- [x] Test ambiguous SMTP outcomes, expired worker leases, no-automatic-resend behaviour, data minimization and both manual resolution decisions.
+- [x] Add the campaign manager review panel with a required reason and explicit confirmation for uncertain-delivery retry.
 - [x] Add daily digest and selected-story campaign types, and a campaign manager page.
 - [x] Add internal staff direct and story-linked threads with membership checks on every operation.
 - [x] Use same-transaction persisted in-app notifications and allow per-user preferences for assignment, feedback and message notifications.
 - [x] Add rate limits on thread listing/creation, message reads/sends and campaign management.
 - [x] Add automated tests for membership isolation, permission denial, notification preferences, active-subscriber filtering, selected-story validation and delivery-period idempotency.
 - [ ] Confirm latest CI result on SQLite and PostgreSQL and run a concurrency/worker crash-recovery test against PostgreSQL.
-- [ ] Validate SMTP deliverability and unsubscribe behaviour in a staging environment.
+- [ ] Validate SMTP deliverability, unsubscribe behaviour and provider response semantics in a staging environment.
+- [ ] Add provider-side idempotency keys or a durable transactional email outbox for stronger duplicate prevention.
 - [ ] Add attachment scanning/moderation, retention/export, email notification preferences and a provider-idempotency/outbox strategy.
 
-The email queue guarantees one persisted delivery record per campaign/subscriber/period, not exactly-once SMTP delivery. An ambiguous timeout after provider acceptance can still cause a duplicate on retry; this is documented as an operational limitation rather than hidden.
+The queue remains at-least-once at the provider boundary. The worker now fails closed on ambiguous outcomes and prevents automatic duplicate retries, but a manager can still make an incorrect resolution and SMTP itself does not provide a universal idempotency key. A provider adapter with durable idempotency support remains future hardening.
