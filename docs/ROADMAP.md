@@ -287,3 +287,17 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Public article response uses a safe reporter summary instead of exposing an internal user identifier.
 - [x] Next.js public directory/profile pages and newsroom/admin profile management pages added.
 - [ ] CI verification and browser-level responsive/accessibility acceptance for the latest reporter-profile commit.
+
+
+### Requirement 36.8 — media rights and asset registry (implementation record)
+
+- [x] Separate media asset, version-bound attachment and rights-event persistence with migration `0028_media_rights`.
+- [x] Record creator, rights holder, source/evidence URLs, licence, permitted uses, restrictions, attribution and expiry.
+- [x] Separate `media.manage` from independent `media.review` authorization.
+- [x] Revoke prior clearance when rights-relevant metadata changes.
+- [x] Block publishing when any attached asset is inactive, pending, expired or not permitted for its usage context.
+- [x] Expose only cleared, active, unexpired web assets with a minimal public attribution DTO.
+- [x] Add test coverage for pending/cleared, expiry, usage scope, non-commercial licence, attribution, evidence and HTTPS enforcement.
+- [ ] Verify the full browser workflow and review actual rights documentation with legal staff.
+- [ ] Implement binary upload/ingestion, file hashing, malware scanning, image metadata validation and production object-storage lifecycle integration.
+

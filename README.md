@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 59%**
+**پیشرفت کل پروژه: 60%**
 
-`[████████████░░░░░░░░] 121/204 معیار پذیرش نقشهٔ راه`
+`[████████████░░░░░░░░] 128/213 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -179,3 +179,12 @@ A newly created profile is private. Only an active account with a journalist rol
 - Reader pages: `/feedback`; newsroom case management: `/admin/feedback`.
 - A tracking code is shown only once and stored as a SHA-256 digest. The case title, description, optional contact email and internal notes use a dedicated Fernet key. Public tracking exposes only status, public messages and resolution. A separate `feedback.manage` permission gates the inbox.
 - Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.
+
+
+## Media rights and asset registry
+
+- Administration: `/admin/media-rights`.
+- API: `GET/POST /api/media-assets`, `POST /api/media-assets/{id}/attachments`, `PATCH /api/media-assets/{id}`, `POST /api/media-assets/{id}/review`, `DELETE /api/media-assets/{id}`.
+- Separate `media.manage` and `media.review` permissions; metadata edits invalidate previous clearance.
+- Publication is blocked unless every attached asset has active, current rights for its exact usage context. Public news responses expose only approved web assets and basic attribution.
+- Binary upload, malware scanning, content hashing and production object-storage integration remain operational follow-ups.

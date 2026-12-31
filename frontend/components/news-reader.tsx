@@ -109,6 +109,29 @@ export async function NewsReader({ slug }: { slug: string }) {
         <p className="news-reader-summary">{article.summary}</p>
         <SaveNewsButton slug={article.slug} />
         <div className="news-reader-body">{article.body}</div>
+        {article.media_assets?.length > 0 && (
+          <section className="news-reader-media" aria-label="رسانه‌های خبر">
+            {article.media_assets.map((media) => (
+              <figure key={media.id}>
+                {media.media_type === "image" || media.media_type === "illustration" || media.media_type === "infographic" ? (
+                  <img src={media.media_url} alt={media.alt_text ?? media.title} loading="lazy" />
+                ) : media.media_type === "video" ? (
+                  <video controls preload="metadata" src={media.media_url}>{media.title}</video>
+                ) : media.media_type === "audio" ? (
+                  <audio controls preload="metadata" src={media.media_url}>{media.title}</audio>
+                ) : (
+                  <a href={media.media_url} rel="noopener noreferrer" target="_blank">{media.title}</a>
+                )}
+                {(media.caption || media.attribution) && (
+                  <figcaption>
+                    {media.caption && <span>{media.caption}</span>}
+                    {media.attribution && <small>{media.attribution}</small>}
+                  </figcaption>
+                )}
+              </figure>
+            ))}
+          </section>
+        )}
       </article>
       <footer className="news-reader-footer">
         <span>دیدبان · روزنامهٔ دیجیتال</span>

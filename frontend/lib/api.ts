@@ -127,6 +127,109 @@ export function clearInMemoryAccessToken(): void {
 
 
 
+export type MediaType = "image" | "video" | "audio" | "document" | "illustration" | "infographic" | "other";
+export type MediaLicenseCode = "public_domain" | "cc0" | "cc_by_4_0" | "cc_by_sa_4_0" | "cc_by_nc_4_0" | "cc_by_nd_4_0" | "cc_by_nc_sa_4_0" | "editorial_permission" | "direct_permission" | "all_rights_reserved" | "custom" | "unknown";
+export type MediaUsage = "web" | "print" | "social" | "newsletter" | "broadcast" | "archive" | "internal";
+export type MediaRightsStatus = "pending" | "cleared" | "restricted" | "disputed" | "rejected" | "expired";
+
+export type PublishedMediaAsset = {
+  id: string;
+  title: string;
+  media_type: MediaType;
+  media_url: string;
+  alt_text: string | null;
+  caption: string | null;
+  creator_name: string;
+  rights_holder: string;
+  license_code: MediaLicenseCode;
+  attribution: string | null;
+  usage_context: MediaUsage;
+};
+
+export type MediaAssetAdmin = {
+  id: string;
+  title: string;
+  media_type: MediaType;
+  storage_url: string;
+  origin_url: string | null;
+  creator_name: string;
+  rights_holder: string;
+  license_code: MediaLicenseCode;
+  license_url: string | null;
+  permitted_uses: MediaUsage[];
+  publication_restrictions: string | null;
+  required_attribution: string | null;
+  evidence_url: string | null;
+  rights_status: MediaRightsStatus;
+  rights_expires_at: string | null;
+  rights_verified_at: string | null;
+  rights_review_note: string | null;
+  reviewed_by_user_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  attachments: { id: string; article_slug: string; version_number: number; usage_context: MediaUsage; alt_text: string | null; caption: string | null; display_order: number; created_at: string }[];
+  history: { id: string; actor_user_id: string | null; event_type: string; from_status: MediaRightsStatus | null; to_status: MediaRightsStatus | null; note: string | null; changed_fields: string[]; created_at: string }[];
+};
+
+export type MediaAssetCreateInput = {
+  title: string;
+  media_type: MediaType;
+  storage_url: string;
+  origin_url: string | null;
+  creator_name: string;
+  rights_holder: string;
+  license_code: MediaLicenseCode;
+  license_url: string | null;
+  permitted_uses: MediaUsage[];
+  publication_restrictions: string | null;
+  required_attribution: string | null;
+  evidence_url: string | null;
+  article_slug?: string | null;
+  version_number?: number | null;
+  usage_context?: MediaUsage;
+  alt_text?: string | null;
+  caption?: string | null;
+};
+
+export type MediaRightsReviewInput = {
+  decision: "cleared" | "restricted" | "disputed" | "rejected";
+  note?: string | null;
+  rights_expires_at?: string | null;
+};
+
+export async function getMediaAssets(statusFilter?: MediaRightsStatus): Promise<MediaAssetAdmin[]> {
+  await refreshAccessToken();
+  const params = new URLSearchParams({ limit: "100" });
+  if (statusFilter) params.set("status", statusFilter);
+  const result = await request<{ items: MediaAssetAdmin[]; total: number }>("/api/media-assets?" + params.toString());
+  return result.items;
+}
+
+export async function createMediaAsset(payload: MediaAssetCreateInput): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  return request<MediaAssetAdmin>("/api/media-assets", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function reviewMediaAsset(id: string, payload: MediaRightsReviewInput): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  return request<MediaAssetAdmin>("/api/media-assets/" + encodeURIComponent(id) + "/review", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function updateMediaAsset(id: string, payload: Partial<MediaAssetCreateInput> & { is_active?: boolean }): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  return request<MediaAssetAdmin>("/api/media-assets/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export async function deactivateMediaAsset(id: string): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  return request<MediaAssetAdmin>("/api/media-assets/" + encodeURIComponent(id), { method: "DELETE" });
+}
+
+export async function attachMediaAsset(id: string, payload: { article_slug: string; version_number: number; usage_context: MediaUsage; alt_text?: string | null; caption?: string | null; display_order?: number }): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  return request<MediaAssetAdmin>("/api/media-assets/" + encodeURIComponent(id) + "/attachments", { method: "POST", body: JSON.stringify(payload) });
+}
+
 export type NewsPublicItem = {
   id: string;
   slug: string;
@@ -137,6 +240,7 @@ export type NewsPublicItem = {
   category_id: string | null;
   published_at: string;
   reporter: ReporterPublicSummary | null;
+  media_assets: PublishedMediaAsset[];
   version_number: number;
   public_notice_type?: string | null;
   public_notice?: string | null;
