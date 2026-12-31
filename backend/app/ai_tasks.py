@@ -44,6 +44,7 @@ from app.schemas import (
     AIAgentTaskCreateResponse,
     AIAgentTaskDetailResponse,
     AIAgentTaskReviewRequest,
+    AIAgentTaskStopRequest,
 )
 
 
@@ -813,6 +814,44 @@ def cancel_ai_task(
         resource_id=task.id,
         actor_user_id=user.id,
         metadata={"agent_task_type": task.task_type},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(task)
+    return _task_detail(db, task)
+
+
+@router.post("/tasks/{task_id}/stop", response_model=AIAgentTaskDetailResponse)
+def request_ai_task_stop(
+    task_id: str,
+    payload: AIAgentTaskStopRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*TASK_ROLES)),
+) -> AIAgentTaskDetailResponse:
+    """Request cooperative cancellation; an in-flight provider HTTP call may still finish."""
+    task = _get_accessible_task(db, task_id, user, for_update=True)
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Only running AI tasks can receive a stop request")
+    if task.stop_requested_at is not None:
+        return _task_detail(db, task)
+
+    now = utc_now()
+    task.stop_requested_at = now
+    task.stop_reason = payload.reason.strip()
+    task.updated_at = now
+    add_audit_event(
+        db,
+        action="ai.task_stop_requested",
+        resource_type="ai_agent_task",
+        resource_id=task.id,
+        actor_user_id=user.id,
+        outcome="success",
+        metadata={
+            "task_type": task.task_type,
+            "reason": task.stop_reason,
+            "cooperative": True,
+        },
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
