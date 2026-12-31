@@ -288,3 +288,89 @@ def test_rbac_admin_api_assigns_multiple_roles_and_rejects_last_super_admin_remo
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_public_registration_creates_normalized_reader_assignment():
+    engine, factory = setup_database()
+    app.dependency_overrides.clear()
+
+    def override_get_db():
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+    try:
+        with factory() as db:
+            roles = seed_roles(db)
+            reader_role_id = roles["reader"].id
+
+        created = client.post(
+            "/api/auth/register",
+            json={
+                "email": "rbac-reader-register@example.com",
+                "password": "a-very-long-password-for-rbac-tests",
+            },
+        )
+        assert created.status_code == 201, created.text
+
+        with factory() as db:
+            user = db.scalar(
+                select(User).where(User.email == "rbac-reader-register@example.com")
+            )
+            assert user is not None
+            assignments = db.scalars(
+                select(UserRole).where(UserRole.user_id == user.id)
+            ).all()
+            assert len(assignments) == 1
+            assert assignments[0].role_id == reader_role_id
+            assert assignments[0].revoked_at is None
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_last_active_super_admin_cannot_be_removed_by_legacy_primary_role_admin():
+    engine, factory = setup_database()
+    app.dependency_overrides.clear()
+
+    def override_get_db():
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+    try:
+        with factory() as db:
+            roles = seed_roles(db)
+            # The actor is temporarily represented by the legacy primary field.
+            # The only normalized super_admin assignment belongs to the target.
+            target = make_user(db, "last-super-admin@example.com", "super_admin")
+            db.add(UserRole(user_id=target.id, role_id=roles["super_admin"].id))
+            db.commit()
+
+        actor_headers, actor_id = create_account(
+            client,
+            factory,
+            "legacy-rbac-admin@example.com",
+            "super_admin",
+        )
+        response = client.put(
+            f"/api/admin/rbac/users/{target.id}/roles",
+            headers=actor_headers,
+            json={"roles": ["reader"], "primary_role": "reader"},
+        )
+        assert response.status_code == 409
+        assert "last active super administrator" in response.json()["detail"].lower()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
