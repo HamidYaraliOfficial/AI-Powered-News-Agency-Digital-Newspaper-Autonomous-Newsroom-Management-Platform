@@ -1,11 +1,22 @@
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.config import settings
 from app.database import get_db
 from app.main import app
 from app.models import Base, NewsTip, User
+
+
+@pytest.fixture(autouse=True)
+def configure_test_encryption_key(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "tip_pii_encryption_key",
+        "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+    )
 
 
 def setup_client():
@@ -84,6 +95,11 @@ def test_tip_tracking_code_is_digest_only_and_public_status_hides_personal_data(
             assert tip.tracking_digest != tracking_code
             assert len(tip.tracking_digest) == 64
             assert tip.consent_at is not None
+            assert tip.reporter_name_ciphertext != "Confidential source"
+            assert tip.contact_email_ciphertext != "source@example.com"
+            assert tip.title_ciphertext != tip_payload()["title"]
+            assert tip.description_ciphertext != tip_payload()["description"]
+            assert tip.event_location_ciphertext != "Example City"
 
         status_response = client.get(f"/api/tips/status/{tracking_code}")
         assert status_response.status_code == 200
@@ -128,6 +144,8 @@ def test_tip_queue_and_sensitive_details_have_separate_permissions():
         assert len(queue.json()) == 1
         queue_item = queue.json()[0]
         assert queue_item["confidentiality"] is True
+        assert queue_item["title"] is None
+        assert queue_item["event_location"] is None
         assert "contact_email" not in queue_item
         assert "description" not in queue_item
 
@@ -164,6 +182,21 @@ def test_tip_queue_and_sensitive_details_have_separate_permissions():
         assert allowed_details.status_code == 200
         assert allowed_details.json()["contact_email"] == "source@example.com"
         assert allowed_details.json()["internal_note"] == "Synthetic internal note for access-control testing."
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_private_tip_submission_fails_closed_without_encryption_key(monkeypatch):
+    client, engine, session_factory = setup_client()
+    try:
+        monkeypatch.setattr(settings, "tip_pii_encryption_key", "")
+        response = client.post("/api/tips", json=tip_payload())
+        assert response.status_code == 503
+        with session_factory() as db:
+            assert db.scalar(select(NewsTip)) is None
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
