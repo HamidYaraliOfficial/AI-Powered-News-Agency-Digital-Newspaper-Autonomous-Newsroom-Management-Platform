@@ -1333,3 +1333,163 @@ def test_running_ai_task_stop_request_is_audited_and_late_output_is_discarded(mo
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_agent_specific_model_is_pinned_and_per_agent_budgets_are_enforced(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "agent-policy-admin@example.com", "a-very-long-agent-policy-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "agent-policy-reporter@example.com", "a-very-long-agent-policy-reporter-password", "reporter"
+        )
+        provider_id, global_model_id = configure_gateway(client, factory, admin)
+
+        assigned_model = client.post(
+            "/api/ai/admin/models",
+            headers=admin,
+            json={
+                "provider_id": provider_id,
+                "model_key": "agent-specific-model",
+                "display_name": "Agent-specific Free Model",
+                "max_context_tokens": 8192,
+                "capabilities": ["text", "reasoning"],
+                "supported_tasks": ["draft"],
+                "billing_tier": "free",
+                "license_name": "Synthetic test license",
+                "commercial_use_allowed": True,
+                "enabled": True,
+            },
+        )
+        assert assigned_model.status_code == 201, assigned_model.text
+        assigned_model_id = assigned_model.json()["id"]
+        assert assigned_model_id != global_model_id
+
+        prompt = (
+            "You are a constrained newsroom drafting assistant. Use only submitted material, "
+            "preserve uncertainty, never invent a source, and require independent human review."
+        )
+        created_agent = client.post(
+            "/api/ai/admin/agents",
+            headers=admin,
+            json={
+                "slug": "agent-with-own-runtime-policy",
+                "display_name": "Agent with own runtime policy",
+                "description": "Uses a dedicated model and independent daily usage ceilings.",
+                "system_prompt": prompt,
+                "supported_tasks": ["draft"],
+                "allowed_roles": ["reporter"],
+                "assigned_model_id": assigned_model_id,
+                "daily_request_limit": 1,
+                "daily_token_limit": 3000,
+                "monthly_budget_usd": 0,
+                "enabled": True,
+            },
+        )
+        assert created_agent.status_code == 201, created_agent.text
+        agent_policy = created_agent.json()
+        assert agent_policy["assigned_model_id"] == assigned_model_id
+        assert agent_policy["daily_request_limit"] == 1
+        assert agent_policy["daily_token_limit"] == 3000
+        assert float(agent_policy["monthly_budget_usd"]) == 0
+
+        incompatible = client.post(
+            "/api/ai/admin/agents",
+            headers=admin,
+            json={
+                "slug": "agent-invalid-model-binding",
+                "display_name": "Invalid model binding",
+                "description": "This model assignment should fail task compatibility validation.",
+                "system_prompt": prompt,
+                "supported_tasks": ["draft", "summarize"],
+                "allowed_roles": ["reporter"],
+                "assigned_model_id": assigned_model_id,
+                "enabled": False,
+            },
+        )
+        assert incompatible.status_code == 422
+
+        calls = []
+
+        async def fake_complete(provider, model, **kwargs):
+            calls.append(model.id)
+            assert model.id == assigned_model_id
+            return ChatCompletion(
+                content="Dedicated-model draft. [نیازمند بازبینی انسانی]",
+                input_tokens=80,
+                output_tokens=24,
+            )
+
+        monkeypatch.setattr("app.ai_tasks.complete_chat", fake_complete)
+
+        def create_task(content):
+            return client.post(
+                "/api/ai/tasks",
+                headers=reporter,
+                json={
+                    "agent_slug": "agent-with-own-runtime-policy",
+                    "task_type": "draft",
+                    "content": content,
+                },
+            )
+
+        first = create_task("A synthetic report for the first agent-specific execution.")
+        assert first.status_code == 201, first.text
+        first_task = first.json()
+        assert first_task["selected_model_id"] == assigned_model_id
+
+        executed = client.post(f"/api/ai/tasks/{first_task['id']}/execute", headers=reporter)
+        assert executed.status_code == 200, executed.text
+        assert executed.json()["status"] == "completed"
+        assert executed.json()["runs"][0]["model_id"] == assigned_model_id
+        assert calls == [assigned_model_id]
+
+        second = create_task("A second synthetic report that must exceed the agent request ceiling.")
+        assert second.status_code == 201, second.text
+        assert second.json()["selected_model_id"] == assigned_model_id
+
+        blocked = client.post(f"/api/ai/tasks/{second.json()['id']}/execute", headers=reporter)
+        assert blocked.status_code == 200, blocked.text
+        assert blocked.json()["status"] == "failed"
+        assert blocked.json()["error_code"] == "ai_budget_or_policy_blocked"
+        assert calls == [assigned_model_id]
+
+        updated_agent = client.patch(
+            "/api/ai/admin/agents/agent-with-own-runtime-policy",
+            headers=admin,
+            json={
+                "daily_request_limit": 2,
+                "daily_token_limit": 4000,
+                "monthly_budget_usd": 0,
+            },
+        )
+        assert updated_agent.status_code == 200, updated_agent.text
+        assert updated_agent.json()["daily_request_limit"] == 2
+        assert updated_agent.json()["daily_token_limit"] == 4000
+
+        with factory() as db:
+            persisted = db.scalar(
+                select(AIAgentDefinition).where(AIAgentDefinition.slug == "agent-with-own-runtime-policy")
+            )
+            assert persisted is not None
+            assert persisted.assigned_model_id == assigned_model_id
+            assert persisted.daily_request_limit == 2
+            assert persisted.daily_token_limit == 4000
+            assert persisted.monthly_budget_usd == Decimal("0")
+            first_task_row = db.get(AIAgentTask, first_task["id"])
+            second_task_row = db.get(AIAgentTask, second.json()["id"])
+            assert first_task_row is not None and first_task_row.selected_model_id == assigned_model_id
+            assert second_task_row is not None and second_task_row.selected_model_id == assigned_model_id
+            usage_rows = db.scalars(select(AIUsageRecord)).all()
+            assert len(usage_rows) == 1
+            assert usage_rows[0].model_id == assigned_model_id
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
