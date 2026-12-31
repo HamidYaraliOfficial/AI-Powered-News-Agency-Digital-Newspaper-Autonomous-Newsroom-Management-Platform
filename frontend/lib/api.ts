@@ -356,3 +356,25 @@ export type AuditEvent = {
 export async function getAuditEvents(limit = 50): Promise<AuditEvent[]> {
   return request<AuditEvent[]>("/api/audit/events?limit=" + encodeURIComponent(String(limit)));
 }
+
+export type AuthSession = {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  is_current: boolean;
+};
+
+export async function getAuthSessions(): Promise<AuthSession[]> {
+  return request<AuthSession[]>("/api/auth/sessions");
+}
+
+export async function revokeAuthSession(sessionId: string): Promise<void> {
+  return request<void>("/api/auth/sessions/" + encodeURIComponent(sessionId), {
+    method: "DELETE",
+  });
+}
+
+export async function revokeAllAuthSessions(): Promise<void> {
+  return request<void>("/api/auth/sessions/revoke-all", { method: "POST" });
+}
