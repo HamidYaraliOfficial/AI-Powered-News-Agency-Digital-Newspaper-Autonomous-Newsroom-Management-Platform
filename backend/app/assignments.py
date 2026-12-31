@@ -8,6 +8,7 @@ from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import get_current_user, require_permissions
 from app.models import NewsArticle, NewsAssignment, NewsAssignmentEvent, User, utc_now
+from app.notification_service import add_user_notification
 from app.rbac_service import active_permission_slugs, active_role_slugs
 from app.schemas import (
     NewsAssignmentCreate,
@@ -251,6 +252,17 @@ def create_article_assignment(
         to_status="assigned",
         note=payload.note,
     )
+    add_user_notification(
+        db,
+        recipient_user_id=assignee.id,
+        actor_user_id=actor.id,
+        notification_type="assignment_created",
+        title="وظیفهٔ جدید برای شما",
+        message="یک وظیفهٔ جدید برای خبر «" + article.title + "» به شما تخصیص داده شد.",
+        resource_type="news_assignment",
+        resource_id=assignment.id,
+        action_url="/newsroom/assignments",
+    )
     add_audit_event(
         db,
         action="news.assignment_created",
@@ -333,6 +345,29 @@ def update_assignment_status(
         from_status=previous_status,
         to_status=payload.status,
         note=payload.note,
+    )
+    recipient_id = (
+        assignment.assigned_to_user_id
+        if payload.status == "cancelled"
+        else assignment.assigned_by_user_id
+    )
+    article = db.get(NewsArticle, assignment.article_id)
+    title = "وظیفه لغو شد" if payload.status == "cancelled" else "وضعیت وظیفه تغییر کرد"
+    message = (
+        "وظیفهٔ خبر «" + (article.title if article else assignment.article_id) + "» لغو شد."
+        if payload.status == "cancelled"
+        else "وضعیت وظیفهٔ خبر «" + (article.title if article else assignment.article_id) + "» به «" + payload.status + "» تغییر کرد."
+    )
+    add_user_notification(
+        db,
+        recipient_user_id=recipient_id,
+        actor_user_id=actor.id,
+        notification_type="assignment_cancelled" if payload.status == "cancelled" else "assignment_status_changed",
+        title=title,
+        message=message,
+        resource_type="news_assignment",
+        resource_id=assignment.id,
+        action_url="/newsroom/assignments",
     )
     add_audit_event(
         db,
