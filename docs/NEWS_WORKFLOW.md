@@ -124,6 +124,7 @@ Lifecycle operations are append-recorded in \`NewsLifecycleEvent\` with article 
 - The independent \`news-publisher\` worker claims due records with \`SELECT FOR UPDATE SKIP LOCKED\`.
 - Immediately before publishing, the scheduler rechecks the gates. If a reviewer decision changes, a user is disabled, or any required gate is no longer valid, the scheduler clears the schedule and returns the item to Approved. It records \`schedule_blocked\` and an audit event; it does not publish.
 - The schedule can be cancelled by an authorized publisher before its due time.
+A published correction creates a public correction notice using a standard message and the correction timestamp. Internal correction notes, reviewer identities and legal rationale are not exposed by the public notice API.
 - The worker runs in a separate Compose service and starts only after the API health/readiness check has passed.
 
 ### Correction
@@ -149,6 +150,7 @@ Only then is \`published_version_number\` moved to the correction version. A fai
 | Method | Path | Purpose |
 |---|---|---|
 | GET | /api/news/editorial/lifecycle | Editor-only list of scheduled, published, correction and withdrawn items |
+| GET | /api/news/public-notice/{slug} | Public safe notice for corrected, unpublished or retracted stories |
 | POST | /api/news/{id}/schedule | Schedule an approved never-published version |
 | POST | /api/news/{id}/schedule/cancel | Cancel a pending schedule |
 | POST | /api/news/{id}/unpublish | Remove a published story from public routes with reason |
