@@ -48,7 +48,7 @@ Returns up to 1,000 lightweight slug/published_at records per page, with offset 
 
 Public list, search, archive and detail routes read the version referenced by published_version_number. A correction draft can increase current_version_number and change the mutable working fields without changing the public version pointer. The public reader therefore continues to see the last published version until the replacement clears the editorial gates and is explicitly published.
 
-Unpublished and retracted articles are excluded. Drafts, submitted items, scheduled-but-not-yet-published stories and rejected corrections do not appear in search or archive counts.
+Unpublished and retracted article bodies are excluded. Their old slugs can return a safe public notice at /api/news/public-notice/{slug}; the notice contains no internal reason or reviewer notes. Drafts, submitted items, scheduled-but-not-yet-published stories and rejected corrections do not appear in search or archive counts. A correction that has been published exposes a standard correction notice with a timestamp on the article page.
 
 ## UI behaviour
 
