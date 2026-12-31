@@ -208,7 +208,7 @@ def _finalize_one_time_campaign_if_idle(db: Session, campaign: NewsletterCampaig
         )
     ) or 0)
     campaign.status = "needs_review" if unknown else ("failed" if failed else "sent")
-    campaign.last_sent_at = campaign.last_sent_at or utc_now()
+    # last_sent_at is set only by a confirmed send (or manager's mark-sent decision).
     campaign.updated_at = utc_now()
 
 
@@ -293,6 +293,7 @@ def deliver_one_due(
         subscription = db.get(NewsletterSubscription, delivery.subscription_id)
         if campaign is None or subscription is None or subscription.status != "active":
             error_code = "subscription_not_active"
+            delivery_outcome = "terminal"
         else:
             try:
                 if subscription.unsubscribe_token_ciphertext:
@@ -336,6 +337,10 @@ def deliver_one_due(
         elif delivery_outcome == "unknown":
             delivery.status = "delivery_unknown"
             delivery.last_error_code = error_code or "smtp_delivery_outcome_unknown"
+            delivery.next_attempt_at = None
+        elif delivery_outcome == "terminal":
+            delivery.status = "failed"
+            delivery.last_error_code = error_code or "delivery_terminal_failure"
             delivery.next_attempt_at = None
         else:
             delivery.status = "failed"
