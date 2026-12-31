@@ -188,11 +188,14 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     logger.info("AI newsroom worker started")
+    set_worker_heartbeat("ai-worker", "starting")
     while True:
         try:
             processed = run_one_task()
+            set_worker_heartbeat("ai-worker", "busy" if processed else "idle")
         except Exception:
             logger.exception("AI worker poll failed")
+            set_worker_heartbeat("ai-worker", "error")
             processed = False
         if not processed:
             time.sleep(settings.ai_worker_poll_seconds)
