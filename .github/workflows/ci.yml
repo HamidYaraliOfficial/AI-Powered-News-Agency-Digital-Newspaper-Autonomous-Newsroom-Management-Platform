@@ -39,6 +39,8 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example config --quiet
+      - name: Validate operational shell scripts
+        run: bash -n scripts/backup-postgres.sh
       - name: Verify database migration upgrade and downgrade
         working-directory: backend
         env:
