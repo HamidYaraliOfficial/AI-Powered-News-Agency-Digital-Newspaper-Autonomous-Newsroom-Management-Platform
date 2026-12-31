@@ -127,6 +127,7 @@ def get_notification_preferences(
         assignment_notifications=preferences.assignment_notifications,
         feedback_notifications=preferences.feedback_notifications,
         message_notifications=preferences.message_notifications,
+        breaking_news_notifications=preferences.breaking_news_notifications,
         updated_at=preferences.updated_at,
     )
 
@@ -155,5 +156,6 @@ def update_notification_preferences(
         assignment_notifications=preferences.assignment_notifications,
         feedback_notifications=preferences.feedback_notifications,
         message_notifications=preferences.message_notifications,
+        breaking_news_notifications=preferences.breaking_news_notifications,
         updated_at=preferences.updated_at,
     )
