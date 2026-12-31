@@ -78,7 +78,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add per-article canonical/Open Graph metadata, NewsArticle JSON-LD, sitemap, robots.txt and RSS 2.0.
 - [x] Restrict public search/archive/detail to the published-version pointer; unapproved corrections never replace public text.
 - [x] Add private per-user saved-story bookmarks and reading-list UI with ownership isolation.
-- [ ] Add tags, related stories, reporting timeline and public correction/retraction notices.
+- [x] Add public correction and withdrawal/retraction notices without exposing internal editorial/legal notes.
+- [ ] Add tags, related stories and a public reporting timeline.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
 - [x] Add dynamic article metadata, canonical URLs and NewsArticle structured data.
 - [x] Add sitemap.xml, robots.txt and RSS 2.0 for published stories.
