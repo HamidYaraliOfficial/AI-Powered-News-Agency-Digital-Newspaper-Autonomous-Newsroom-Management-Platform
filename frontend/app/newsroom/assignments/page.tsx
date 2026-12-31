@@ -5,6 +5,11 @@ export const metadata = {
   description: "تخصیص، پیگیری و تاریخچهٔ وظایف اعضای تحریریه",
 };
 
-export default function AssignmentsPage() {
-  return <AssignmentsBoard />;
+export default async function AssignmentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ article_slug?: string }>;
+}) {
+  const params = await searchParams;
+  return <AssignmentsBoard initialArticleSlug={params.article_slug} />;
 }
