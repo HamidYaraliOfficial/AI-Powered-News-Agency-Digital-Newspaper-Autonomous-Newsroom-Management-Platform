@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models import AuditEvent, Base, User
+from app.models import AuditEvent, Base, Role, User
 from app.role_cli import assign_staff_role
 from app.security import hash_password
 
@@ -22,7 +22,12 @@ def test_local_role_assignment_updates_existing_users_only():
                 password_hash=hash_password("another-long-password"),
                 role="super_admin",
             )
-            db.add_all([reporter, root])
+            db.add_all([
+                reporter,
+                root,
+                Role(slug="reader", display_name="Reader", description="Reader role"),
+                Role(slug="reporter", display_name="Reporter", description="Reporter role"),
+            ])
             db.commit()
 
             updated = assign_staff_role(db, "REPORTER@example.com", "reporter")
