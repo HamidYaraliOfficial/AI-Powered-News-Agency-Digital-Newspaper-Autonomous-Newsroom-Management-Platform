@@ -59,7 +59,7 @@ export function AuthForm() {
         await register(email, password);
       }
       const result = await login(email, password);
-      if ("mfa_required" in result && result.mfa_required) {
+      if ("challenge_token" in result) {
         setMfaChallengeToken(result.challenge_token);
         setPassword("");
         setMessage("گذرواژه تأیید شد. کد شش‌رقمی برنامهٔ Authenticator یا کد بازیابی را وارد کنید.");
