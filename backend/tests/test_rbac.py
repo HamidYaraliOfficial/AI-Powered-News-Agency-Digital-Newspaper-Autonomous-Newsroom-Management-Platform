@@ -374,3 +374,46 @@ def test_last_active_super_admin_cannot_be_removed_by_legacy_primary_role_admin(
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_expired_or_revoked_normalized_super_admin_has_no_legacy_permission_bypass():
+    from fastapi import HTTPException
+
+    from app.dependencies import require_permissions, require_roles
+
+    engine, factory = setup_database()
+    try:
+        with factory() as db:
+            roles = seed_roles(db)
+            admin = make_user(db, "expired-normalized-admin@example.com", "super_admin")
+            db.add(
+                UserRole(
+                    user_id=admin.id,
+                    role_id=roles["super_admin"].id,
+                    expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+                )
+            )
+            db.commit()
+
+            permission_guard = require_permissions("news.publish")
+            role_guard = require_roles("super_admin")
+
+            with pytest.raises(HTTPException) as permission_error:
+                permission_guard(admin, db)
+            assert permission_error.value.status_code == 403
+
+            with pytest.raises(HTTPException) as role_error:
+                role_guard(admin, db)
+            assert role_error.value.status_code == 403
+
+            # An active normalized administrator retains only the permissions
+            # explicitly assigned by the role catalog, not a bypass in the guard.
+            active_admin = make_user(db, "active-normalized-admin@example.com", "super_admin")
+            db.add(UserRole(user_id=active_admin.id, role_id=roles["super_admin"].id))
+            db.commit()
+            assert permission_guard(active_admin, db) is active_admin
+            assert role_guard(active_admin, db) is active_admin
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
