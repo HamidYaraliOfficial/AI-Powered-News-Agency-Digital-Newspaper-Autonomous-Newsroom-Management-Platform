@@ -1049,3 +1049,47 @@ export type NewsSearchItem = {
   published_at: string;
   version_number: number;
 };
+
+
+
+export type SavedNewsItem = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  category_id: string | null;
+  published_at: string;
+  version_number: number;
+  saved_at: string;
+};
+
+export type SavedNewsStatus = {
+  saved: boolean;
+  saved_at: string | null;
+  message: string;
+};
+
+export async function getSavedNews(): Promise<SavedNewsItem[]> {
+  return request<SavedNewsItem[]>("/api/account/saved-news");
+}
+
+export async function getSavedNewsStatus(slug: string): Promise<SavedNewsStatus> {
+  return request<SavedNewsStatus>(
+    "/api/account/saved-news/" + encodeURIComponent(slug) + "/status",
+  );
+}
+
+export async function saveNews(slug: string): Promise<SavedNewsStatus> {
+  return request<SavedNewsStatus>(
+    "/api/account/saved-news/" + encodeURIComponent(slug),
+    { method: "POST" },
+  );
+}
+
+export async function unsaveNews(slug: string): Promise<SavedNewsStatus> {
+  return request<SavedNewsStatus>(
+    "/api/account/saved-news/" + encodeURIComponent(slug),
+    { method: "DELETE" },
+  );
+}
