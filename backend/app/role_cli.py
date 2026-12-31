@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
+from app.audit_service import add_audit_event
 from app.models import User
 
 
@@ -30,7 +31,16 @@ def assign_staff_role(db: Session, email: str, role: str) -> User:
     if user.role == "super_admin":
         raise ValueError("The super_admin role cannot be changed by this command.")
 
+    previous_role = user.role
     user.role = role
+    add_audit_event(
+        db,
+        action="identity.staff_role_assigned",
+        resource_type="user",
+        resource_id=user.id,
+        actor_type="system",
+        metadata={"previous_role": previous_role, "new_role": role},
+    )
     db.commit()
     db.refresh(user)
     return user
