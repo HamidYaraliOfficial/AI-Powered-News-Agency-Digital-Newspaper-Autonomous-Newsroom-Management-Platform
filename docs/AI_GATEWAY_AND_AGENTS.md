@@ -16,7 +16,7 @@ Safe defaults:
 
 ## Separate encryption domains
 
-Four independent Fernet keys are required for the four data classes:
+Five independent Fernet keys are required for the protected data classes:
 - \`TIP_PII_ENCRYPTION_KEY\`: confidential tip identity and content.
 - \`MFA_ENCRYPTION_KEY\`: authenticator secrets.
 - \`AI_PROVIDER_ENCRYPTION_KEY\`: provider API credentials.
