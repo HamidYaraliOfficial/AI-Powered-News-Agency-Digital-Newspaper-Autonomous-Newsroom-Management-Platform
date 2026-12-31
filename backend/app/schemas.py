@@ -1077,3 +1077,93 @@ class BreakingNewsPublicItem(BaseModel):
     starts_at: datetime
     ends_at: datetime | None
     published_at: datetime
+
+
+
+ReaderFeedbackType = Literal["correction", "complaint"]
+ReaderFeedbackStatus = Literal["received", "triaged", "in_review", "resolved", "rejected"]
+
+
+class ReaderFeedbackCreateRequest(BaseModel):
+    feedback_type: ReaderFeedbackType
+    article_slug: str | None = Field(default=None, min_length=1, max_length=160)
+    title: str = Field(min_length=5, max_length=200)
+    message: str = Field(min_length=30, max_length=10000)
+    contact_email: EmailStr | None = None
+    contact_consent: bool = False
+
+
+class ReaderFeedbackCreatedResponse(BaseModel):
+    tracking_code: str
+    status: ReaderFeedbackStatus
+    received_at: datetime
+    message: str
+
+
+class ReaderFeedbackTrackRequest(BaseModel):
+    tracking_code: str = Field(min_length=36, max_length=128)
+
+
+class ReaderFeedbackPublicEvent(BaseModel):
+    status: ReaderFeedbackStatus
+    message: str
+    created_at: datetime
+
+
+class ReaderFeedbackStatusResponse(BaseModel):
+    feedback_type: ReaderFeedbackType
+    article_slug: str | None
+    status: ReaderFeedbackStatus
+    received_at: datetime
+    updated_at: datetime
+    public_resolution: str | None
+    history: list[ReaderFeedbackPublicEvent]
+
+
+class ReaderFeedbackUpdateRequest(BaseModel):
+    status: ReaderFeedbackStatus | None = None
+    assigned_to_user_id: str | None = None
+    public_message: str | None = Field(default=None, max_length=1200)
+    internal_note: str | None = Field(default=None, max_length=5000)
+    public_resolution: str | None = Field(default=None, max_length=3000)
+
+
+class ReaderFeedbackAdminEvent(BaseModel):
+    id: str
+    actor_user_id: str | None
+    event_type: str
+    from_status: ReaderFeedbackStatus | None
+    to_status: ReaderFeedbackStatus | None
+    public_message: str | None
+    internal_note: str | None
+    created_at: datetime
+
+
+class ReaderFeedbackAdminResponse(BaseModel):
+    id: str
+    feedback_type: ReaderFeedbackType
+    article_id: str | None
+    article_slug: str | None
+    title: str
+    message: str
+    contact_email: EmailStr | None
+    status: ReaderFeedbackStatus
+    assigned_to_user_id: str | None
+    assigned_to_email: EmailStr | None
+    public_resolution: str | None
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None
+    history: list[ReaderFeedbackAdminEvent]
+
+
+class ReaderFeedbackListResponse(BaseModel):
+    items: list[ReaderFeedbackAdminResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class ReaderFeedbackStaffCandidate(BaseModel):
+    id: str
+    email: EmailStr

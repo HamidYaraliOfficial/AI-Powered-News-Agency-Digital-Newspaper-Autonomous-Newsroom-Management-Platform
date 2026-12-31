@@ -826,7 +826,7 @@ class UserNotification(Base):
     __tablename__ = "user_notifications"
     __table_args__ = (
         CheckConstraint(
-            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled')",
+            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned')",
             name="ck_user_notification_type",
         ),
         Index("ix_user_notifications_recipient_read_created", "recipient_user_id", "read_at", "created_at"),

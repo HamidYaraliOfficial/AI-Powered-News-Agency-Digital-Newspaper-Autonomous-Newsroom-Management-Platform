@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     ai_provider_encryption_key: str = ""
     ai_task_encryption_key: str = ""
     newsletter_pii_encryption_key: str = ""
+    feedback_pii_encryption_key: str = ""
     ai_worker_poll_seconds: float = Field(default=2.0, ge=0.1, le=60.0)
     ai_task_lease_minutes: int = Field(default=5, ge=1, le=30)
     redis_url: str | None = None
@@ -62,6 +63,8 @@ class Settings(BaseSettings):
                 raise ValueError("AI_TASK_ENCRYPTION_KEY is required in production.")
             if not self.newsletter_pii_encryption_key:
                 raise ValueError("NEWSLETTER_PII_ENCRYPTION_KEY is required in production.")
+            if not self.feedback_pii_encryption_key:
+                raise ValueError("FEEDBACK_PII_ENCRYPTION_KEY is required in production.")
             if not self.redis_url:
                 raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
             if not self.require_email_verification:
@@ -79,6 +82,7 @@ class Settings(BaseSettings):
             ("AI_PROVIDER_ENCRYPTION_KEY", self.ai_provider_encryption_key),
             ("AI_TASK_ENCRYPTION_KEY", self.ai_task_encryption_key),
             ("NEWSLETTER_PII_ENCRYPTION_KEY", self.newsletter_pii_encryption_key),
+            ("FEEDBACK_PII_ENCRYPTION_KEY", self.feedback_pii_encryption_key),
         ):
             if key_value:
                 try:
