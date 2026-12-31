@@ -390,3 +390,17 @@ a { color: inherit; text-decoration: none; }
   .ai-task-actions { min-width: auto; }
   .ai-task-actions button, .ai-agent-admin-item button { width: 100%; }
 }
+
+
+.newsroom-lifecycle-controls { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 22px; }
+.lifecycle-action-form { display: flex; flex-direction: column; gap: 12px; padding: 15px; border: 1px solid var(--line); background: #fbfaf6; }
+.lifecycle-action-form h3 { margin: 0; font-family: var(--font-serif); font-size: 19px; font-weight: 500; }
+.lifecycle-action-form p { margin: 0; }
+.lifecycle-action-form label { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: 11px; font-weight: 700; }
+.lifecycle-action-form input, .lifecycle-action-form textarea { width: 100%; padding: 11px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.8; }
+.lifecycle-action-form button, .lifecycle-action-row button { align-self: flex-start; padding: 10px 13px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 10px; cursor: pointer; }
+.lifecycle-action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px; background: #f0eee7; font-size: 11px; }
+@media (max-width: 600px) {
+  .lifecycle-action-row { align-items: stretch; flex-direction: column; }
+  .lifecycle-action-form button, .lifecycle-action-row button { width: 100%; align-self: stretch; }
+}
