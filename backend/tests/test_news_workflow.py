@@ -62,7 +62,15 @@ def create_workflow_users(client, session_factory):
         client, session_factory,
         "publisher@example.com", "a-very-long-publisher-password", "editor_in_chief",
     )
-    return author_headers, reviewer_headers, publisher_headers
+    fact_checker_headers = create_role_user(
+        client, session_factory,
+        "fact-checker@example.com", "a-very-long-fact-checker-password", "fact_checker",
+    )
+    legal_reviewer_headers = create_role_user(
+        client, session_factory,
+        "legal-reviewer@example.com", "a-very-long-legal-reviewer-password", "legal_reviewer",
+    )
+    return author_headers, reviewer_headers, publisher_headers, fact_checker_headers, legal_reviewer_headers
 
 
 def draft_payload(slug="versioned-newsroom-test"):
@@ -77,6 +85,38 @@ def draft_payload(slug="versioned-newsroom-test"):
         ),
         "edit_note": "Initial test draft",
     }
+
+
+def add_fact_check(client, article_id, headers, decision="verified", suffix="fact-check"):
+    return client.post(
+        f"/api/news/{article_id}/fact-check",
+        headers=headers,
+        json={
+            "decision": decision,
+            "evidence_items": [
+                {
+                    "claim": "This synthetic article describes a fictional newsroom development.",
+                    "source_title": "Independent synthetic test reference",
+                    "source_url": f"https://evidence.example.com/{suffix}",
+                    "finding": "The evidence item is present to exercise the version-bound fact-check contract.",
+                    "excerpt": "Synthetic evidence excerpt for automated testing.",
+                }
+            ],
+            "note": "Synthetic fact-check note; it does not attest to any real-world reporting.",
+        },
+    )
+
+
+def add_legal_review(client, article_id, headers, decision="cleared", areas=None):
+    return client.post(
+        f"/api/news/{article_id}/legal-review",
+        headers=headers,
+        json={
+            "decision": decision,
+            "areas_reviewed": areas or ["privacy", "defamation"],
+            "rationale": "Synthetic legal review rationale for the automated publication gate test.",
+        },
+    )
 
 
 def attach_source(client, article_id, headers, slug="newsroom-briefing"):
@@ -95,7 +135,7 @@ def attach_source(client, article_id, headers, slug="newsroom-briefing"):
 def test_news_is_private_until_independently_approved_and_published():
     client, engine, session_factory = setup_client()
     try:
-        author_headers, reviewer_headers, publisher_headers = create_workflow_users(client, session_factory)
+        author_headers, reviewer_headers, publisher_headers, fact_checker_headers, legal_reviewer_headers = create_workflow_users(client, session_factory)
         created = client.post("/api/news/drafts", json=draft_payload(), headers=author_headers)
         assert created.status_code == 201
         article = created.json()
@@ -128,6 +168,18 @@ def test_news_is_private_until_independently_approved_and_published():
             json={"decision": "approved", "note": "This must be rejected."},
         )
         assert self_approval.status_code == 403
+
+        self_fact_check = add_fact_check(
+            client, article["id"], author_headers, suffix="self-fact-check"
+        )
+        assert self_fact_check.status_code == 403
+
+        fact_check = add_fact_check(
+            client, article["id"], fact_checker_headers, suffix="routine-fact-check"
+        )
+        assert fact_check.status_code == 201
+        assert fact_check.json()["decision"] == "verified"
+        assert fact_check.json()["version_number"] == 1
 
         decision = client.post(
             f"/api/news/{article['id']}/decision",
@@ -214,6 +266,12 @@ def test_revision_creates_new_version_and_approval_is_independent():
         assert updated.json()["status"] == "draft"
 
         client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+        fact_check_v2 = add_fact_check(
+            client, article_id, fact_checker_headers, suffix="revision-v2-fact-check"
+        )
+        assert fact_check_v2.status_code == 201
+        assert fact_check_v2.json()["version_number"] == 2
+
         approved = client.post(
             f"/api/news/{article_id}/decision",
             headers=reviewer_headers,
@@ -303,6 +361,197 @@ def test_editorial_detail_exposes_version_and_source_history_only_to_editors():
         assert data["sources"][0]["title"] == "Public test source"
         assert data["sources"][0]["url"] == "https://example.com/editorial-review-evidence"
         assert data["approvals"] == []
+        assert data["fact_checks"] == []
+        assert data["legal_reviews"] == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_sensitive_story_requires_independent_fact_check_and_legal_clearance():
+    client, engine, session_factory = setup_client()
+    try:
+        (
+            author_headers,
+            reviewer_headers,
+            publisher_headers,
+            fact_checker_headers,
+            legal_reviewer_headers,
+        ) = create_workflow_users(client, session_factory)
+        created = client.post(
+            "/api/news/drafts",
+            headers=author_headers,
+            json=draft_payload("sensitive-story-review-test"),
+        )
+        assert created.status_code == 201
+        article_id = created.json()["id"]
+
+        risk = client.patch(
+            f"/api/news/{article_id}/risk",
+            headers=publisher_headers,
+            json={
+                "risk_level": "sensitive",
+                "rationale": "The fictional report includes private-source allegations requiring legal scrutiny.",
+            },
+        )
+        assert risk.status_code == 200
+        assert risk.json()["risk_level"] == "sensitive"
+
+        source = attach_source(client, article_id, author_headers, "sensitive-story-evidence")
+        assert source.status_code == 201
+        submitted = client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+        assert submitted.status_code == 200
+
+        # A recorded URL alone is not a fact-check and cannot unlock approval.
+        missing_fact_check = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "This must be blocked."},
+        )
+        assert missing_fact_check.status_code == 409
+
+        fact_check = add_fact_check(
+            client, article_id, fact_checker_headers, suffix="sensitive-fact-check"
+        )
+        assert fact_check.status_code == 201
+
+        # A sensitive story cannot pass editorial approval without a separate legal reviewer.
+        missing_legal = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "Legal clearance is still missing."},
+        )
+        assert missing_legal.status_code == 409
+
+        same_identity_legal = add_legal_review(
+            client, article_id, fact_checker_headers
+        )
+        assert same_identity_legal.status_code == 403
+
+        legal = add_legal_review(client, article_id, legal_reviewer_headers)
+        assert legal.status_code == 201
+        assert legal.json()["decision"] == "cleared"
+        assert legal.json()["version_number"] == 1
+
+        # A later hold supersedes the earlier clearance for this exact version.
+        hold = add_legal_review(
+            client,
+            article_id,
+            legal_reviewer_headers,
+            decision="hold",
+            areas=["privacy"],
+        )
+        assert hold.status_code == 201
+        blocked_by_hold = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "The latest legal decision is a hold."},
+        )
+        assert blocked_by_hold.status_code == 409
+
+        cleared_again = add_legal_review(client, article_id, legal_reviewer_headers)
+        assert cleared_again.status_code == 201
+        approved = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "Both independent review gates passed."},
+        )
+        assert approved.status_code == 200
+
+        # The publisher cannot double as the editorial approver.
+        own_approval_publish = client.post(
+            f"/api/news/{article_id}/publish",
+            headers=reviewer_headers,
+        )
+        assert own_approval_publish.status_code == 403
+
+        published = client.post(
+            f"/api/news/{article_id}/publish",
+            headers=publisher_headers,
+        )
+        assert published.status_code == 200
+        assert published.json()["status"] == "published"
+
+        detail = client.get(
+            f"/api/news/{article_id}/editorial-detail",
+            headers=reviewer_headers,
+        )
+        assert detail.status_code == 200
+        assert len(detail.json()["fact_checks"]) == 1
+        assert [item["decision"] for item in detail.json()["legal_reviews"]] == [
+            "cleared", "hold", "cleared"
+        ]
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_fact_check_for_an_old_version_cannot_unlock_a_new_version():
+    client, engine, session_factory = setup_client()
+    try:
+        (
+            author_headers,
+            reviewer_headers,
+            publisher_headers,
+            fact_checker_headers,
+            legal_reviewer_headers,
+        ) = create_workflow_users(client, session_factory)
+        created = client.post(
+            "/api/news/drafts",
+            headers=author_headers,
+            json=draft_payload("old-fact-check-version-test"),
+        )
+        article_id = created.json()["id"]
+        attach_source(client, article_id, author_headers, "old-version-source")
+        client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+
+        old_check = add_fact_check(
+            client, article_id, fact_checker_headers, suffix="version-one-facts"
+        )
+        assert old_check.status_code == 201
+        revision = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "revision_required", "note": "Create a new version."},
+        )
+        assert revision.status_code == 200
+
+        revised = client.patch(
+            f"/api/news/{article_id}",
+            headers=author_headers,
+            json={"body": "A materially revised fictional test report with more context.", "edit_note": "Version 2"},
+        )
+        assert revised.status_code == 200
+        assert revised.json()["current_version_number"] == 2
+        attach_source(client, article_id, author_headers, "new-version-source")
+        client.post(f"/api/news/{article_id}/submit", headers=author_headers)
+
+        stale_approval = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "Old evidence must not apply."},
+        )
+        assert stale_approval.status_code == 409
+
+        new_check = add_fact_check(
+            client, article_id, fact_checker_headers, suffix="version-two-facts"
+        )
+        assert new_check.status_code == 201
+        approved = client.post(
+            f"/api/news/{article_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approved", "note": "Version 2 has its own fact-check."},
+        )
+        assert approved.status_code == 200
+        published = client.post(
+            f"/api/news/{article_id}/publish",
+            headers=publisher_headers,
+        )
+        assert published.status_code == 200
+        assert published.json()["published_version_number"] == 2
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
