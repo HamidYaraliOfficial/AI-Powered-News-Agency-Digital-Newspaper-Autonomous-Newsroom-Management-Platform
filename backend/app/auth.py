@@ -166,9 +166,9 @@ def _send_verification_email(user: User, raw_token: str) -> None:
     send_email(
         user.email,
         "Verify your newsroom account",
-        "Use the following link to verify your email address. This link expires in 24 hours.\\n\\n"
+        "Use the following link to verify your email address. This link expires in 24 hours.\n\n"
         + verification_url
-        + "\\n\\nIf you did not create this account, you can ignore this message.",
+        + "\n\nIf you did not create this account, you can ignore this message.",
     )
 
 
@@ -177,9 +177,9 @@ def _send_password_reset_email(user: User, raw_token: str) -> None:
     send_email(
         user.email,
         "Reset your newsroom password",
-        "Use the following link to reset your password. This link expires in 30 minutes.\\n\\n"
+        "Use the following link to reset your password. This link expires in 30 minutes.\n\n"
         + reset_url
-        + "\\n\\nIf you did not request this change, ignore this message and secure your account.",
+        + "\n\nIf you did not request this change, ignore this message and secure your account.",
     )
 
 
