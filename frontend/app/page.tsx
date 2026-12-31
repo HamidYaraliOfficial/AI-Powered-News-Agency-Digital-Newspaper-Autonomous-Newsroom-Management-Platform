@@ -1,3 +1,5 @@
+import { LatestNews } from "@/components/latest-news";
+
 const sections = ["سیاست", "اقتصاد", "جهان", "فناوری", "فرهنگ", "جامعه", "ورزش"];
 
 const stories = [
