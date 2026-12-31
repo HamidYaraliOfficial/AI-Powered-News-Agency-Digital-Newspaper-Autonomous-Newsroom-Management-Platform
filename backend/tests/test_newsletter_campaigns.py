@@ -528,3 +528,87 @@ def test_expired_sending_lease_becomes_unknown_without_resending(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_pre_submission_smtp_failure_uses_bounded_retry_not_manual_review(monkeypatch):
+    _, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "newsletter_pii_encryption_key", Fernet.generate_key().decode("ascii"))
+    monkeypatch.setattr(settings, "public_app_url", "https://news.example.test")
+    calls = []
+
+    def fail_before_submission_then_succeed(recipient, subject, body):
+        calls.append(recipient)
+        if len(calls) == 1:
+            raise EmailDeliveryError("connection failed before SMTP submission", outcome="not_sent")
+
+    monkeypatch.setattr("app.newsletter_worker.send_email", fail_before_submission_then_succeed)
+    now = datetime.now(timezone.utc)
+    try:
+        with factory() as db:
+            author = User(email="pre-submit-retry-author@example.com", password_hash="not-used", role="reporter")
+            db.add(author)
+            db.flush()
+            subscription = NewsletterSubscription(
+                email_digest=_email_digest("pre-submit-reader@example.com"),
+                email_ciphertext=_encrypt_email("pre-submit-reader@example.com"),
+                status="active",
+                verification_token_digest=None,
+                verification_expires_at=None,
+                unsubscribe_token_digest=None,
+                unsubscribe_token_ciphertext=None,
+                consent_at=now,
+                confirmed_at=now,
+                unsubscribed_at=None,
+                created_at=now,
+                updated_at=now,
+            )
+            campaign = NewsletterCampaign(
+                name="Pre-submit retry",
+                subject="Retry after connection failure",
+                introduction="A retryable pre-submit failure test.",
+                campaign_type="custom",
+                cadence="once",
+                article_slugs=[],
+                status="scheduled",
+                scheduled_at=now - timedelta(minutes=1),
+                next_run_at=now - timedelta(minutes=1),
+                created_by_user_id=author.id,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add_all([subscription, campaign])
+            db.commit()
+            campaign_id, subscription_id = campaign.id, subscription.id
+
+        assert run_once(factory, now=now, batch_size=10) == 1
+        with factory() as db:
+            delivery = db.scalar(
+                select(NewsletterCampaignDelivery).where(
+                    NewsletterCampaignDelivery.campaign_id == campaign_id,
+                    NewsletterCampaignDelivery.subscription_id == subscription_id,
+                )
+            )
+            stored_campaign = db.get(NewsletterCampaign, campaign_id)
+            assert delivery is not None
+            assert delivery.status == "failed"
+            assert delivery.next_attempt_at is not None
+            assert stored_campaign is not None and stored_campaign.status == "sending"
+
+        assert run_once(factory, now=now + timedelta(seconds=61), batch_size=10) == 1
+        assert calls == ["pre-submit-reader@example.com", "pre-submit-reader@example.com"]
+        with factory() as db:
+            delivery = db.scalar(
+                select(NewsletterCampaignDelivery).where(
+                    NewsletterCampaignDelivery.campaign_id == campaign_id,
+                    NewsletterCampaignDelivery.subscription_id == subscription_id,
+                )
+            )
+            stored_campaign = db.get(NewsletterCampaign, campaign_id)
+            assert delivery is not None and delivery.status == "sent"
+            assert delivery.attempt_count == 2
+            assert stored_campaign is not None and stored_campaign.status == "sent"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
