@@ -2,7 +2,7 @@
 
 ## Public routes
 
-- / is the editorial homepage and displays the latest published stories.
+- / is the editorial homepage and server-renders the latest published stories from the compact public feed. It shows an explicit empty state when no stories are available; it never substitutes draft/demo headlines.
 - /search provides full-text search, category filtering, year/month filtering and pagination.
 - /archive provides monthly archive navigation.
 - /news/{slug} renders only the version currently selected by the article's published_version_number.
