@@ -720,3 +720,99 @@ export async function resolveAIModel(taskType: string): Promise<{
 }> {
   return request("/api/ai/admin/resolve-model?task_type=" + encodeURIComponent(taskType));
 }
+
+
+
+export type AIAgentDefinitionDto = {
+  id: string;
+  slug: string;
+  display_name: string;
+  description: string;
+  supported_tasks: string[];
+  allowed_roles: string[];
+  allowed_tools: string[];
+  enabled: boolean;
+  prompt_version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AIAgentTaskDto = {
+  id: string;
+  correlation_id: string;
+  agent_slug: string;
+  task_type: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  requires_human_review: boolean;
+  attempts: number;
+  input_digest: string;
+  output_digest: string | null;
+  error_code: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  input_text: string;
+  output_text: string | null;
+  runs: Array<{
+    id: string;
+    attempt_number: number;
+    provider_id: string | null;
+    model_id: string | null;
+    status: string;
+    input_tokens: number;
+    output_tokens: number;
+    latency_ms: number | null;
+    error_code: string | null;
+    created_at: string;
+    completed_at: string | null;
+  }>;
+};
+
+export type AIAgentTaskCreatePayload = {
+  agent_slug: string;
+  task_type: "draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo";
+  content: string;
+  instruction?: string | null;
+};
+
+export async function getAIAgents(): Promise<AIAgentDefinitionDto[]> {
+  return request<AIAgentDefinitionDto[]>("/api/ai/agents");
+}
+
+export async function createAIAgentTask(payload: AIAgentTaskCreatePayload): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAIAgentTasks(): Promise<AIAgentTaskDto[]> {
+  return request<AIAgentTaskDto[]>("/api/ai/tasks");
+}
+
+export async function executeAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId) + "/execute", {
+    method: "POST",
+  });
+}
+
+export async function cancelAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId) + "/cancel", {
+    method: "POST",
+  });
+}
+
+export async function getAIAgentTask(taskId: string): Promise<AIAgentTaskDto> {
+  return request<AIAgentTaskDto>("/api/ai/tasks/" + encodeURIComponent(taskId));
+}
+
+export async function getAdminAIAgents(): Promise<AIAgentDefinitionDto[]> {
+  return request<AIAgentDefinitionDto[]>("/api/ai/admin/agents");
+}
+
+export async function setAIAgentEnabled(agentSlug: string, enabled: boolean): Promise<AIAgentDefinitionDto> {
+  return request<AIAgentDefinitionDto>("/api/ai/admin/agents/" + encodeURIComponent(agentSlug), {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
