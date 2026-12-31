@@ -6,5 +6,5 @@ export const metadata = {
 };
 
 export default function AccountSecurityPage() {
-  return <SessionManager />;
+  return <><SessionManager /><div className="account-security-shell"><a className="account-security-link" href="/account/mfa">تنظیم تأیید هویت دومرحله‌ای (MFA)</a></div></>;
 }

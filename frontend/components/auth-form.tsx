@@ -118,6 +118,7 @@ export function AuthForm() {
           <strong>{user.role}</strong>
         </div>
         <a className="account-security-link" href="/account/security">مدیریت امنیت حساب و نشست‌ها</a>
+        <a className="account-security-link" href="/account/mfa">تنظیم تأیید هویت دومرحله‌ای (MFA)</a>
         <button className="auth-submit" onClick={signOut} disabled={busy}>
           {busy ? "در حال انجام..." : "خروج امن"}
         </button>

@@ -288,3 +288,14 @@ a { color: inherit; text-decoration: none; }
 .identity-flow-link { text-align: center; }
 .auth-secondary-action { width: 100%; margin-top: 10px; padding: 11px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
 .auth-secondary-action:disabled { opacity: .5; cursor: wait; }
+
+
+.mfa-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 520px; margin-top: 20px; }
+.mfa-form label { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: 11px; font-weight: 700; }
+.mfa-form input { width: 100%; padding: 12px; border: 1px solid var(--line); background: white; font: inherit; font-size: 12px; }
+.mfa-secret-box { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; padding: 16px; border: 1px solid var(--line); background: #f0eee7; }
+.mfa-secret-box code { font-size: 16px; letter-spacing: .12em; overflow-wrap: anywhere; }
+.mfa-secret-box a { color: var(--accent); font-size: 11px; text-decoration: underline; }
+.mfa-recovery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 9px; margin: 18px 0; }
+.mfa-recovery-grid code { display: block; padding: 10px; background: white; border: 1px solid var(--line); text-align: center; font-size: 11px; overflow-wrap: anywhere; }
+.identity-flow-shell .auth-panel .account-security-link { margin: 10px 0 0; }
