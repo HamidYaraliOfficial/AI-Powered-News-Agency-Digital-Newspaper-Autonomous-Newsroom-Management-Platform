@@ -194,7 +194,12 @@ def _queue_node_task(db: Session, run: AIAgentWorkflowRun, node: AIAgentWorkflow
         raise HTTPException(status_code=409, detail="Workflow agents with tools are disabled until sandboxed tool execution is available")
 
     # Check routing and billing policy before creating each durable task.
-    model = _select_task_model(db, policy, node.task_type)
+    model = _select_task_model(
+        db,
+        policy,
+        node.task_type,
+        preferred_model_id=agent.assigned_model_id,
+    )
     try:
         initial_content = decrypt_ai_task_data(run.input_ciphertext)
         inputs = [f"WORKFLOW INPUT\n{initial_content}"]
@@ -247,6 +252,7 @@ def _queue_node_task(db: Session, run: AIAgentWorkflowRun, node: AIAgentWorkflow
     task = AIAgentTask(
         agent_id=agent.id,
         requested_by_user_id=requester.id,
+        selected_model_id=model.id,
         task_type=node.task_type,
         status="queued",
         input_ciphertext=encrypted_input,
