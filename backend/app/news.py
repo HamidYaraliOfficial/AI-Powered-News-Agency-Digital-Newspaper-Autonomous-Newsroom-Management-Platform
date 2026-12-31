@@ -694,6 +694,54 @@ def publish_news_article(
 
 
 
+
+
+@router.get("/fact-check/queue", response_model=list[NewsDraftResponse])
+def list_fact_check_queue(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*FACT_CHECK_ROLES)),
+) -> list[NewsDraftResponse]:
+    articles = db.scalars(
+        select(NewsArticle)
+        .where(NewsArticle.status == "submitted")
+        .order_by(desc(NewsArticle.updated_at))
+        .limit(limit)
+    ).all()
+    queue = []
+    for article in articles:
+        latest = _latest_fact_check(db, article)
+        if latest is None or latest.decision != "verified":
+            queue.append(_draft_response(article))
+    return queue
+
+
+@router.get("/legal-review/queue", response_model=list[NewsDraftResponse])
+def list_legal_review_queue(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*LEGAL_REVIEW_ROLES)),
+) -> list[NewsDraftResponse]:
+    articles = db.scalars(
+        select(NewsArticle)
+        .where(
+            NewsArticle.status == "submitted",
+            NewsArticle.risk_level.in_(("sensitive", "high")),
+        )
+        .order_by(desc(NewsArticle.updated_at))
+        .limit(limit)
+    ).all()
+    queue = []
+    for article in articles:
+        fact_check = _latest_fact_check(db, article)
+        if fact_check is None or fact_check.decision != "verified":
+            continue
+        latest = _latest_legal_review(db, article)
+        if latest is None or latest.decision != "cleared":
+            queue.append(_draft_response(article))
+    return queue
+
+
 @router.get("/{article_id}/editorial-detail", response_model=NewsEditorialDetailResponse)
 def get_editorial_detail(
     article_id: str,
