@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import Base, NewsArticle, NewsCategory, NewsTag, NewsVersion, User
+from app.models import Base, NewsArticle, NewsCategory, NewsTag, NewsVersion, ReporterProfile, User
 
 
 def setup_client():
@@ -57,6 +57,16 @@ def seed_news(factory):
         private_tag = NewsTag(name="Embargoed Material", slug="embargoed")
         db.add_all([author, editor, category, public_tag, private_tag])
         db.flush()
+        db.add(
+            ReporterProfile(
+                user_id=author.id,
+                slug="advanced-search-reporter",
+                display_name="Reporter Name",
+                job_title="Technology Reporter",
+                expertise=["technology", "networks"],
+                is_public=True,
+            )
+        )
 
         fixtures = [
             {
@@ -148,6 +158,23 @@ def test_public_search_supports_author_content_type_tags_date_and_sort():
     client, engine, factory = setup_client()
     try:
         author_id, editor_id = seed_news(factory)
+
+        public_author_filter = client.get(
+            "/api/news/search",
+            params={"author_slug": "advanced-search-reporter", "content_type": "analysis"},
+        )
+        assert public_author_filter.status_code == 200, public_author_filter.text
+        assert public_author_filter.json()["total"] == 1
+        assert public_author_filter.json()["items"][0]["slug"] == "quantum-network-analysis"
+
+        unknown_author = client.get("/api/news/search?author_slug=not-a-public-reporter")
+        assert unknown_author.status_code == 404
+
+        ambiguous_author = client.get(
+            "/api/news/search",
+            params={"author_id": author_id, "author_slug": "advanced-search-reporter"},
+        )
+        assert ambiguous_author.status_code == 422
 
         filtered = client.get(
             "/api/news/search",
