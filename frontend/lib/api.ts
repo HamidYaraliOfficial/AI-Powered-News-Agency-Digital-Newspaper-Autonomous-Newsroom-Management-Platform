@@ -888,3 +888,9 @@ export async function retractNews(articleId: string, reason: string): Promise<Ne
     body: JSON.stringify({ reason }),
   });
 }
+
+
+export async function getLifecycleNews(articleStatus?: string): Promise<NewsDraftItem[]> {
+  const suffix = articleStatus ? "?status=" + encodeURIComponent(articleStatus) : "";
+  return request<NewsDraftItem[]>("/api/news/editorial/lifecycle" + suffix);
+}
