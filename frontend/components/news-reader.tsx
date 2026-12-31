@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
+import { SaveNewsButton } from "@/components/save-news-button";
 import { getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
 
 export async function NewsReader({ slug }: { slug: string }) {
@@ -48,6 +49,7 @@ export async function NewsReader({ slug }: { slug: string }) {
           <time dateTime={article.published_at}>{new Date(article.published_at).toLocaleString("fa-IR")}</time>
         </div>
         <p className="news-reader-summary">{article.summary}</p>
+        <SaveNewsButton slug={article.slug} />
         <div className="news-reader-body">{article.body}</div>
       </article>
       <footer className="news-reader-footer">
