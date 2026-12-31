@@ -33,6 +33,8 @@ from app.schemas import (
     NewsRetractionRequest,
     NewsSearchResponse,
     NewsArchiveBucketResponse,
+    NewsSearchItemResponse,
+    NewsSitemapItemResponse,
 )
 
 
@@ -390,12 +392,87 @@ def search_published_news(
         .limit(page_size)
     ).all()
     return NewsSearchResponse(
-        items=[_public_response(article, version) for article, version in rows],
+        items=[
+            NewsSearchItemResponse(
+                id=article.id,
+                slug=article.slug,
+                title=version.title,
+                subtitle=version.subtitle,
+                summary=version.summary,
+                category_id=article.category_id,
+                published_at=article.published_at,
+                version_number=version.version_number,
+            )
+            for article, version in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
         page_count=(total + page_size - 1) // page_size,
     )
+
+
+
+
+
+@router.get("/feed", response_model=list[NewsSearchItemResponse])
+def public_news_feed(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> list[NewsSearchItemResponse]:
+    rows = db.execute(
+        select(NewsArticle, NewsVersion)
+        .join(
+            NewsVersion,
+            and_(
+                NewsVersion.article_id == NewsArticle.id,
+                NewsVersion.version_number == NewsArticle.published_version_number,
+            ),
+        )
+        .where(
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+            NewsArticle.published_version_number.is_not(None),
+            NewsArticle.published_at.is_not(None),
+        )
+        .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
+        .limit(limit)
+    ).all()
+    return [
+        NewsSearchItemResponse(
+            id=article.id,
+            slug=article.slug,
+            title=version.title,
+            subtitle=version.subtitle,
+            summary=version.summary,
+            category_id=article.category_id,
+            published_at=article.published_at,
+            version_number=version.version_number,
+        )
+        for article, version in rows
+    ]
+
+
+@router.get("/sitemap", response_model=list[NewsSitemapItemResponse])
+def public_news_sitemap_entries(
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=1000, ge=1, le=1000),
+    db: Session = Depends(get_db),
+) -> list[NewsSitemapItemResponse]:
+    rows = db.execute(
+        select(NewsArticle.slug, NewsArticle.published_at)
+        .where(
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+            NewsArticle.published_version_number.is_not(None),
+            NewsArticle.published_at.is_not(None),
+        )
+        .order_by(desc(NewsArticle.published_at), NewsArticle.slug)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [
+        NewsSitemapItemResponse(slug=row.slug, published_at=row.published_at)
+        for row in rows
+    ]
 
 
 @router.get("/archive", response_model=list[NewsArchiveBucketResponse])
