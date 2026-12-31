@@ -365,7 +365,8 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Attribute provider usage to agents through task correlation IDs rather than guessed relationships.
 - [x] Add a private management dashboard, empty-state/null handling and integration tests.
 - [ ] Define and validate quality-of-process indicators with editorial stakeholders; current metrics are operational, not a content-quality score.
-- [ ] Add immutable historical snapshots and period-over-period comparison; current article state can change the historical view.
+- [x] Add immutable, digest-verified historical performance snapshots with actor attribution, audit events and read-only retrieval; later changes to live newsroom records do not rewrite saved reports.
+- [ ] Add automated scheduled snapshots, retention/export policy and period-over-period comparison with trend deltas.
 - [ ] Introduce explicit department/team ownership before claiming department-level reporting.
 
 
