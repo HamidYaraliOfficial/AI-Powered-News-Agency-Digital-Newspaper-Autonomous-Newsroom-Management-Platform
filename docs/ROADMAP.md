@@ -308,7 +308,8 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Expose only cleared, active, unexpired web assets with a minimal public attribution DTO.
 - [x] Add test coverage for pending/cleared, expiry, usage scope, non-commercial licence, attribution, evidence and HTTPS enforcement.
 - [ ] Verify the full browser workflow and review actual rights documentation with legal staff.
-- [ ] Implement binary upload/ingestion, file hashing, malware scanning, image metadata validation and production object-storage lifecycle integration.
+- [x] Implement private binary upload for JPEG/PNG/WebP/MP4/MP3/WAV, bounded streaming, extension/signature validation, safe image re-encoding, SHA-256, ClamAV fail-closed scanning and publication-gated content delivery; backend integration tests and CI pass.
+- [ ] Integrate production S3-compatible object storage, server-side encryption, lifecycle/retention policies, backup/restore, malware-signature freshness monitoring and upload load testing.
 
 
 
