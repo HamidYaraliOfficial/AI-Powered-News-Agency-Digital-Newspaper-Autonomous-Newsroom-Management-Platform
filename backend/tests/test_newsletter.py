@@ -274,7 +274,10 @@ def test_newsletter_subscribe_does_not_enumerate_existing_active_address(monkeyp
         unknown = subscribe(client, "not-existing@example.com")
         assert existing.status_code == unknown.status_code == 202
         assert existing.json() == unknown.json()
-        assert sent == []
+        # The known active address receives no new email; the unknown address gets
+        # its opt-in message, while the public HTTP response remains indistinguishable.
+        assert len(sent) == 1
+        assert sent[0][0] == "not-existing@example.com"
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
