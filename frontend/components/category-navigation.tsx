@@ -30,6 +30,7 @@ export function CategoryNavigation() {
       <a className="account-link" href="/search">جست‌وجو</a>
       <a className="account-link" href="/archive">آرشیو</a>
       <a className="account-link" href="/rss.xml">RSS</a>
+      <a className="account-link" href="/account/saved">نشانک‌های من</a>
       <a className="account-link" href="/login">ورود / عضویت</a>
       <a className="account-link" href="/newsroom">میز تحریریه</a>
       <a className="account-link" href="/submit-tip">ارسال سوژه</a>
