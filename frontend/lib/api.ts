@@ -989,6 +989,7 @@ export type AIAgentTaskDto = {
   error_code: string | null;
   stop_requested_at: string | null;
   stop_reason: string | null;
+  stop_source: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
