@@ -93,7 +93,9 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news/feed — compact RSS source for the latest published stories.
 - GET /api/news/sitemap — compact paginated slugs and publication dates for sitemap generation.
 - Public SEO routes: /sitemap.xml, /robots.txt and /rss.xml.
-- POST /api/news/categories — initial category creation by super_admin.
+- GET /api/news/categories — active public category catalogue, including parent links, image URL and SEO metadata.
+- GET /api/news/categories/manage — full category catalogue for editor-in-chief/super-admin.
+- POST /api/news/categories, PATCH /api/news/categories/{id}, DELETE /api/news/categories/{id} — create, update and soft-deactivate categories; supports parent/child hierarchy, image URL, section owner and SEO fields. Parent cycles and deactivation with active children are rejected. The admin interface is /admin/categories. See docs/CATEGORY_MANAGEMENT.md.
 - POST/GET /api/news/{id}/assignments — create/list assignments for a story (requires news.assign).
 - GET /api/assignments/mine, GET /api/assignments/articles, GET /api/assignments/staff, GET /api/assignments/capabilities, PATCH /api/assignments/{id}, GET /api/assignments/{id}/events — personal task list, manager searches, status transitions and event history.
 - GET /api/news/drafts/mine — current user's drafts and editorial items.
