@@ -1,6 +1,3 @@
-from collections.abc import Callable
-from datetime import timezone
-
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -51,19 +48,6 @@ def get_current_user(
     return user
 
 
-def require_roles(*allowed_roles: str) -> Callable:
-    def role_guard(user: User = Depends(get_current_user)) -> User:
-        if user.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
-            )
-        return user
-
-    return role_guard
-
-
-
 def require_roles(*allowed_roles: str):
     """Require at least one active normalized role, with legacy primary-role fallback."""
     from fastapi import Depends, HTTPException, status
@@ -100,8 +84,6 @@ def require_permissions(*permission_slugs: str):
         user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ) -> User:
-        if user.role == "super_admin":
-            return user
         granted = active_permission_slugs(db, user)
         if not required.issubset(granted):
             raise HTTPException(
