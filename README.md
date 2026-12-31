@@ -94,6 +94,8 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news/sitemap — compact paginated slugs and publication dates for sitemap generation.
 - Public SEO routes: /sitemap.xml, /robots.txt and /rss.xml.
 - POST /api/news/categories — initial category creation by super_admin.
+- POST/GET /api/news/{id}/assignments — create/list assignments for a story (requires news.assign).
+- GET /api/assignments/mine, GET /api/assignments/articles, GET /api/assignments/staff, GET /api/assignments/capabilities, PATCH /api/assignments/{id}, GET /api/assignments/{id}/events — personal task list, manager searches, status transitions and event history.
 - GET /api/news/drafts/mine — current user's drafts and editorial items.
 - POST /api/news/drafts — create a draft for newsroom roles.
 - PATCH /api/news/{id} — create a new draft version.
@@ -106,7 +108,7 @@ The access JWT is returned in the response body and should be held in applicatio
 - POST /api/news/{id}/publish — publish only the currently approved version after all gates pass.
 - GET /api/news/{id}/versions — inspect version history with authorization.
 
-Fact-check and legal-review records are bound to an exact article version. A recorded source URL is not the same as a successful fact-check; sensitive and high-risk stories cannot pass editorial approval or publication without independent legal clearance. See docs/NEWS_WORKFLOW.md for the state machine, roles and limitations. Public reader/search/archive/SEO contracts are documented in docs/NEWSPAPER_READER.md. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup. Tip privacy, encryption key handling and public tracking boundaries are documented in docs/TIPS_PRIVACY.md.
+Fact-check and legal-review records are bound to an exact article version. A recorded source URL is not the same as a successful fact-check; sensitive and high-risk stories cannot pass editorial approval or publication without independent legal clearance. See docs/NEWS_WORKFLOW.md for the state machine, roles and limitations. Public reader/search/archive/SEO contracts are documented in docs/NEWSPAPER_READER.md. The role-aware web workspace is available at /newsroom; see docs/NEWSROOM_UI.md for role-based use and operational setup. Tip privacy, encryption key handling and public tracking boundaries are documented in docs/TIPS_PRIVACY.md. Editorial task assignment rules and lifecycle are documented in docs/ASSIGNMENTS.md.
 
 ## Security notes
 

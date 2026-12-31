@@ -40,7 +40,7 @@ The server requires at least one source record before the submission transition.
 3. The editor can approve, request revision, or reject.
 4. The decision is stored against the exact current version.
 
-The reviewer dossier exposes the current story, version history, recorded source links, fact-check evidence, legal reviews and prior approval decisions. Fact-checkers use a dedicated queue and form to record a claim, evidence URL, source title and finding for the current version. Legal reviewers use a separate queue for sensitive/high-risk stories and record the legal area, written rationale and one of three decisions: cleared, revision required or hold. Super administrators also see the recent audit-event feed, including action, actor, resource, outcome, timestamp and non-sensitive metadata. Full rich-text editing, inline comments, assignments and a complete audit timeline remain planned.
+The reviewer dossier exposes the current story, version history, recorded source links, fact-check evidence, legal reviews and prior approval decisions. Fact-checkers use a dedicated queue and form to record a claim, evidence URL, source title and finding for the current version. Legal reviewers use a separate queue for sensitive/high-risk stories and record the legal area, written rationale and one of three decisions: cleared, revision required or hold. Super administrators also see the recent audit-event feed, including action, actor, resource, outcome, timestamp and non-sensitive metadata. Assignments are now available at /newsroom/assignments: section editors can search for stories and staff members qualified for a selected assignment type; individual staff members can view their own queue, update progress and inspect the append-oriented event history. Kanban/calendar layouts, full reassignments and a complete cross-domain audit timeline remain planned.
 
 ## Publishing flow
 
@@ -53,7 +53,7 @@ Only editor_in_chief and super_admin can use the initial publish operation. The 
 - The API rejects author self-review, fact-checker self-approval, legal-reviewer self-approval and publisher identity reuse. These are initial single-role checks; configurable organization-specific dual-control policies and a full multi-role RBAC system remain required.
 - Source records are attribution metadata only. Fact-check and legal review are implemented as independent version-bound human records. Automated evidence-quality scoring, image/video verification and automatic legal assessment are not implemented.
 - News body content is plain text; media upload and rich-text content blocks remain planned.
-- Draft update/revision interface, newsroom notifications, assignment ownership and staff directory remain planned.
+- The draft editor/revision experience remains basic. Newsroom notifications, full staff directory/profile management and Kanban/calendar workload views remain planned.
 - No production go-live should occur until PostgreSQL concurrency testing, full RBAC, configurable workflows, production runbooks, key rotation and operational security review are complete.
 
 

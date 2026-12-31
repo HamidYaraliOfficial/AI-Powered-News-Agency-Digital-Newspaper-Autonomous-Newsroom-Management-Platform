@@ -93,7 +93,9 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add source records with validated HTTP(S) URLs.
 - [x] Add a first web workspace for reporters and editors to manage the initial CMS workflow.
 - [ ] Add tags, editorial sections and newsroom staff directory.
-- [ ] Implement assignments and Kanban/calendar views.
+- [x] Add permission-gated editorial assignments with qualified staff search, due dates, priorities, status transitions and append-oriented events.
+- [x] Add personal assignment list and manager creation UI at /newsroom/assignments.
+- [ ] Add Kanban/calendar workload views, reassignments, bulk operations and manager-wide workload reporting.
 - [ ] Add source confidentiality, source lifecycle and evidence quality review.
 - [ ] Implement media library, upload validation, rights and deduplication.
 - [ ] Implement dashboards driven by persisted data and configurable roles.
