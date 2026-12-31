@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import settings
 from app.database import get_db
+from app.email_service import EmailDeliveryError
 from app.main import app
 from app.models import (
     Base, NewsletterCampaign, NewsletterCampaignDelivery, NewsletterSubscription,
@@ -262,6 +263,184 @@ def test_daily_digest_generates_a_new_idempotent_delivery_period(monkeypatch):
             assert len(deliveries) == 2
             assert len({item.period_key for item in deliveries}) == 2
         assert len(sent) == 2
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_ambiguous_smtp_delivery_is_quarantined_until_manager_confirms_outcome(monkeypatch):
+    client, engine, factory = setup_client()
+    key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setattr(settings, "newsletter_pii_encryption_key", key)
+    monkeypatch.setattr(settings, "public_app_url", "https://news.example.test")
+    smtp_calls = []
+
+    def uncertain_first_send(recipient, subject, body):
+        smtp_calls.append((recipient, subject))
+        if len(smtp_calls) == 1:
+            raise EmailDeliveryError("sanitized uncertain result", outcome="unknown")
+
+    monkeypatch.setattr("app.newsletter_worker.send_email", uncertain_first_send)
+    now = datetime.now(timezone.utc)
+    try:
+        admin_id, admin = create_user(
+            client, factory, "newsletter-delivery-review-admin@example.com", "editor_in_chief"
+        )
+        with factory() as db:
+            author = User(email="uncertain-campaign-author@example.com", password_hash="not-used", role="reporter")
+            db.add(author)
+            db.flush()
+            subscription = NewsletterSubscription(
+                email_digest=_email_digest("uncertain-reader@example.com"),
+                email_ciphertext=_encrypt_email("uncertain-reader@example.com"),
+                status="active",
+                verification_token_digest=None,
+                verification_expires_at=None,
+                unsubscribe_token_digest=None,
+                unsubscribe_token_ciphertext=None,
+                consent_at=now,
+                confirmed_at=now,
+                unsubscribed_at=None,
+                created_at=now,
+                updated_at=now,
+            )
+            campaign = NewsletterCampaign(
+                name="SMTP uncertainty review",
+                subject="A test newsletter",
+                introduction="A message for the ambiguous SMTP state test.",
+                campaign_type="custom",
+                cadence="once",
+                article_slugs=[],
+                status="scheduled",
+                scheduled_at=now - timedelta(minutes=1),
+                next_run_at=now - timedelta(minutes=1),
+                created_by_user_id=author.id,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add_all([subscription, campaign])
+            db.commit()
+            campaign_id = campaign.id
+            subscription_id = subscription.id
+
+        # The provider call raises after submission began. The worker must not retry it.
+        assert run_once(factory, now=now, batch_size=10) == 1
+        with factory() as db:
+            delivery = db.scalar(
+                select(NewsletterCampaignDelivery).where(
+                    NewsletterCampaignDelivery.campaign_id == campaign_id,
+                    NewsletterCampaignDelivery.subscription_id == subscription_id,
+                )
+            )
+            stored_campaign = db.get(NewsletterCampaign, campaign_id)
+            assert delivery is not None
+            delivery_id = delivery.id
+            assert delivery.status == "delivery_unknown"
+            assert delivery.next_attempt_at is None
+            assert delivery.last_error_code == "EmailDeliveryError"
+            assert stored_campaign is not None and stored_campaign.status == "needs_review"
+
+        # Subsequent worker polls do not automatically send an uncertain message again.
+        assert run_once(factory, now=now + timedelta(minutes=2), batch_size=10) == 0
+        assert len(smtp_calls) == 1
+
+        campaign_response = client.get("/api/newsletter/campaigns", headers=admin)
+        assert campaign_response.status_code == 200, campaign_response.text
+        row = next(item for item in campaign_response.json() if item["id"] == campaign_id)
+        assert row["status"] == "needs_review"
+        assert row["delivery_unknown_count"] == 1
+
+        listed = client.get(f"/api/newsletter/campaigns/{campaign_id}/deliveries", headers=admin)
+        assert listed.status_code == 200, listed.text
+        assert len(listed.json()) == 1
+        assert listed.json()[0]["status"] == "delivery_unknown"
+        assert "uncertain-reader@example.com" not in listed.text
+
+        missing_reason = client.post(
+            f"/api/newsletter/campaigns/{campaign_id}/deliveries/{delivery_id}/resolve",
+            headers=admin,
+            json={"decision": "confirm_not_sent_retry", "reason": "short"},
+        )
+        assert missing_reason.status_code == 422
+
+        resolved = client.post(
+            f"/api/newsletter/campaigns/{campaign_id}/deliveries/{delivery_id}/resolve",
+            headers=admin,
+            json={
+                "decision": "confirm_not_sent_retry",
+                "reason": "Provider console was checked; the recipient was not accepted.",
+            },
+        )
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["status"] == "pending"
+
+        # The second send is now allowed only because the manager explicitly confirmed non-delivery.
+        assert run_once(factory, now=now + timedelta(minutes=3), batch_size=10) == 1
+        assert len(smtp_calls) == 2
+        with factory() as db:
+            delivery = db.get(NewsletterCampaignDelivery, delivery_id)
+            stored_campaign = db.get(NewsletterCampaign, campaign_id)
+            assert delivery is not None and delivery.status == "sent"
+            assert delivery.attempt_count == 2
+            assert stored_campaign is not None and stored_campaign.status == "sent"
+
+        # The read-only resolution path can also settle a separate unknown record as already sent.
+        with factory() as db:
+            second_subscription = NewsletterSubscription(
+                email_digest=_email_digest("already-sent-reader@example.com"),
+                email_ciphertext=_encrypt_email("already-sent-reader@example.com"),
+                status="active",
+                verification_token_digest=None,
+                verification_expires_at=None,
+                unsubscribe_token_digest=None,
+                unsubscribe_token_ciphertext=None,
+                consent_at=now,
+                confirmed_at=now,
+                unsubscribed_at=None,
+                created_at=now,
+                updated_at=now,
+            )
+            second_delivery = NewsletterCampaignDelivery(
+                campaign_id=campaign_id,
+                subscription_id=second_subscription.id,
+                period_key="manual-review-test",
+                status="delivery_unknown",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="worker_lease_expired_after_claim",
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(second_subscription)
+            db.flush()
+            db.add(second_delivery)
+            db.commit()
+            second_delivery_id = second_delivery.id
+
+        marked_sent = client.post(
+            f"/api/newsletter/campaigns/{campaign_id}/deliveries/{second_delivery_id}/resolve",
+            headers=admin,
+            json={
+                "decision": "mark_sent",
+                "reason": "SMTP provider activity confirms successful acceptance for this recipient.",
+            },
+        )
+        assert marked_sent.status_code == 200, marked_sent.text
+        assert marked_sent.json()["status"] == "sent"
+        assert marked_sent.json()["sent_at"] is not None
+
+        # A non-manager cannot inspect or resolve campaign delivery records.
+        _, reader = create_user(
+            client, factory, "newsletter-delivery-review-reader@example.com", "reader"
+        )
+        assert client.get(
+            f"/api/newsletter/campaigns/{campaign_id}/deliveries",
+            headers=reader,
+        ).status_code == 403
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
