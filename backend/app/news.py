@@ -315,9 +315,10 @@ def list_editorial_queue(
 ) -> list[NewsDraftResponse]:
     if queue_status not in {"submitted", "approved"}:
         raise HTTPException(status_code=422, detail="Queue status must be submitted or approved")
+    status_values = ("submitted", "correction_submitted") if queue_status == "submitted" else ("approved", "correction_approved")
     articles = db.scalars(
         select(NewsArticle)
-        .where(NewsArticle.status.in_((queue_status, "correction_submitted") if queue_status == "submitted" else (queue_status, "correction_approved")))
+        .where(NewsArticle.status.in_(status_values))
         .order_by(desc(NewsArticle.updated_at))
         .limit(100)
     ).all()
@@ -786,6 +787,236 @@ def publish_news_article(
 
 
 
+
+
+
+@router.post("/{article_id}/schedule", response_model=NewsDraftResponse)
+def schedule_news_publication(
+    article_id: str,
+    payload: NewsScheduleRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id, for_update=True)
+    if article.status != "approved" or article.published_version_number is not None:
+        raise HTTPException(status_code=409, detail="Only a newly approved, unpublished version can be scheduled")
+    scheduled_at = payload.scheduled_publish_at
+    if scheduled_at.tzinfo is None or scheduled_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="scheduled_publish_at must include a timezone offset")
+    scheduled_at = scheduled_at.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if scheduled_at <= now + timedelta(seconds=30):
+        raise HTTPException(status_code=422, detail="Scheduled publication must be at least 30 seconds in the future")
+    if scheduled_at > now + timedelta(days=365):
+        raise HTTPException(status_code=422, detail="Scheduled publication cannot be more than one year ahead")
+
+    _ensure_publication_gates(db, article, publisher_user_id=user.id)
+    article.status = "scheduled"
+    article.scheduled_publish_at = scheduled_at
+    article.scheduled_by_user_id = user.id
+    article.updated_at = utc_now()
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="scheduled",
+        actor_user_id=user.id,
+        note=payload.note or "Publication scheduled after all current-version review gates passed.",
+        scheduled_for=scheduled_at,
+        details={"version": article.current_version_number},
+    )
+    add_audit_event(
+        db,
+        action="news.publication_scheduled",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": article.current_version_number, "scheduled_for": scheduled_at.isoformat()},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
+@router.post("/{article_id}/schedule/cancel", response_model=NewsDraftResponse)
+def cancel_news_schedule(
+    article_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id, for_update=True)
+    if article.status != "scheduled" or article.scheduled_publish_at is None:
+        raise HTTPException(status_code=409, detail="This article has no active publication schedule")
+    scheduled_for = article.scheduled_publish_at
+    article.status = "approved"
+    article.scheduled_publish_at = None
+    article.scheduled_by_user_id = None
+    article.updated_at = utc_now()
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="schedule_cancelled",
+        actor_user_id=user.id,
+        note="Scheduled publication cancelled.",
+        scheduled_for=scheduled_for,
+    )
+    add_audit_event(
+        db,
+        action="news.publication_schedule_cancelled",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": article.current_version_number},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
+@router.post("/{article_id}/unpublish", response_model=NewsDraftResponse)
+def unpublish_news_article(
+    article_id: str,
+    payload: NewsUnpublishRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id, for_update=True)
+    if article.status != "published" or article.published_version_number is None:
+        raise HTTPException(status_code=409, detail="Only a currently published story can be unpublished")
+    previously_published_version = article.published_version_number
+    article.status = "unpublished"
+    article.scheduled_publish_at = None
+    article.scheduled_by_user_id = None
+    article.updated_at = utc_now()
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="unpublished",
+        actor_user_id=user.id,
+        note=payload.reason,
+        details={"published_version": previously_published_version},
+    )
+    add_audit_event(
+        db,
+        action="news.unpublished",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"published_version": previously_published_version},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
+@router.post("/{article_id}/correction", response_model=NewsDraftResponse, status_code=status.HTTP_201_CREATED)
+def start_news_correction(
+    article_id: str,
+    payload: NewsCorrectionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id, for_update=True)
+    if article.status != "published" or article.published_version_number is None:
+        raise HTTPException(status_code=409, detail="A correction can only start from a currently published story")
+    if article.current_version_number != article.published_version_number:
+        raise HTTPException(status_code=409, detail="A correction workflow is already open for this story")
+
+    previous_version = article.published_version_number
+    next_version = article.current_version_number + 1
+    article.title = payload.title
+    article.subtitle = payload.subtitle
+    article.summary = payload.summary
+    article.body = payload.body
+    article.current_version_number = next_version
+    article.status = "correction_draft"
+    article.updated_at = utc_now()
+    db.add(
+        NewsVersion(
+            article_id=article.id,
+            version_number=next_version,
+            title=payload.title,
+            subtitle=payload.subtitle,
+            summary=payload.summary,
+            body=payload.body,
+            edit_note="Correction: " + payload.correction_note,
+            created_by_user_id=user.id,
+        )
+    )
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="correction_started",
+        actor_user_id=user.id,
+        note=payload.correction_note,
+        details={
+            "previous_public_version": previous_version,
+            "correction_version": next_version,
+        },
+    )
+    add_audit_event(
+        db,
+        action="news.correction_started",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={
+            "previous_public_version": previous_version,
+            "correction_version": next_version,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
+@router.post("/{article_id}/retract", response_model=NewsDraftResponse)
+def retract_news_article(
+    article_id: str,
+    payload: NewsRetractionRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id, for_update=True)
+    if article.published_version_number is None or article.status in {"retracted", "draft", "submitted", "approved"}:
+        raise HTTPException(status_code=409, detail="Only a story with a public version can be retracted")
+    public_version = article.published_version_number
+    article.status = "retracted"
+    article.retracted_at = utc_now()
+    article.retraction_note = payload.reason
+    article.scheduled_publish_at = None
+    article.scheduled_by_user_id = None
+    article.updated_at = utc_now()
+    _record_lifecycle_event(
+        db,
+        article=article,
+        event_type="retracted",
+        actor_user_id=user.id,
+        note=payload.reason,
+        details={"last_public_version": public_version},
+    )
+    add_audit_event(
+        db,
+        action="news.retracted",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"last_public_version": public_version},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
 @router.get("/fact-check/queue", response_model=list[NewsDraftResponse])
 def list_fact_check_queue(
     limit: int = Query(default=100, ge=1, le=200),
@@ -864,6 +1095,11 @@ def get_editorial_detail(
         .where(NewsLegalReview.article_id == article.id)
         .order_by(NewsLegalReview.created_at)
     ).all()
+    lifecycle_events = db.scalars(
+        select(NewsLifecycleEvent)
+        .where(NewsLifecycleEvent.article_id == article.id)
+        .order_by(NewsLifecycleEvent.created_at)
+    ).all()
     return NewsEditorialDetailResponse(
         article=_draft_response(article),
         versions=[
@@ -927,6 +1163,20 @@ def get_editorial_detail(
             )
             for record in legal_reviews
         ],
+        lifecycle_events=[
+            NewsLifecycleEventResponse(
+                id=event.id,
+                version_number=event.version_number,
+                event_type=event.event_type,
+                actor_user_id=event.actor_user_id,
+                actor_type=event.actor_type,
+                note=event.note,
+                scheduled_for=event.scheduled_for,
+                details_json=event.details_json,
+                created_at=event.created_at,
+            )
+            for event in lifecycle_events
+        ],
     )
 
 
@@ -963,11 +1213,10 @@ def get_published_news(slug: str, db: Session = Depends(get_db)) -> NewsPublicRe
     article = db.scalar(
         select(NewsArticle).where(
             NewsArticle.slug == slug,
-            NewsArticle.status == "published",
             NewsArticle.published_version_number.is_not(None),
         )
     )
-    if article is None:
+    if article is None or article.status in {"unpublished", "retracted"}:
         raise HTTPException(status_code=404, detail="Published article not found")
 
     version = db.scalar(
