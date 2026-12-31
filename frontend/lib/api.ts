@@ -349,10 +349,25 @@ export type NewsEditorialDetail = {
     id: string;
     version_number: number;
     title: string;
-    url: string;
+    url: string | null;
     source_type: string;
     note: string | null;
-    created_by_user_id: string;
+    created_by_user_id: string | null;
+    confidentiality_level: "public" | "confidential" | "anonymous";
+    lifecycle_status: "active" | "disputed" | "unavailable" | "archived" | "superseded";
+    is_redacted: boolean;
+    latest_review_decision: "verified" | "disputed" | "needs_more_evidence" | "unavailable" | null;
+    created_at: string;
+  }>;
+  source_reviews: Array<{
+    id: string;
+    source_id: string;
+    version_number: number;
+    reviewer_user_id: string | null;
+    decision: "verified" | "disputed" | "needs_more_evidence" | "unavailable";
+    review_method: "primary_document" | "official_record" | "direct_contact" | "cross_source_corroboration" | "archived_copy" | "other";
+    evidence_note: string | null;
+    evidence_digest: string | null;
     created_at: string;
   }>;
   fact_checks: Array<{
@@ -1305,4 +1320,35 @@ export async function unsubscribeNewsletter(token: string): Promise<NewsletterMe
     method: "POST",
     body: JSON.stringify({ token }),
   });
+}
+
+
+export type NewsSourceReviewPayload = {
+  decision: "verified" | "disputed" | "needs_more_evidence" | "unavailable";
+  review_method: "primary_document" | "official_record" | "direct_contact" | "cross_source_corroboration" | "archived_copy" | "other";
+  evidence_note: string;
+  evidence_digest?: string | null;
+};
+
+export async function reviewNewsSource(
+  articleId: string,
+  sourceId: string,
+  payload: NewsSourceReviewPayload,
+): Promise<NewsEditorialDetail["source_reviews"][number]> {
+  return request<NewsEditorialDetail["source_reviews"][number]>(
+    "/api/news/" + encodeURIComponent(articleId) + "/sources/" + encodeURIComponent(sourceId) + "/review",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+
+export async function updateNewsSourceLifecycle(
+  articleId: string,
+  sourceId: string,
+  lifecycleStatus: "active" | "disputed" | "unavailable" | "archived" | "superseded",
+  reason: string,
+): Promise<NewsEditorialDetail["sources"][number]> {
+  return request<NewsEditorialDetail["sources"][number]>(
+    "/api/news/" + encodeURIComponent(articleId) + "/sources/" + encodeURIComponent(sourceId) + "/lifecycle",
+    { method: "PATCH", body: JSON.stringify({ lifecycle_status: lifecycleStatus, reason }) },
+  );
 }
