@@ -5,9 +5,10 @@ from sqlalchemy import Integer, and_, cast, desc, extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.rbac_service import active_role_slugs
 from app.audit_service import add_audit_event
-from app.dependencies import get_current_user, require_roles
-from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
+from app.dependencies import get_current_user, require_permissions, require_roles
+from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsSourceReview, NewsVersion, NewsFactCheck, NewsLegalReview, NewsLifecycleEvent, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
     NewsDraftCreate,
@@ -20,6 +21,9 @@ from app.schemas import (
     NewsCategoryResponse,
     NewsPublicResponse,
     NewsSourceCreate,
+    NewsSourceReviewRequest,
+    NewsSourceLifecycleUpdate,
+    NewsSourceReviewResponse,
     NewsVersionResponse,
     NewsRiskUpdate,
     FactCheckDecisionRequest,
@@ -709,6 +713,8 @@ def add_news_source(
         title=payload.title,
         url=str(payload.url),
         source_type=payload.source_type,
+        confidentiality_level=payload.confidentiality_level,
+        lifecycle_status="active",
         note=payload.note,
         created_by_user_id=user.id,
     )
@@ -732,9 +738,144 @@ def add_news_source(
         "title": source.title,
         "url": source.url,
         "source_type": source.source_type,
+        "confidentiality_level": source.confidentiality_level,
+        "lifecycle_status": source.lifecycle_status,
         "note": source.note,
         "created_at": source.created_at,
     }
+
+
+@router.post(
+    "/{article_id}/sources/{source_id}/review",
+    response_model=NewsSourceReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def review_news_source(
+    article_id: str,
+    source_id: str,
+    payload: NewsSourceReviewRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("news.source.review")),
+) -> NewsSourceReviewResponse:
+    article = _get_article(db, article_id, for_update=True)
+    source = db.scalar(
+        select(NewsSource)
+        .where(NewsSource.id == source_id, NewsSource.article_id == article.id)
+        .with_for_update()
+    )
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source record not found")
+    if source.version_number != article.current_version_number:
+        raise HTTPException(status_code=409, detail="Only sources attached to the current article version can be reviewed")
+    if article.status not in {
+        "draft", "submitted", "revision_required", "rejected",
+        "correction_draft", "correction_submitted", "correction_revision_required",
+    }:
+        raise HTTPException(status_code=409, detail="Source review is not available in the article's current state")
+    if user.id in {article.author_user_id, source.created_by_user_id}:
+        raise HTTPException(status_code=403, detail="Source creator and article author cannot independently review this source")
+
+    review = NewsSourceReview(
+        source_id=source.id,
+        article_id=article.id,
+        version_number=source.version_number,
+        reviewer_user_id=user.id,
+        decision=payload.decision,
+        review_method=payload.review_method,
+        evidence_note=payload.evidence_note,
+        evidence_digest=payload.evidence_digest.lower() if payload.evidence_digest else None,
+    )
+    db.add(review)
+    if payload.decision == "verified":
+        source.lifecycle_status = "active"
+    elif payload.decision == "disputed":
+        source.lifecycle_status = "disputed"
+    elif payload.decision == "unavailable":
+        source.lifecycle_status = "unavailable"
+    add_audit_event(
+        db,
+        action="news.source_review_recorded",
+        resource_type="news_source",
+        resource_id=source.id,
+        actor_user_id=user.id,
+        metadata={
+            "article_id": article.id,
+            "version": source.version_number,
+            "decision": payload.decision,
+            "review_method": payload.review_method,
+            "evidence_digest_present": payload.evidence_digest is not None,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(review)
+    return NewsSourceReviewResponse(
+        id=review.id,
+        source_id=review.source_id,
+        version_number=review.version_number,
+        reviewer_user_id=review.reviewer_user_id,
+        decision=review.decision,
+        review_method=review.review_method,
+        evidence_note=review.evidence_note,
+        evidence_digest=review.evidence_digest,
+        created_at=review.created_at,
+    )
+
+
+@router.patch(
+    "/{article_id}/sources/{source_id}/lifecycle",
+    response_model=NewsSourceResponse,
+)
+def update_news_source_lifecycle(
+    article_id: str,
+    source_id: str,
+    payload: NewsSourceLifecycleUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("news.source.manage")),
+) -> NewsSourceResponse:
+    article = _get_article(db, article_id, for_update=True)
+    source = db.scalar(
+        select(NewsSource)
+        .where(NewsSource.id == source_id, NewsSource.article_id == article.id)
+        .with_for_update()
+    )
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source record not found")
+    previous_status = source.lifecycle_status
+    source.lifecycle_status = payload.lifecycle_status
+    add_audit_event(
+        db,
+        action="news.source_lifecycle_updated",
+        resource_type="news_source",
+        resource_id=source.id,
+        actor_user_id=user.id,
+        metadata={
+            "article_id": article.id,
+            "version": source.version_number,
+            "previous_status": previous_status,
+            "new_status": payload.lifecycle_status,
+            "reason": payload.reason,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(source)
+    return NewsSourceResponse(
+        id=source.id,
+        version_number=source.version_number,
+        title=source.title,
+        url=source.url,
+        source_type=source.source_type,
+        note=source.note,
+        created_by_user_id=source.created_by_user_id,
+        confidentiality_level=source.confidentiality_level,
+        lifecycle_status=source.lifecycle_status,
+        is_redacted=False,
+        latest_review_decision=None,
+        created_at=source.created_at,
+    )
 
 
 @router.post("/{article_id}/submit", response_model=NewsDraftResponse)
@@ -1383,6 +1524,38 @@ def get_editorial_detail(
         .where(NewsLifecycleEvent.article_id == article.id)
         .order_by(NewsLifecycleEvent.created_at)
     ).all()
+    source_reviews = db.scalars(
+        select(NewsSourceReview)
+        .where(NewsSourceReview.article_id == article.id)
+        .order_by(NewsSourceReview.created_at)
+    ).all()
+    source_reviews_by_id: dict[str, list[NewsSourceReview]] = {}
+    for review in source_reviews:
+        source_reviews_by_id.setdefault(review.source_id, []).append(review)
+
+    viewer_roles = active_role_slugs(db, user)
+    can_view_all_sources = bool(viewer_roles.intersection({"editor_in_chief", "super_admin"}))
+    visible_source_ids = {
+        source.id
+        for source in sources
+        if source.confidentiality_level == "public"
+        or source.created_by_user_id == user.id
+        or can_view_all_sources
+    }
+    source_reviews_response = [
+        NewsSourceReviewResponse(
+            id=review.id,
+            source_id=review.source_id,
+            version_number=review.version_number,
+            reviewer_user_id=review.reviewer_user_id if review.source_id in visible_source_ids else None,
+            decision=review.decision,
+            review_method=review.review_method,
+            evidence_note=review.evidence_note if review.source_id in visible_source_ids else None,
+            evidence_digest=review.evidence_digest if review.source_id in visible_source_ids else None,
+            created_at=review.created_at,
+        )
+        for review in source_reviews
+    ]
     return NewsEditorialDetailResponse(
         article=_draft_response(article),
         versions=[
@@ -1402,15 +1575,25 @@ def get_editorial_detail(
             NewsSourceResponse(
                 id=source.id,
                 version_number=source.version_number,
-                title=source.title,
-                url=source.url,
+                title=source.title if source.id in visible_source_ids else (
+                    "[منبع ناشناس]" if source.confidentiality_level == "anonymous" else "[منبع محرمانه]"
+                ),
+                url=source.url if source.id in visible_source_ids else None,
                 source_type=source.source_type,
-                note=source.note,
-                created_by_user_id=source.created_by_user_id,
+                note=source.note if source.id in visible_source_ids else None,
+                created_by_user_id=source.created_by_user_id if source.id in visible_source_ids else None,
+                confidentiality_level=source.confidentiality_level,
+                lifecycle_status=source.lifecycle_status,
+                is_redacted=source.id not in visible_source_ids,
+                latest_review_decision=(
+                    source_reviews_by_id[source.id][-1].decision
+                    if source_reviews_by_id.get(source.id) else None
+                ),
                 created_at=source.created_at,
             )
             for source in sources
         ],
+        source_reviews=source_reviews_response,
         approvals=[
             NewsApprovalResponse(
                 id=approval.id,
