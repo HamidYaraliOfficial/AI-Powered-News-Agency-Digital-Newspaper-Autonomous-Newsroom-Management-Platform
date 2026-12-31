@@ -621,6 +621,9 @@ export function NewsroomDashboard() {
           {["section_editor", "editor_in_chief", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/feedback">صندوق اصلاحیه و شکایت خوانندگان</a>
           )}
+          {["reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"].includes(user.role) && (
+            <a className="account-security-link" href="/newsroom/messages">پیام‌رسان داخلی تحریریه</a>
+          )}
           {["section_editor", "editor_in_chief", "legal_reviewer", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/media-rights">کتابخانهٔ رسانه و حقوق انتشار</a>
           )}
@@ -632,6 +635,9 @@ export function NewsroomDashboard() {
           )}
           {["editor_in_chief", "super_admin"].includes(user.role) && (
             <a className="account-security-link" href="/admin/performance">شاخص‌های عملکرد تحریریه و AI</a>
+          )}
+          {[ "editor_in_chief", "super_admin" ].includes(user.role) && (
+            <a className="account-security-link" href="/admin/newsletter-campaigns">مدیریت کمپین‌های خبرنامه</a>
           )}
           <a className="account-security-link" href="/account/notifications">اعلان‌های من</a>
           {(user.role === "super_admin" || user.role === "editor_in_chief") && (

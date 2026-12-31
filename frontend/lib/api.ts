@@ -1476,11 +1476,154 @@ export async function getAssignmentCapabilities(): Promise<{ can_assign: boolean
 
 
 
+export type NotificationPreferences = {
+  assignment_notifications: boolean;
+  feedback_notifications: boolean;
+  message_notifications: boolean;
+  updated_at: string;
+};
+
+export async function getNotificationPreferences(): Promise<NotificationPreferences> {
+  await refreshAccessToken();
+  return request<NotificationPreferences>("/api/notifications/preferences");
+}
+
+export async function saveNotificationPreferences(
+  payload: Partial<Omit<NotificationPreferences, "updated_at">>,
+): Promise<NotificationPreferences> {
+  await refreshAccessToken();
+  return request<NotificationPreferences>("/api/notifications/preferences", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export type StaffDirectoryCandidate = {
+  id: string;
+  email: string;
+  role: string;
+};
+
+export type StaffMessageThread = {
+  id: string;
+  thread_type: "direct" | "story";
+  title: string;
+  article_slug: string | null;
+  member_count: number;
+  unread_count: number;
+  last_message_preview: string | null;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StaffMessageItem = {
+  id: string;
+  sender_user_id: string;
+  sender_email: string;
+  body: string;
+  created_at: string;
+};
+
+export async function getStaffDirectory(): Promise<StaffDirectoryCandidate[]> {
+  await refreshAccessToken();
+  return request<StaffDirectoryCandidate[]>("/api/staff-messages/staff");
+}
+
+export async function getStaffMessageThreads(): Promise<StaffMessageThread[]> {
+  await refreshAccessToken();
+  return request<StaffMessageThread[]>("/api/staff-messages/threads");
+}
+
+export async function getStaffMessages(threadId: string): Promise<StaffMessageItem[]> {
+  await refreshAccessToken();
+  const result = await request<{ thread_id: string; items: StaffMessageItem[]; limit: number; offset: number }>(
+    "/api/staff-messages/threads/" + encodeURIComponent(threadId) + "/messages",
+  );
+  return result.items;
+}
+
+export async function createStaffMessageThread(payload: {
+  member_user_ids: string[];
+  article_slug?: string | null;
+  title?: string | null;
+}): Promise<StaffMessageThread> {
+  await refreshAccessToken();
+  return request<StaffMessageThread>("/api/staff-messages/threads", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function sendStaffMessage(threadId: string, body: string): Promise<StaffMessageItem> {
+  await refreshAccessToken();
+  return request<StaffMessageItem>(
+    "/api/staff-messages/threads/" + encodeURIComponent(threadId) + "/messages",
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+}
+
+export type NewsletterCampaign = {
+  id: string;
+  name: string;
+  subject: string;
+  introduction: string;
+  campaign_type: "daily_digest" | "selected_stories" | "custom";
+  cadence: "once" | "daily";
+  article_slugs: string[];
+  status: "draft" | "scheduled" | "sending" | "sent" | "failed" | "cancelled";
+  scheduled_at: string | null;
+  next_run_at: string | null;
+  last_sent_at: string | null;
+  recipient_count: number;
+  sent_count: number;
+  failed_count: number;
+  created_at: string;
+};
+
+export type NewsletterCampaignCreate = {
+  name: string;
+  subject: string;
+  introduction: string;
+  campaign_type: NewsletterCampaign["campaign_type"];
+  cadence: NewsletterCampaign["cadence"];
+  article_slugs: string[];
+};
+
+export async function getNewsletterCampaigns(): Promise<NewsletterCampaign[]> {
+  await refreshAccessToken();
+  return request<NewsletterCampaign[]>("/api/newsletter/campaigns");
+}
+
+export async function createNewsletterCampaign(payload: NewsletterCampaignCreate): Promise<NewsletterCampaign> {
+  await refreshAccessToken();
+  return request<NewsletterCampaign>("/api/newsletter/campaigns", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function scheduleNewsletterCampaign(id: string, scheduledAt: string): Promise<NewsletterCampaign> {
+  await refreshAccessToken();
+  return request<NewsletterCampaign>(
+    "/api/newsletter/campaigns/" + encodeURIComponent(id) + "/schedule",
+    { method: "POST", body: JSON.stringify({ scheduled_at: scheduledAt }) },
+  );
+}
+
+export async function cancelNewsletterCampaign(id: string): Promise<NewsletterCampaign> {
+  await refreshAccessToken();
+  return request<NewsletterCampaign>(
+    "/api/newsletter/campaigns/" + encodeURIComponent(id) + "/cancel",
+    { method: "POST" },
+  );
+}
+
 export type UserNotification = {
   id: string;
   actor_user_id: string | null;
   actor_email: string | null;
-  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned";
+  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned" | "staff_message_received";
   title: string;
   message: string;
   resource_type: string;

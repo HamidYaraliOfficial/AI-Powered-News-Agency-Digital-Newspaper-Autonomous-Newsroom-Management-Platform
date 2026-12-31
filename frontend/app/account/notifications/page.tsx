@@ -1,4 +1,5 @@
 import { NotificationsInbox } from "@/components/notifications-inbox";
+import { NotificationPreferencesPanel } from "@/components/notification-preferences";
 
 export const metadata = {
   title: "اعلان‌های من | دیدبان",
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function NotificationsPage() {
-  return <NotificationsInbox />;
+  return <><NotificationPreferencesPanel /><NotificationsInbox /></>;
 }
