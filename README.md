@@ -138,3 +138,18 @@ The Persian master prompt supplied for this project is preserved in docs/MASTER_
 ## License
 
 See LICENSE.
+
+
+## Reporter profiles
+
+The reporter directory and public bylines use a separate `reporter_profiles` record rather than exposing the staff account model.
+
+- Public directory: `GET /api/reporters`
+- Public profile: `GET /api/reporters/{slug}`
+- Journalist self-service: `GET /api/reporters/me`, `PUT /api/reporters/me`
+- Editorial administration: `GET /api/reporters/manage`, `PUT /api/reporters/manage/{user_id}`
+- Public pages: `/journalists` and `/journalists/{slug}`
+- Staff page: `/newsroom/reporter-profile`
+- Approval page: `/admin/reporters`
+
+A newly created profile is private. Only an active account with a journalist role can own a profile; editor-in-chief or super-admin approval is required before publication. Public JSON contains only the approved display name, title, expertise, biography, portrait, and currently published articles. It never includes staff email, user ID, authentication state, MFA data, or session information. See [docs/REPORTER_PROFILES.md](docs/REPORTER_PROFILES.md).

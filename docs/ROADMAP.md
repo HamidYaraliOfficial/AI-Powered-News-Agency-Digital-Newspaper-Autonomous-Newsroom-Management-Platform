@@ -260,3 +260,14 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 | 2026-12-31 | Added TOTP MFA, one-time recovery codes, replay protection, account enrollment UI, fact-check/legal review gates and risk-aware publication. |
 | 2026-12-31 | Added encrypted AI Gateway, model/provider policy, four adapter contracts, supervised agent tasks, durable queue worker, execution leases and draft-only CMS hand-off. |
 | 2026-12-31 | Appended requirements 36–38 to the full Persian master prompt and added explicit acceptance tracking for newsroom completeness and the Autonomous Newsroom Control Center. |
+
+
+### Requirement 36.4 — reporter profiles (implementation record)
+
+- [x] Separate reporter profile persistence from private staff account data.
+- [x] Journalist self-service profile creation and editing; new profiles default to private.
+- [x] Admin-only public visibility approval and unpublishing, with audit events.
+- [x] Public reporter directory and profile API, including published-story count and latest published stories.
+- [x] Public article response uses a safe reporter summary instead of exposing an internal user identifier.
+- [x] Next.js public directory/profile pages and newsroom/admin profile management pages added.
+- [ ] CI verification and browser-level responsive/accessibility acceptance for the latest reporter-profile commit.
