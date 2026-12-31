@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_roles
-from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, User, utc_now
+from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, NewsFactCheck, NewsLegalReview, User, utc_now
 from app.schemas import (
     EditorialDecisionRequest,
     NewsDraftCreate,
@@ -21,6 +21,11 @@ from app.schemas import (
     NewsPublicResponse,
     NewsSourceCreate,
     NewsVersionResponse,
+    NewsRiskUpdate,
+    FactCheckDecisionRequest,
+    LegalReviewRequest,
+    NewsFactCheckResponse,
+    NewsLegalReviewResponse,
 )
 
 
@@ -29,6 +34,9 @@ router = APIRouter(prefix="/api/news", tags=["news"])
 AUTHOR_ROLES = ("reporter", "section_editor", "editor_in_chief", "super_admin")
 EDITOR_ROLES = ("section_editor", "editor_in_chief", "super_admin")
 PUBLISH_ROLES = ("editor_in_chief", "super_admin")
+FACT_CHECK_ROLES = ("fact_checker", "editor_in_chief", "super_admin")
+LEGAL_REVIEW_ROLES = ("legal_reviewer", "editor_in_chief", "super_admin")
+RISK_LEVELS = {"routine", "sensitive", "high"}
 
 
 def _draft_response(article: NewsArticle) -> NewsDraftResponse:
@@ -40,6 +48,8 @@ def _draft_response(article: NewsArticle) -> NewsDraftResponse:
         summary=article.summary,
         body=article.body,
         status=article.status,
+        risk_level=article.risk_level,
+        risk_assessment_note=article.risk_assessment_note,
         current_version_number=article.current_version_number,
         published_version_number=article.published_version_number,
         author_user_id=article.author_user_id,
@@ -83,6 +93,64 @@ def _ensure_category(db: Session, category_id: str | None) -> None:
     category = db.get(NewsCategory, category_id)
     if category is None or not category.is_active:
         raise HTTPException(status_code=422, detail="The selected category is unavailable")
+
+
+
+
+
+def _latest_fact_check(db: Session, article: NewsArticle) -> NewsFactCheck | None:
+    return db.scalar(
+        select(NewsFactCheck)
+        .where(
+            NewsFactCheck.article_id == article.id,
+            NewsFactCheck.version_number == article.current_version_number,
+        )
+        .order_by(desc(NewsFactCheck.created_at), desc(NewsFactCheck.id))
+        .limit(1)
+    )
+
+
+def _latest_legal_review(db: Session, article: NewsArticle) -> NewsLegalReview | None:
+    return db.scalar(
+        select(NewsLegalReview)
+        .where(
+            NewsLegalReview.article_id == article.id,
+            NewsLegalReview.version_number == article.current_version_number,
+        )
+        .order_by(desc(NewsLegalReview.created_at), desc(NewsLegalReview.id))
+        .limit(1)
+    )
+
+
+def _require_verified_fact_check(db: Session, article: NewsArticle) -> NewsFactCheck:
+    fact_check = _latest_fact_check(db, article)
+    if fact_check is None or fact_check.decision != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="The current version requires an independent verified fact-check before editorial approval or publication",
+        )
+    if fact_check.reviewer_user_id == article.author_user_id:
+        raise HTTPException(status_code=409, detail="Fact-check reviewer must be independent from the article author")
+    return fact_check
+
+
+def _require_legal_clearance(
+    db: Session,
+    article: NewsArticle,
+    fact_check: NewsFactCheck,
+) -> NewsLegalReview:
+    legal_review = _latest_legal_review(db, article)
+    if legal_review is None or legal_review.decision != "cleared":
+        raise HTTPException(
+            status_code=409,
+            detail="Sensitive and high-risk stories require an independent legal clearance for the current version",
+        )
+    if legal_review.reviewer_user_id in {article.author_user_id, fact_check.reviewer_user_id}:
+        raise HTTPException(
+            status_code=409,
+            detail="Legal review must be independent from both the author and fact-check reviewer",
+        )
+    return legal_review
 
 
 @router.get("", response_model=list[NewsPublicResponse])
@@ -374,6 +442,162 @@ def submit_news_draft(
     return _draft_response(article)
 
 
+
+
+
+@router.patch("/{article_id}/risk", response_model=NewsDraftResponse)
+def update_news_risk(
+    article_id: str,
+    payload: NewsRiskUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PUBLISH_ROLES)),
+) -> NewsDraftResponse:
+    article = _get_article(db, article_id)
+    if article.status not in {"draft", "revision_required", "rejected"}:
+        raise HTTPException(status_code=409, detail="Risk classification can only be changed on an editable, unpublished draft")
+    fact_check_exists = db.scalar(
+        select(NewsFactCheck.id).where(
+            NewsFactCheck.article_id == article.id,
+            NewsFactCheck.version_number == article.current_version_number,
+        )
+    )
+    legal_review_exists = db.scalar(
+        select(NewsLegalReview.id).where(
+            NewsLegalReview.article_id == article.id,
+            NewsLegalReview.version_number == article.current_version_number,
+        )
+    )
+    if fact_check_exists or legal_review_exists:
+        raise HTTPException(
+            status_code=409,
+            detail="Risk classification is locked after a version has entered independent review; create a new version first",
+        )
+
+    previous_level = article.risk_level
+    article.risk_level = payload.risk_level
+    article.risk_assessment_note = payload.rationale
+    article.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="news.risk_classification_updated",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"previous_level": previous_level, "new_level": payload.risk_level},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(article)
+    return _draft_response(article)
+
+
+@router.post("/{article_id}/fact-check", response_model=NewsFactCheckResponse, status_code=status.HTTP_201_CREATED)
+def create_fact_check(
+    article_id: str,
+    payload: FactCheckDecisionRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*FACT_CHECK_ROLES)),
+) -> NewsFactCheckResponse:
+    article = _get_article(db, article_id)
+    if article.status != "submitted":
+        raise HTTPException(status_code=409, detail="Fact-check can only be recorded for a submitted story")
+    if article.author_user_id == user.id:
+        raise HTTPException(status_code=403, detail="Authors cannot fact-check their own stories")
+    source_count = db.scalar(
+        select(func.count()).select_from(NewsSource).where(NewsSource.article_id == article.id)
+    ) or 0
+    if source_count == 0:
+        raise HTTPException(status_code=409, detail="At least one story source must be recorded before fact-check")
+    evidence_items = [item.model_dump(mode="json") for item in payload.evidence_items]
+    fact_check = NewsFactCheck(
+        article_id=article.id,
+        version_number=article.current_version_number,
+        reviewer_user_id=user.id,
+        decision=payload.decision,
+        evidence_items=evidence_items,
+        note=payload.note,
+    )
+    db.add(fact_check)
+    db.flush()
+    add_audit_event(
+        db,
+        action="news.fact_check_recorded",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={
+            "version": article.current_version_number,
+            "decision": payload.decision,
+            "evidence_count": len(evidence_items),
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(fact_check)
+    return NewsFactCheckResponse(
+        id=fact_check.id,
+        version_number=fact_check.version_number,
+        reviewer_user_id=fact_check.reviewer_user_id,
+        decision=fact_check.decision,
+        evidence_items=evidence_items,
+        note=fact_check.note,
+        created_at=fact_check.created_at,
+    )
+
+
+@router.post("/{article_id}/legal-review", response_model=NewsLegalReviewResponse, status_code=status.HTTP_201_CREATED)
+def create_legal_review(
+    article_id: str,
+    payload: LegalReviewRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*LEGAL_REVIEW_ROLES)),
+) -> NewsLegalReviewResponse:
+    article = _get_article(db, article_id)
+    if article.status != "submitted":
+        raise HTTPException(status_code=409, detail="Legal review can only be recorded for a submitted story")
+    if article.author_user_id == user.id:
+        raise HTTPException(status_code=403, detail="Authors cannot legally review their own stories")
+    fact_check = _require_verified_fact_check(db, article)
+    if user.id == fact_check.reviewer_user_id:
+        raise HTTPException(status_code=403, detail="Legal reviewer must be independent from the fact-check reviewer")
+    legal_review = NewsLegalReview(
+        article_id=article.id,
+        version_number=article.current_version_number,
+        reviewer_user_id=user.id,
+        decision=payload.decision,
+        areas_reviewed=payload.areas_reviewed,
+        rationale=payload.rationale,
+    )
+    db.add(legal_review)
+    db.flush()
+    add_audit_event(
+        db,
+        action="news.legal_review_recorded",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={
+            "version": article.current_version_number,
+            "decision": payload.decision,
+            "areas_reviewed": payload.areas_reviewed,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(legal_review)
+    return NewsLegalReviewResponse(
+        id=legal_review.id,
+        version_number=legal_review.version_number,
+        reviewer_user_id=legal_review.reviewer_user_id,
+        decision=legal_review.decision,
+        areas_reviewed=legal_review.areas_reviewed,
+        rationale=legal_review.rationale,
+        created_at=legal_review.created_at,
+    )
+
 @router.post("/{article_id}/decision", response_model=NewsDraftResponse)
 def decide_news_draft(
     article_id: str,
@@ -387,6 +611,10 @@ def decide_news_draft(
         raise HTTPException(status_code=409, detail="Only submitted articles can receive an editorial decision")
     if article.author_user_id == user.id:
         raise HTTPException(status_code=403, detail="Authors cannot make editorial decisions on their own articles")
+    if payload.decision == "approved":
+        fact_check = _require_verified_fact_check(db, article)
+        if article.risk_level in {"sensitive", "high"}:
+            _require_legal_clearance(db, article, fact_check)
 
     db.add(
         NewsApproval(
@@ -440,6 +668,11 @@ def publish_news_article(
     )
     if approval is None:
         raise HTTPException(status_code=409, detail="The current version has no matching approval")
+    if approval.approver_user_id == user.id:
+        raise HTTPException(status_code=409, detail="Publisher must be independent from the editorial approver")
+    fact_check = _require_verified_fact_check(db, article)
+    if article.risk_level in {"sensitive", "high"}:
+        _require_legal_clearance(db, article, fact_check)
 
     article.status = "published"
     article.published_version_number = article.current_version_number
@@ -483,6 +716,16 @@ def get_editorial_detail(
         .where(NewsApproval.article_id == article.id)
         .order_by(NewsApproval.created_at)
     ).all()
+    fact_checks = db.scalars(
+        select(NewsFactCheck)
+        .where(NewsFactCheck.article_id == article.id)
+        .order_by(NewsFactCheck.created_at)
+    ).all()
+    legal_reviews = db.scalars(
+        select(NewsLegalReview)
+        .where(NewsLegalReview.article_id == article.id)
+        .order_by(NewsLegalReview.created_at)
+    ).all()
     return NewsEditorialDetailResponse(
         article=_draft_response(article),
         versions=[
@@ -520,6 +763,30 @@ def get_editorial_detail(
                 created_at=approval.created_at,
             )
             for approval in approvals
+        ],
+        fact_checks=[
+            NewsFactCheckResponse(
+                id=record.id,
+                version_number=record.version_number,
+                reviewer_user_id=record.reviewer_user_id,
+                decision=record.decision,
+                evidence_items=record.evidence_items,
+                note=record.note,
+                created_at=record.created_at,
+            )
+            for record in fact_checks
+        ],
+        legal_reviews=[
+            NewsLegalReviewResponse(
+                id=record.id,
+                version_number=record.version_number,
+                reviewer_user_id=record.reviewer_user_id,
+                decision=record.decision,
+                areas_reviewed=record.areas_reviewed,
+                rationale=record.rationale,
+                created_at=record.created_at,
+            )
+            for record in legal_reviews
         ],
     )
 
