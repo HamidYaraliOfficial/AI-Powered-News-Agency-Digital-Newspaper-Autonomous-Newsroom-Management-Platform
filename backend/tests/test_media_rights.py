@@ -157,7 +157,7 @@ def _media_manager_client(factory):
 
     app.dependency_overrides[get_db] = override_get_db
     client = TestClient(app)
-    email = "media-upload-manager@example.test"
+    email = "media-upload-manager@example.com"
     password = "a-long-media-upload-manager-password"
     registered = client.post("/api/auth/register", json={"email": email, "password": password})
     assert registered.status_code == 201, registered.text
@@ -196,7 +196,7 @@ def _media_manager_client(factory):
 def test_upload_signature_allowlist_and_safe_original_filename():
     assert _detect_upload_signature("front.png", b"\x89PNG\r\n\x1a\nrest")[0] == "image"
     assert _detect_upload_signature("movie.mp4", b"0000ftypisom")[0] == "video"
-    assert _safe_original_filename("../../private\\\report.png") == "report.png"
+    assert _safe_original_filename(r"../../private\report.png") == "report.png"
     with pytest.raises(HTTPException) as bad:
         _detect_upload_signature("invoice.svg", b"<svg>")
     assert bad.value.status_code == 415
