@@ -177,6 +177,9 @@ def _finalize_one_time_campaign_if_idle(db: Session, campaign: NewsletterCampaig
     if campaign.cadence != "once" or campaign.status != "sending":
         return
 
+    # Tests and some worker sessions deliberately disable autoflush; make sure
+    # the delivery transition is visible to the aggregate status queries below.
+    db.flush()
     outstanding = int(db.scalar(
         select(func.count(NewsletterCampaignDelivery.id)).where(
             NewsletterCampaignDelivery.campaign_id == campaign.id,
