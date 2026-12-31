@@ -244,7 +244,14 @@ def list_published_news(
             ),
         )
         .where(
-            NewsArticle.status == "published",
+            NewsArticle.status.in_((
+                "published",
+                "correction_draft",
+                "correction_submitted",
+                "correction_approved",
+                "correction_revision_required",
+                "correction_rejected",
+            )),
             NewsArticle.published_version_number.is_not(None),
         )
         .order_by(desc(NewsArticle.published_at))
@@ -753,7 +760,6 @@ def publish_news_article(
         raise HTTPException(status_code=409, detail="The current version must be approved before publication")
 
     is_correction = article.published_version_number is not None
-    was_scheduled = article.status == "scheduled"
     _ensure_publication_gates(db, article, publisher_user_id=user.id)
 
     article.status = "published"
@@ -765,7 +771,7 @@ def publish_news_article(
     _record_lifecycle_event(
         db,
         article=article,
-        event_type="correction_published" if is_correction else "scheduled_publish" if was_scheduled else "scheduled_publish",
+        event_type="correction_published" if is_correction else "published",
         actor_user_id=user.id,
         note="Correction version published." if is_correction else "Approved version published.",
     )
