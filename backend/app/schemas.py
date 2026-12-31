@@ -903,6 +903,7 @@ class AIAgentTaskSummaryResponse(BaseModel):
     retry_of_task_id: str | None = None
     stop_requested_at: datetime | None = None
     stop_reason: str | None = None
+    stop_source: str | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
