@@ -938,7 +938,7 @@ class UserNotification(Base):
     __tablename__ = "user_notifications"
     __table_args__ = (
         CheckConstraint(
-            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received')",
+            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received', 'breaking_news_created', 'breaking_news_updated')",
             name="ck_user_notification_type",
         ),
         Index("ix_user_notifications_recipient_read_created", "recipient_user_id", "read_at", "created_at"),
@@ -997,6 +997,36 @@ class NewsletterSubscription(Base):
     unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class BreakingNewsEvent(Base):
+    """Append-only editorial history for breaking-news control changes."""
+
+    __tablename__ = "breaking_news_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('created', 'updated', 'deactivated')",
+            name="ck_breaking_news_event_type",
+        ),
+        Index("ix_breaking_news_events_item_created", "breaking_news_item_id", "created_at"),
+        Index("ix_breaking_news_events_article_created", "article_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    breaking_news_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("breaking_news_items.id", ondelete="SET NULL"), nullable=True
+    )
+    article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("news_articles.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    before_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class BreakingNewsItem(Base):
@@ -1192,6 +1222,7 @@ class NotificationPreference(Base):
     assignment_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     feedback_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     message_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    breaking_news_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
 
