@@ -281,7 +281,7 @@ export function NewsletterCampaignsManager() {
                                 ...current,
                                 [delivery.id]: event.target.value,
                               }))}
-                              placeholder="مثلاً تأیید از پنل ارائه‌دهنده ایمیل که پیام پذیرفته نشده است..." />
+                              placeholder="دلیل تصمیم؛ اطلاعات شخصی یا ایمیل مشترک را وارد نکنید..." />
                           </label>
                           <div className="newsletter-campaign-actions">
                             <button type="button" disabled={reviewBusy || (resolutionReasons[delivery.id] ?? "").trim().length < 10}
