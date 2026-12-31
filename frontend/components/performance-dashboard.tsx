@@ -183,6 +183,23 @@ export function PerformanceDashboard() {
     }
   }
 
+  async function returnToLiveReport() {
+    setLoading(true);
+    setError("");
+    setSnapshotMessage("");
+    try {
+      const report = await getPerformanceSummary(windowDays);
+      setData(report);
+      setSelectedSnapshot(null);
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError ? reason.message : "بازگشت به گزارش زنده انجام نشد.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="site-shell performance-dashboard">
       <header className="browser-header performance-header">
@@ -202,8 +219,8 @@ export function PerformanceDashboard() {
             </select>
           </label>
           <button type="button" className="newsroom-primary-button" disabled={loading || snapshotBusy || !data}
-            onClick={() => void saveSnapshot()}>
-            {snapshotBusy ? "در حال ذخیره..." : "ثبت نسخهٔ تاریخی"}
+            onClick={() => void (selectedSnapshot ? returnToLiveReport() : saveSnapshot())}>
+            {snapshotBusy ? "در حال پردازش..." : selectedSnapshot ? "بازگشت به گزارش زنده" : "ثبت نسخهٔ تاریخی"}
           </button>
         </div>
       </header>
