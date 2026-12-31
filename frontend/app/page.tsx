@@ -81,7 +81,7 @@ export default async function HomePage() {
                 </span>
                 <h2><a href={"/news/" + story.slug}>{story.title}</a></h2>
                 <p>{story.summary}</p>
-                <span className="story-number">۰{index + ۲}</span>
+                <span className="story-number">۰{index + 2}</span>
               </article>
             ))}
           </aside>
