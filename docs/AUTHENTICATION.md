@@ -85,7 +85,7 @@ The authenticated caller can retrieve their own active role slugs through `GET /
 6. The replacement token is sent in a renewed HttpOnly cookie; only the token digest is persisted.
 7. If a previously revoked token is presented again, all still-active sessions in that token family are revoked and the request is denied.
 
-The frontend coalesces simultaneous refresh calls within one JavaScript runtime. This prevents sibling components in the same tab from accidentally presenting the same single-use refresh token more than once. It does not coordinate separate browser tabs or devices. Cross-tab refresh races and database-level concurrent rotation must still be validated against PostgreSQL before Production acceptance.
+The frontend coalesces simultaneous refresh calls within one JavaScript runtime and uses the browser Web Locks API (`newsroom-auth-session-rotation`) to serialize refresh and logout operations across same-origin tabs when Web Locks are available. The lock is acquired before the CSRF cookie is read, so a waiting tab sends the newly rotated cookie rather than the single-use token that preceded it. Browsers without Web Locks retain only the in-runtime promise protection; multi-tab rotation remains unsupported there. Devices and separate browser profiles do not share the lock. Cross-tab browser E2E and database-level concurrent rotation must still be validated against PostgreSQL before Production acceptance.
 
 ## 6. Logout and session management
 
