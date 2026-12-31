@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.audit_service import add_audit_event
 from app.database import SessionLocal
 from app.models import NewsArticle, NewsLifecycleEvent, User, utc_now
-from app.news import _ensure_publication_gates, _record_lifecycle_event
+from app.news import PUBLISH_ROLES, _ensure_publication_gates, _record_lifecycle_event
 from app.config import settings
 
 
@@ -80,6 +80,9 @@ def run_one_due_publication(
         scheduler_user = db.get(User, scheduled_by)
         if scheduler_user is None or not scheduler_user.is_active:
             _block_scheduled_article(db, article, "scheduler_identity_unavailable")
+            return True
+        if scheduler_user.role not in PUBLISH_ROLES:
+            _block_scheduled_article(db, article, "scheduler_role_no_longer_authorized")
             return True
 
         try:
