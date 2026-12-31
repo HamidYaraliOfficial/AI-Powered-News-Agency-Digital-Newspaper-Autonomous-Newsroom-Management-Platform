@@ -730,3 +730,13 @@ class NewsAssignmentStaffCandidate(BaseModel):
     id: str
     email: EmailStr
     roles: list[str]
+
+
+
+class NewsAssignmentArticleOption(BaseModel):
+    id: str
+    slug: str
+    title: str
+    status: str
+    current_version_number: int
+    published_version_number: int | None
