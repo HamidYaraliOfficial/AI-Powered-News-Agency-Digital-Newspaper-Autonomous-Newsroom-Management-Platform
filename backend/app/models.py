@@ -666,6 +666,29 @@ class AIUsageRecord(Base):
 
 
 
+class EditorialPerformanceSnapshot(Base):
+    """Immutable point-in-time copy of the management performance report."""
+
+    __tablename__ = "editorial_performance_snapshots"
+    __table_args__ = (
+        CheckConstraint("window_days IN (7, 30, 90)", name="ck_editorial_snapshot_window"),
+        CheckConstraint("length(metrics_digest) = 64", name="ck_editorial_snapshot_digest"),
+        Index("ix_editorial_performance_snapshots_created", "created_at"),
+        Index("ix_editorial_performance_snapshots_window", "window_days", "generated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    window_days: Mapped[int] = mapped_column(nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    metrics_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    metrics_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class AIAgentDefinition(Base):
     __tablename__ = "ai_agent_definitions"
     __table_args__ = (
