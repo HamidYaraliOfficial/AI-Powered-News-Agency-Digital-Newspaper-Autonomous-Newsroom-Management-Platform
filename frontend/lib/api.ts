@@ -91,22 +91,39 @@ export async function completeMfaLogin(
   return result.user;
 }
 
+type BrowserLockManager = {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+};
+
+function withSessionRotationLock<T>(callback: () => Promise<T>): Promise<T> {
+  const lockManager = typeof navigator !== "undefined"
+    ? (navigator as Navigator & { locks?: BrowserLockManager }).locks
+    : undefined;
+  // Web Locks coordinate refresh/logout across tabs in the same origin. On
+  // browsers without Web Locks, the in-runtime promise below is still used.
+  return lockManager
+    ? lockManager.request("newsroom-auth-session-rotation", callback)
+    : callback();
+}
+
+async function performRefresh(): Promise<ApiUser> {
+  const csrf = readCookie("csrf_token");
+  if (!csrf) throw new ApiError(403, "CSRF token is unavailable; sign in again");
+  const result = await request<TokenResponse>("/api/auth/refresh", {
+    method: "POST",
+    headers: { "X-CSRF-Token": csrf },
+  });
+  accessToken = result.access_token;
+  return result.user;
+}
+
 export function refreshAccessToken(): Promise<ApiUser> {
-  // Refresh-token rotation is single-use. Coalesce parallel calls in this
-  // browser runtime so sibling components cannot trigger false replay detection.
+  // Refresh-token rotation is single-use. Coalesce calls in this runtime and
+  // take an origin-wide Web Lock before reading cookies and sending the request.
   if (refreshInFlight) return refreshInFlight;
 
   let pending: Promise<ApiUser>;
-  pending = (async () => {
-    const csrf = readCookie("csrf_token");
-    if (!csrf) throw new ApiError(403, "CSRF token is unavailable; sign in again");
-    const result = await request<TokenResponse>("/api/auth/refresh", {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrf },
-    });
-    accessToken = result.access_token;
-    return result.user;
-  })().finally(() => {
+  pending = withSessionRotationLock(performRefresh).finally(() => {
     if (refreshInFlight === pending) refreshInFlight = null;
   });
 
@@ -115,19 +132,31 @@ export function refreshAccessToken(): Promise<ApiUser> {
 }
 
 export async function logout(): Promise<void> {
-  const csrf = readCookie("csrf_token");
-  if (!csrf) {
-    accessToken = null;
-    return;
+  // Let an in-flight refresh finish, then serialize logout with other tabs
+  // before reading the current CSRF cookie and revoking the rotated session.
+  if (refreshInFlight) {
+    try {
+      await refreshInFlight;
+    } catch {
+      // Logout must still attempt to clear/revoke whatever session remains.
+    }
   }
-  try {
-    await request<void>("/api/auth/logout", {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrf },
-    });
-  } finally {
-    accessToken = null;
-  }
+
+  return withSessionRotationLock(async () => {
+    const csrf = readCookie("csrf_token");
+    if (!csrf) {
+      accessToken = null;
+      return;
+    }
+    try {
+      await request<void>("/api/auth/logout", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf },
+      });
+    } finally {
+      accessToken = null;
+    }
+  });
 }
 
 export async function getCurrentUser(): Promise<ApiUser> {
