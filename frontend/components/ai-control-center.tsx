@@ -27,6 +27,8 @@ import {
   updateAIProvider,
   updateAIGatewayPolicy,
   setAIAgentEnabled,
+  activateAIEmergencyStop,
+  recoverAIEmergencyStop,
 } from "@/lib/api";
 
 const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
@@ -52,6 +54,8 @@ export function AIControlCenter() {
   const [message, setMessage] = useState("");
   const [resolveTask, setResolveTask] = useState("draft");
   const [resolvedModel, setResolvedModel] = useState<string | null>(null);
+  const [emergencyReason, setEmergencyReason] = useState("");
+  const [recoveryReason, setRecoveryReason] = useState("");
 
   const [providerSlug, setProviderSlug] = useState("");
   const [providerName, setProviderName] = useState("");
@@ -173,6 +177,28 @@ export function AIControlCenter() {
       setModelInputCost("");
       setModelOutputCost("");
     }, "مدل ثبت شد و تا فعال‌سازی مدیر غیرفعال باقی می‌ماند.");
+  }
+
+  async function triggerEmergencyStop() {
+    if (emergencyReason.trim().length < 15) return;
+    await runAction(
+      async () => {
+        await activateAIEmergencyStop(emergencyReason.trim());
+        setEmergencyReason("");
+      },
+      "توقف اضطراری ثبت شد؛ کارهای صف‌شده لغو و کارهای جاری برای توقف علامت‌گذاری شدند.",
+    );
+  }
+
+  async function recoverEmergencyStop() {
+    if (recoveryReason.trim().length < 20) return;
+    await runAction(
+      async () => {
+        await recoverAIEmergencyStop(recoveryReason.trim());
+        setRecoveryReason("");
+      },
+      "قفل اضطراری برداشته شد؛ AI همچنان خاموش و سطح خودمختاری صفر باقی ماند.",
+    );
   }
 
   async function savePolicy(event: FormEvent<HTMLFormElement>) {
@@ -419,6 +445,42 @@ export function AIControlCenter() {
           ))}
         </div>
       </section>
+
+      {policyDraft && (
+        <section className="newsroom-panel ai-emergency-stop-panel" aria-labelledby="ai-emergency-stop-title">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Incident response · Autonomous AI</span><h2 id="ai-emergency-stop-title">کلید توقف اضطراری سامانهٔ AI</h2></div>
+            <span className={policyDraft.emergency_kill_switch ? "ai-emergency-badge active" : "ai-emergency-badge"}>
+              {policyDraft.emergency_kill_switch ? "توقف اضطراری فعال" : "قفل اضطراری غیرفعال"}
+            </span>
+          </div>
+          {policyDraft.emergency_kill_switch ? (
+            <div className="ai-emergency-details">
+              <strong>اجرای خودکار متوقف شده است.</strong>
+              <p>{policyDraft.emergency_kill_reason}</p>
+              <small>زمان فعال‌سازی: {policyDraft.emergency_kill_triggered_at ? new Date(policyDraft.emergency_kill_triggered_at).toLocaleString("fa-IR") : "—"}</small>
+              <small>ثبت‌کننده: {policyDraft.emergency_kill_triggered_by_user_id ?? "—"}</small>
+              <label>دلیل بازیابی و رفع قفل (حداقل ۲۰ نویسه)
+                <textarea rows={2} minLength={20} maxLength={1000} value={recoveryReason} onChange={(event) => setRecoveryReason(event.target.value)} />
+              </label>
+              <button type="button" className="newsroom-primary-button" disabled={busy || recoveryReason.trim().length < 20} onClick={() => void recoverEmergencyStop()}>
+                رفع قفل با ثبت ممیزی
+              </button>
+              <p className="tip-privacy-note">بازیابی قفل، AI را فعال نمی‌کند؛ سیاست پس از بازیابی روی خاموش / Level 0 باقی می‌ماند و فعال‌سازی نیازمند ذخیرهٔ جداگانهٔ سیاست AI است.</p>
+            </div>
+          ) : (
+            <div className="ai-emergency-details">
+              <p>این عمل ایجاد task جدید را متوقف می‌کند، صف منتظر را لغو می‌کند و taskهای در حال اجرا را برای توقف علامت می‌زند. خروجی مدلی که پس از توقف اضطراری برگردد دور ریخته می‌شود. فراخوانی شبکه‌ای آغازشده لزوماً همان لحظه قابل قطع نیست.</p>
+              <label>علت فعال‌سازی توقف اضطراری (حداقل ۱۵ نویسه)
+                <textarea rows={2} minLength={15} maxLength={1000} value={emergencyReason} onChange={(event) => setEmergencyReason(event.target.value)} />
+              </label>
+              <button type="button" className="ai-emergency-stop-button" disabled={busy || emergencyReason.trim().length < 15} onClick={() => void triggerEmergencyStop()}>
+                توقف اضطراری AI
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {policyDraft && (
         <section className="newsroom-panel">

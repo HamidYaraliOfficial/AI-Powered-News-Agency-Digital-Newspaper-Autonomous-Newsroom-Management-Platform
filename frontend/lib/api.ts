@@ -719,8 +719,30 @@ export type AIModelDto = {
   updated_at: string;
 };
 
+export type EmergencyStopDto = {
+  emergency_kill_switch: boolean;
+  reason: string;
+  triggered_at: string;
+  queued_cancelled: number;
+  running_stop_requested: number;
+};
+
+export type EmergencyRecoveryDto = {
+  emergency_kill_switch: boolean;
+  ai_enabled: boolean;
+  autonomy_level: number;
+  recovered_at: string;
+  message: string;
+};
+
 export type AIGatewayPolicyDto = {
   ai_enabled: boolean;
+  emergency_kill_switch: boolean;
+  emergency_kill_reason: string | null;
+  emergency_kill_triggered_at: string | null;
+  emergency_kill_triggered_by_user_id: string | null;
+  emergency_kill_recovered_at: string | null;
+  emergency_kill_recovered_by_user_id: string | null;
   autonomy_level: number;
   allow_paid_models: boolean;
   daily_request_limit: number;
@@ -823,11 +845,27 @@ export async function getAIGatewayPolicy(): Promise<AIGatewayPolicyDto> {
 }
 
 export async function updateAIGatewayPolicy(
-  payload: Omit<AIGatewayPolicyDto, "updated_by_user_id" | "updated_at">,
+  payload: Omit<AIGatewayPolicyDto, "updated_by_user_id" | "updated_at" | "emergency_kill_switch" | "emergency_kill_reason" | "emergency_kill_triggered_at" | "emergency_kill_triggered_by_user_id" | "emergency_kill_recovered_at" | "emergency_kill_recovered_by_user_id">,
 ): Promise<AIGatewayPolicyDto> {
   return request<AIGatewayPolicyDto>("/api/ai/admin/policy", {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function activateAIEmergencyStop(reason: string): Promise<EmergencyStopDto> {
+  await refreshAccessToken();
+  return request<EmergencyStopDto>("/api/ai/admin/emergency-stop", {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function recoverAIEmergencyStop(reason: string): Promise<EmergencyRecoveryDto> {
+  await refreshAccessToken();
+  return request<EmergencyRecoveryDto>("/api/ai/admin/emergency-stop/recover", {
+    method: "POST",
+    body: JSON.stringify({ confirmation: "RESUME_AUTONOMOUS_AI", reason }),
   });
 }
 

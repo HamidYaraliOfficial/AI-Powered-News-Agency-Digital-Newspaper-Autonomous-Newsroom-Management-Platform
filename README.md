@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 60%**
 
-`[████████████░░░░░░░░] 128/213 معیار پذیرش نقشهٔ راه`
+`[████████████░░░░░░░░] 134/223 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -188,3 +188,12 @@ A newly created profile is private. Only an active account with a journalist rol
 - Separate `media.manage` and `media.review` permissions; metadata edits invalidate previous clearance.
 - Publication is blocked unless every attached asset has active, current rights for its exact usage context. Public news responses expose only approved web assets and basic attribution.
 - Binary upload, malware scanning, content hashing and production object-storage integration remain operational follow-ups.
+
+
+## Autonomous AI Emergency Kill Switch
+
+- `POST /api/ai/admin/emergency-stop` latches the global stop, cancels queued tasks and marks running tasks for cooperative stop.
+- `POST /api/ai/admin/emergency-stop/recover` requires explicit confirmation and leaves AI disabled at autonomy level 0.
+- The control applies in backend policy, queue claim, reservation and execution; it does not affect human editorial/publishing workflows.
+- An already-started provider HTTP request may finish; its returned output is discarded, and observed cost/token usage is retained as a failed usage record.
+- See `docs/AI_EMERGENCY_KILL_SWITCH.md` for operations and recovery.

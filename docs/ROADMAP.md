@@ -301,3 +301,18 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [ ] Verify the full browser workflow and review actual rights documentation with legal staff.
 - [ ] Implement binary upload/ingestion, file hashing, malware scanning, image metadata validation and production object-storage lifecycle integration.
 
+
+
+### Requirement 37 — Autonomous Newsroom Control Center and Emergency Kill Switch (implementation record)
+
+- [x] Add an independent, persistent emergency-stop latch with mandatory activation reason, actor and timestamps.
+- [x] Cancel queued AI tasks and mark in-flight tasks for cooperative stop; discard provider output after an emergency request.
+- [x] Block new task creation, model resolution, provider reservation and worker queue claims while the latch is active.
+- [x] Audit activation, task cancellation and recovery; require explicit recovery confirmation.
+- [x] Keep AI disabled at autonomy level 0 after recovery; require a separate policy update before reactivation.
+- [x] Add tests for authorization, queue handling, new-task denial, recovery and output discard.
+- [ ] Verify emergency behaviour with a real in-flight provider call and validate provider cancellation/billing behaviour.
+- [ ] Complete full dynamic agent registry CRUD, model assignment, scoped tool permissions, supervisor policy and task reassignment.
+- [ ] Complete agent-to-agent workflow graphs, retries, idempotency, cycle detection and human approval inbox.
+- [ ] Complete sustained concurrency, queue scale, monitoring and incident-response exercise.
+

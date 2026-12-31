@@ -527,3 +527,165 @@ def test_worker_marks_expired_execution_lease_failed_and_closes_reservations(mon
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_emergency_kill_switch_cancels_queue_marks_running_and_requires_audited_recovery(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory, "emergency-admin@example.com",
+            "a-very-long-emergency-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory, "emergency-reporter@example.com",
+            "a-very-long-emergency-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        payload = {
+            "agent_slug": "reporter-assistant",
+            "task_type": "draft",
+            "content": "Synthetic queued task for emergency stop verification.",
+        }
+        queued = client.post("/api/ai/tasks", headers=reporter, json=payload)
+        assert queued.status_code == 201, queued.text
+        running = client.post(
+            "/api/ai/tasks", headers=reporter,
+            json={**payload, "content": "Synthetic running task for emergency stop verification."},
+        )
+        assert running.status_code == 201, running.text
+
+        with factory() as db:
+            running_task = db.get(AIAgentTask, running.json()["id"])
+            assert running_task is not None
+            running_task.status = "running"
+            running_task.lease_expires_at = utc_now() + timedelta(minutes=5)
+            db.commit()
+
+        reader = create_user(
+            client, factory, "emergency-reader@example.com",
+            "a-very-long-emergency-reader-password", "reader"
+        )
+        denied = client.post(
+            "/api/ai/admin/emergency-stop",
+            headers=reader,
+            json={"reason": "A test-only emergency event that must be rejected for readers."},
+        )
+        assert denied.status_code == 403
+
+        stopped = client.post(
+            "/api/ai/admin/emergency-stop",
+            headers=admin,
+            json={"reason": "Provider output integrity incident under investigation."},
+        )
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["emergency_kill_switch"] is True
+        assert stopped.json()["queued_cancelled"] == 1
+        assert stopped.json()["running_stop_requested"] == 1
+
+        with factory() as db:
+            queued_task = db.get(AIAgentTask, queued.json()["id"])
+            running_task = db.get(AIAgentTask, running.json()["id"])
+            policy = db.get(AIGatewayPolicy, "default")
+            assert queued_task.status == "cancelled"
+            assert queued_task.error_code == "emergency_kill_switch"
+            assert queued_task.stop_requested_at is not None
+            assert running_task.status == "running"
+            assert running_task.stop_requested_at is not None
+            assert policy.emergency_kill_switch is True
+            assert policy.ai_enabled is True
+
+        blocked = client.post("/api/ai/tasks", headers=reporter, json=payload)
+        assert blocked.status_code == 409
+
+        wrong_recovery = client.post(
+            "/api/ai/admin/emergency-stop/recover",
+            headers=admin,
+            json={"confirmation": "yes", "reason": "This confirmation must not pass the recovery contract."},
+        )
+        assert wrong_recovery.status_code == 422
+
+        recovered = client.post(
+            "/api/ai/admin/emergency-stop/recover",
+            headers=admin,
+            json={
+                "confirmation": "RESUME_AUTONOMOUS_AI",
+                "reason": "Incident reviewed; restore administrative control but keep execution disabled.",
+            },
+        )
+        assert recovered.status_code == 200, recovered.text
+        assert recovered.json()["emergency_kill_switch"] is False
+        assert recovered.json()["ai_enabled"] is False
+        assert recovered.json()["autonomy_level"] == 0
+        assert client.post("/api/ai/tasks", headers=reporter, json=payload).status_code == 409
+
+        with factory() as db:
+            policy = db.get(AIGatewayPolicy, "default")
+            assert policy.emergency_kill_recovered_at is not None
+            assert policy.emergency_kill_recovered_by_user_id is not None
+            assert policy.ai_enabled is False
+            assert policy.autonomy_level == 0
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_emergency_stop_discards_output_from_an_already_running_provider_task(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory, "emergency-discard-admin@example.com",
+            "a-very-long-emergency-discard-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory, "emergency-discard-reporter@example.com",
+            "a-very-long-emergency-discard-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A running task whose model output must be discarded during an emergency.",
+            },
+        )
+        assert created.status_code == 201, created.text
+
+        with factory() as db:
+            task = db.get(AIAgentTask, created.json()["id"])
+            assert task is not None
+            task.status = "running"
+            task.output_ciphertext = "encrypted-result-must-be-discarded"
+            task.output_digest = "a" * 64
+            task.stop_requested_at = utc_now()
+            task.stop_reason = "Emergency integrity stop from the test harness."
+            db.commit()
+
+            from app.ai_tasks import _finalize_task_after_emergency_stop
+            from fastapi import Request
+            scope = {
+                "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1", "method": "POST", "scheme": "http",
+                "path": "/internal/test-stop", "raw_path": b"/internal/test-stop",
+                "query_string": b"", "headers": [], "client": ("127.0.0.1", 0),
+                "server": ("127.0.0.1", 8000),
+            }
+            request = Request(scope)
+            request.state.request_id = "emergency-test-request"
+            account = db.get(User, task.requested_by_user_id)
+            assert account is not None
+            assert _finalize_task_after_emergency_stop(db, task, account, request) is True
+            assert task.status == "cancelled"
+            assert task.output_ciphertext is None
+            assert task.output_digest is None
+            assert task.error_code == "emergency_kill_switch"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
