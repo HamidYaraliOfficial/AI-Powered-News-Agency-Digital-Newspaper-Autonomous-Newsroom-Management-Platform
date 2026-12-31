@@ -165,3 +165,43 @@ a { color: inherit; text-decoration: none; }
   .newsroom-actions button { flex: 1; }
   .newsroom-empty { padding: 24px; }
 }
+
+
+.tip-portal { width: min(940px, calc(100% - 36px)); margin: 38px auto 80px; }
+.tip-header { max-width: 760px; padding-bottom: 24px; border-bottom: 1px solid var(--ink); }
+.tip-header h1 { margin: 10px 0; font: 700 clamp(34px, 5vw, 52px)/1.3 Georgia, serif; }
+.tip-header p, .tip-privacy-note { color: var(--muted); font-size: 12px; line-height: 2; }
+.tip-message { margin: 18px 0; padding: 12px 15px; border-right: 3px solid var(--accent); background: #eeece5; font-size: 12px; line-height: 1.8; }
+.tip-panel { margin-top: 24px; padding: 26px; border: 1px solid var(--line); background: #fbfaf6; }
+.tip-panel-title { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.tip-panel-title h2 { margin: 7px 0 0; font: 700 25px Georgia, serif; }
+.tip-form { padding-top: 20px; }
+.tip-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tip-form label, .tip-track-form label { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.tip-form input:not([type="checkbox"]), .tip-form textarea, .tip-track-form input { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); font: inherit; font-size: 13px; font-weight: 400; }
+.tip-form textarea { resize: vertical; line-height: 1.9; }
+.tip-form input:focus, .tip-form textarea:focus, .tip-track-form input:focus { outline: 2px solid #9c2f2855; border-color: var(--accent); }
+.tip-full { grid-column: 1 / -1; }
+.tip-check { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px !important; margin-top: 16px; font-weight: 400 !important; line-height: 1.9; }
+.tip-check input { flex: 0 0 auto; margin-top: 3px; }
+.tip-submit { display: inline-flex; align-items: center; justify-content: center; margin-top: 18px; padding: 12px 20px; border: 0; background: var(--ink); color: white; font: inherit; font-size: 12px; cursor: pointer; }
+.tip-submit:disabled { opacity: .5; cursor: wait; }
+.tip-privacy-note { margin: 18px 0 0; font-size: 10px; }
+.tip-code-panel { margin-top: 18px; padding: 20px; border: 1px solid var(--accent); background: #fbfaf6; }
+.tip-code-panel p { color: var(--muted); font-size: 11px; line-height: 1.9; }
+.tip-code-panel code { display: block; overflow-wrap: anywhere; padding: 13px; background: #eeece5; color: var(--ink); font-size: 13px; }
+.tip-track-form { display: flex; align-items: flex-end; gap: 14px; padding-top: 20px; }
+.tip-track-form label { flex: 1; }
+.tip-track-form input { text-align: left; }
+.tip-status-result { margin-top: 18px; padding: 18px; background: #eeece5; }
+.tip-status-pill { display: inline-block; padding: 5px 9px; background: white; color: var(--accent); font-size: 11px; }
+.tip-status-result p { font-size: 12px; line-height: 1.9; }
+.tip-status-result small { color: var(--muted); font-size: 10px; }
+@media (max-width: 760px) {
+  .tip-portal { width: min(100% - 24px, 620px); margin-top: 24px; }
+  .tip-panel { padding: 18px; }
+  .tip-form-grid { grid-template-columns: 1fr; }
+  .tip-full { grid-column: auto; }
+  .tip-track-form { align-items: stretch; flex-direction: column; }
+  .tip-track-form .tip-submit { width: 100%; }
+}
