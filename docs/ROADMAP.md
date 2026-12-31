@@ -198,6 +198,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
 
 ### Section 36 — Complete newsroom operations
 - [ ] 36.1 Build an unlimited hierarchical category manager with image, description, section owner, URL/slug and SEO metadata.
+  - [x] Backend foundation: parent/child hierarchy, image URL, section owner, SEO fields, create/list/update/deactivate API, cycle guards and audit events; API tests and seeded default categories added. Frontend management UI and full acceptance remain open.
 - [ ] 36.2 Build a database-driven homepage composer: lead story, breaking banner, featured stories, reorderable/hidden sections, per-section story limits, display windows and theme selection.
 - [ ] 36.3 Extend archive/search to title, body, author, category, tag, date, content type and publication status, with suggestions, typo tolerance, pagination and sorting.
 - [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.

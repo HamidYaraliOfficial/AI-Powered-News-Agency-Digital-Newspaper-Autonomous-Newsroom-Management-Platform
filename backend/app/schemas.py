@@ -154,7 +154,25 @@ class NewsCategoryCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     slug: str = Field(min_length=2, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str | None = Field(default=None, max_length=500)
+    parent_id: str | None = None
+    image_url: HttpUrl | None = None
+    responsible_user_id: str | None = None
+    seo_title: str | None = Field(default=None, max_length=180)
+    seo_description: str | None = Field(default=None, max_length=320)
     display_order: int = Field(default=0, ge=0, le=10000)
+
+
+class NewsCategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    slug: str | None = Field(default=None, min_length=2, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str | None = Field(default=None, max_length=500)
+    parent_id: str | None = None
+    image_url: HttpUrl | None = None
+    responsible_user_id: str | None = None
+    seo_title: str | None = Field(default=None, max_length=180)
+    seo_description: str | None = Field(default=None, max_length=320)
+    display_order: int | None = Field(default=None, ge=0, le=10000)
+    is_active: bool | None = None
 
 
 class NewsCategoryResponse(BaseModel):
@@ -162,7 +180,18 @@ class NewsCategoryResponse(BaseModel):
     name: str
     slug: str
     description: str | None
+    parent_id: str | None = None
+    image_url: str | None = None
+    seo_title: str | None = None
+    seo_description: str | None = None
     display_order: int
+
+
+class NewsCategoryAdminResponse(NewsCategoryResponse):
+    responsible_user_id: str | None
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
 
 
 

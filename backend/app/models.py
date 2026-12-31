@@ -114,11 +114,26 @@ class NewsCategory(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     slug: Mapped[str] = mapped_column(String(160), unique=True, index=True, nullable=False)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("news_categories.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    responsible_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    seo_title: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    seo_description: Mapped[str | None] = mapped_column(String(320), nullable=True)
     display_order: Mapped[int] = mapped_column(default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
     articles: Mapped[list["NewsArticle"]] = relationship(back_populates="category")
+    parent: Mapped["NewsCategory | None"] = relationship(
+        remote_side="NewsCategory.id", back_populates="children"
+    )
+    children: Mapped[list["NewsCategory"]] = relationship(back_populates="parent")
+    responsible_user: Mapped["User | None"] = relationship()
 
 
 class NewsArticle(Base):

@@ -18,7 +18,9 @@ from app.schemas import (
     NewsSourceResponse,
     NewsApprovalResponse,
     NewsCategoryCreate,
+    NewsCategoryUpdate,
     NewsCategoryResponse,
+    NewsCategoryAdminResponse,
     NewsPublicResponse,
     NewsSourceCreate,
     NewsSourceReviewRequest,
@@ -306,6 +308,60 @@ def list_published_news(
 
 
 
+def _category_public_response(category: NewsCategory) -> NewsCategoryResponse:
+    return NewsCategoryResponse(
+        id=category.id,
+        name=category.name,
+        slug=category.slug,
+        description=category.description,
+        parent_id=category.parent_id,
+        image_url=category.image_url,
+        seo_title=category.seo_title,
+        seo_description=category.seo_description,
+        display_order=category.display_order,
+    )
+
+
+def _category_admin_response(category: NewsCategory) -> NewsCategoryAdminResponse:
+    return NewsCategoryAdminResponse(
+        **_category_public_response(category).model_dump(),
+        responsible_user_id=category.responsible_user_id,
+        is_active=category.is_active,
+        created_at=category.created_at,
+        updated_at=category.updated_at,
+    )
+
+
+def _validate_category_parent(
+    db: Session,
+    parent_id: str | None,
+    *,
+    category_id: str | None = None,
+) -> None:
+    if parent_id is None:
+        return
+    parent = db.get(NewsCategory, parent_id)
+    if parent is None or not parent.is_active:
+        raise HTTPException(status_code=404, detail="Parent category not found or inactive")
+    visited: set[str] = set()
+    cursor: NewsCategory | None = parent
+    while cursor is not None:
+        if category_id is not None and cursor.id == category_id:
+            raise HTTPException(status_code=409, detail="Category hierarchy cannot contain a cycle")
+        if cursor.id in visited:
+            raise HTTPException(status_code=409, detail="Existing category hierarchy is inconsistent")
+        visited.add(cursor.id)
+        cursor = db.get(NewsCategory, cursor.parent_id) if cursor.parent_id else None
+
+
+def _validate_category_owner(db: Session, responsible_user_id: str | None) -> None:
+    if responsible_user_id is None:
+        return
+    owner = db.get(User, responsible_user_id)
+    if owner is None or not owner.is_active:
+        raise HTTPException(status_code=404, detail="Category owner not found or inactive")
+
+
 @router.get("/categories", response_model=list[NewsCategoryResponse])
 def list_categories(db: Session = Depends(get_db)) -> list[NewsCategoryResponse]:
     categories = db.scalars(
@@ -313,16 +369,18 @@ def list_categories(db: Session = Depends(get_db)) -> list[NewsCategoryResponse]
         .where(NewsCategory.is_active.is_(True))
         .order_by(NewsCategory.display_order, NewsCategory.name)
     ).all()
-    return [
-        NewsCategoryResponse(
-            id=category.id,
-            name=category.name,
-            slug=category.slug,
-            description=category.description,
-            display_order=category.display_order,
-        )
-        for category in categories
-    ]
+    return [_category_public_response(category) for category in categories]
+
+
+@router.get("/categories/manage", response_model=list[NewsCategoryAdminResponse])
+def manage_categories(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("editor_in_chief", "super_admin")),
+) -> list[NewsCategoryAdminResponse]:
+    categories = db.scalars(
+        select(NewsCategory).order_by(NewsCategory.display_order, NewsCategory.name)
+    ).all()
+    return [_category_admin_response(category) for category in categories]
 
 
 
@@ -532,31 +590,130 @@ def list_public_news_archive(
     ]
 
 
-@router.post("/categories", response_model=NewsCategoryResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/categories", response_model=NewsCategoryAdminResponse, status_code=status.HTTP_201_CREATED)
 def create_category(
     payload: NewsCategoryCreate,
+    request: Request,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("super_admin")),
-) -> NewsCategoryResponse:
+    user: User = Depends(require_roles("editor_in_chief", "super_admin")),
+) -> NewsCategoryAdminResponse:
     if db.scalar(select(NewsCategory.id).where(NewsCategory.slug == payload.slug)):
         raise HTTPException(status_code=409, detail="This category slug is already in use")
+    _validate_category_parent(db, payload.parent_id)
+    _validate_category_owner(db, payload.responsible_user_id)
     category = NewsCategory(
         name=payload.name,
         slug=payload.slug,
         description=payload.description,
+        parent_id=payload.parent_id,
+        image_url=str(payload.image_url) if payload.image_url else None,
+        responsible_user_id=payload.responsible_user_id,
+        seo_title=payload.seo_title,
+        seo_description=payload.seo_description,
         display_order=payload.display_order,
         is_active=True,
     )
     db.add(category)
+    db.flush()
+    add_audit_event(
+        db,
+        action="news.category.created",
+        resource_type="news_category",
+        resource_id=category.id,
+        actor_user_id=user.id,
+        metadata={"slug": category.slug, "parent_id": category.parent_id},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(category)
-    return NewsCategoryResponse(
-        id=category.id,
-        name=category.name,
-        slug=category.slug,
-        description=category.description,
-        display_order=category.display_order,
+    return _category_admin_response(category)
+
+
+@router.patch("/categories/{category_id}", response_model=NewsCategoryAdminResponse)
+def update_category(
+    category_id: str,
+    payload: NewsCategoryUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("editor_in_chief", "super_admin")),
+) -> NewsCategoryAdminResponse:
+    category = db.get(NewsCategory, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        return _category_admin_response(category)
+    if any(changes.get(field) is None for field in ("name", "slug", "display_order", "is_active")):
+        raise HTTPException(status_code=422, detail="Required category fields cannot be null")
+    new_slug = changes.get("slug")
+    if new_slug and new_slug != category.slug and db.scalar(
+        select(NewsCategory.id).where(NewsCategory.slug == new_slug)
+    ):
+        raise HTTPException(status_code=409, detail="This category slug is already in use")
+    if "parent_id" in changes:
+        _validate_category_parent(db, changes["parent_id"], category_id=category.id)
+    if "responsible_user_id" in changes:
+        _validate_category_owner(db, changes["responsible_user_id"])
+    if changes.get("is_active") is False:
+        active_child = db.scalar(
+            select(NewsCategory.id).where(
+                NewsCategory.parent_id == category.id,
+                NewsCategory.is_active.is_(True),
+            ).limit(1)
+        )
+        if active_child:
+            raise HTTPException(status_code=409, detail="Move or deactivate active child categories first")
+    if "image_url" in changes:
+        changes["image_url"] = str(changes["image_url"]) if changes["image_url"] else None
+    for field, value in changes.items():
+        setattr(category, field, value)
+    category.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="news.category.updated",
+        resource_type="news_category",
+        resource_id=category.id,
+        actor_user_id=user.id,
+        metadata={"changed_fields": sorted(changes.keys())},
+        request_id=getattr(request.state, "request_id", None),
     )
+    db.commit()
+    db.refresh(category)
+    return _category_admin_response(category)
+
+
+@router.delete("/categories/{category_id}", response_model=NewsCategoryAdminResponse)
+def deactivate_category(
+    category_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("editor_in_chief", "super_admin")),
+) -> NewsCategoryAdminResponse:
+    category = db.get(NewsCategory, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    active_child = db.scalar(
+        select(NewsCategory.id).where(
+            NewsCategory.parent_id == category.id,
+            NewsCategory.is_active.is_(True),
+        ).limit(1)
+    )
+    if active_child:
+        raise HTTPException(status_code=409, detail="Move or deactivate active child categories first")
+    if category.is_active:
+        category.is_active = False
+        category.updated_at = utc_now()
+        add_audit_event(
+            db,
+            action="news.category.deactivated",
+            resource_type="news_category",
+            resource_id=category.id,
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        db.refresh(category)
+    return _category_admin_response(category)
 
 
 
