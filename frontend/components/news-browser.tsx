@@ -41,8 +41,11 @@ const INITIAL_FILTERS: Filters = {
   month: "",
 };
 
-export function NewsBrowser({ mode }: { mode: BrowserMode }) {
-  const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
+export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; initialCategorySlug?: string }) {
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...INITIAL_FILTERS,
+    category: initialCategorySlug ?? "",
+  }));
   const [categories, setCategories] = useState<NewsCategoryItem[]>([]);
   const [archive, setArchive] = useState<NewsArchiveBucket[]>([]);
   const [result, setResult] = useState<NewsSearchResult | null>(null);
@@ -96,11 +99,11 @@ export function NewsBrowser({ mode }: { mode: BrowserMode }) {
       .finally(() => {
         if (active) setMetaLoading(false);
       });
-    runSearch(1, INITIAL_FILTERS);
+    runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "" });
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialCategorySlug]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,7 +128,7 @@ export function NewsBrowser({ mode }: { mode: BrowserMode }) {
       <header className="browser-header">
         <a className="auth-back" href="/">← بازگشت به روزنامه</a>
         <span className="eyebrow">{mode === "archive" ? "Newspaper archive" : "News discovery"}</span>
-        <h1>{mode === "archive" ? "آرشیو روزنامه" : "جست‌وجوی خبرها"}</h1>
+        <h1>{initialCategorySlug ? (categories.find((category) => category.slug === initialCategorySlug)?.name ?? "دسته‌بندی خبرها") : mode === "archive" ? "آرشیو روزنامه" : "جست‌وجوی خبرها"}</h1>
         <p>
           جست‌وجو فقط در نسخه‌های منتشرشده انجام می‌شود. پیش‌نویس‌ها و اصلاحیه‌هایی که هنوز تأیید نشده‌اند
           در نتایج عمومی نمایش داده نمی‌شوند.
