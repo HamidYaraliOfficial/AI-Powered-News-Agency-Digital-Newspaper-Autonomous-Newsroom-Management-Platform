@@ -103,3 +103,34 @@ export async function getCurrentUser(): Promise<ApiUser> {
 export function clearInMemoryAccessToken(): void {
   accessToken = null;
 }
+
+
+
+export type NewsPublicItem = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  body: string;
+  category_id: string | null;
+  published_at: string;
+  author_user_id: string;
+  version_number: number;
+};
+
+export async function getPublishedNews(limit = 6): Promise<NewsPublicItem[]> {
+  const response = await fetch(API_BASE + "/api/news?limit=" + encodeURIComponent(String(limit)), {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  return parseResponse<NewsPublicItem[]>(response);
+}
+
+export async function getPublishedNewsArticle(slug: string): Promise<NewsPublicItem> {
+  const response = await fetch(API_BASE + "/api/news/" + encodeURIComponent(slug), {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  return parseResponse<NewsPublicItem>(response);
+}

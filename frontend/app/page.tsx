@@ -51,16 +51,7 @@ export default function HomePage() {
       </section>
       <section className="latest-section">
         <div className="section-heading"><h2>از تحریریه</h2><span>قالب‌های محتوایی در حال آماده‌سازی</span></div>
-        <div className="story-grid">
-          {stories.map((story, index) => (
-            <article className="story-card" key={story.title}>
-              <div className={"card-art card-art-" + (index + 1)}><span>دیدبان / نمونه</span></div>
-              <span className="eyebrow">{story.category}</span>
-              <h3>{story.title}</h3>
-              <p>{story.summary}</p>
-            </article>
-          ))}
-        </div>
+        <LatestNews />
       </section>
       <footer className="site-footer">
         <a className="footer-brand" href="/">دیدبان.</a>
