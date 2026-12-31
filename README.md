@@ -86,7 +86,10 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news — published stories only.
 - GET /api/news/{slug} — published article detail with a public correction banner when applicable.
 - GET /api/news/public-notice/{slug} — safe public correction/withdrawal/retraction notice; internal notes are not disclosed.
-- GET /api/news/search — case-insensitive published-version search with category/year/month filters and pagination.
+- GET /api/news/search — public-only search across the published version by text, category, author ID, tag, content type, date range/year/month, sort order and pagination; returns only public-safe metadata.
+- GET /api/news/search/suggestions — title autocomplete from published stories, with bounded typo-correction suggestions when the main search has no matches.
+- GET /api/news/tags — tags used by currently published versions only.
+- GET /api/news/search/manage — status-aware internal newsroom search (including drafts and review states), restricted to section-editor, editor-in-chief and super-admin roles. Internal UI: /admin/news-search.
 - GET /api/news/archive — published article counts grouped by year/month.
 - GET /api/account/saved-news, GET /api/account/saved-news/{slug}/status, POST/DELETE /api/account/saved-news/{slug} — private per-user reading list.
 - GET /api/news/feed — compact RSS source for the latest published stories.

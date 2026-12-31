@@ -208,6 +208,12 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [x] Public homepage renders the configured lead/featured/content sections and theme; breaking ticker requires an explicitly selected published story.
   - [ ] Complete current CI run and browser-level responsive/accessibility acceptance.
 - [ ] 36.3 Extend archive/search to title, body, author, category, tag, date, content type and publication status, with suggestions, typo tolerance, pagination and sorting.
+  - [x] Migration 0024 adds version-scoped content type and normalized editorial tags, preserving metadata across draft revisions and corrections.
+  - [x] Public search filters by author ID, category, tag, content type, date/year/month and supports date/title/relevance sorting, pagination and autocomplete.
+  - [x] Bounded typo suggestions are generated from recent published titles; public tag discovery only returns tags from the currently published version.
+  - [x] Separate role-protected newsroom search supports internal publication/review statuses without exposing drafts through public endpoints.
+  - [x] Public archive and internal newsroom search UIs are connected to their respective APIs.
+  - [ ] Complete CI verification for the final search commits and browser-level accessibility/usability acceptance.
 - [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
 - [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
 - [ ] 36.6 Complete newsletter subscription and campaign delivery (daily digest and selected stories), staff messaging, story-linked conversations and notification preferences.
