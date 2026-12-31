@@ -33,6 +33,7 @@ def create_initial_super_admin(db: Session, email: str, password: str) -> User:
         password_hash=hash_password(password),
         role="super_admin",
         is_active=True,
+        email_verified=True,
     )
     db.add(user)
     db.commit()

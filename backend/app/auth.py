@@ -1,7 +1,8 @@
 import secrets
 import hashlib
-from datetime import datetime, timedelta, timezone
 from datetime import timedelta, timezone
+from hashlib import sha256
+from hmac import new as hmac_new
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -254,8 +255,6 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         limit=login_ip_limit,
         window_seconds=900,
     )
-    from hashlib import sha256
-    from hmac import new as hmac_new
     identity_fingerprint = hmac_new(
         settings.jwt_secret_key.encode("utf-8"),
         normalized_email.encode("utf-8"),
@@ -268,7 +267,19 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         window_seconds=900,
     )
     user = db.scalar(select(User).where(User.email == normalized_email))
-    if user is not None and user.is_active and settings.require_email_verification and not user.email_verified:
+    if user is None or not verify_password(payload.password, user.password_hash) or not user.is_active:
+        add_audit_event(
+            db,
+            action="auth.login_failed",
+            resource_type="user",
+            outcome="failure",
+            metadata={"reason": "invalid_credentials"},
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+    if settings.require_email_verification and not user.email_verified:
         add_audit_event(
             db,
             action="auth.login_blocked_unverified",
@@ -284,18 +295,6 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Email verification is required before signing in",
         )
-
-    if user is None or not verify_password(payload.password, user.password_hash) or not user.is_active:
-        add_audit_event(
-            db,
-            action="auth.login_failed",
-            resource_type="user",
-            outcome="failure",
-            metadata={"reason": "invalid_credentials"},
-            request_id=getattr(request.state, "request_id", None),
-        )
-        db.commit()
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     refresh_token, refresh_session = _make_refresh_session(db, user.id)
     add_audit_event(

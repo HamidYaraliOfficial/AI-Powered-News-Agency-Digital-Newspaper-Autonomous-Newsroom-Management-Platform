@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from cryptography.fernet import Fernet
 from pydantic import Field, model_validator
@@ -53,6 +54,9 @@ class Settings(BaseSettings):
                 raise ValueError("REQUIRE_EMAIL_VERIFICATION must be enabled in production.")
             if not self.smtp_host or not self.smtp_from_email:
                 raise ValueError("SMTP_HOST and SMTP_FROM_EMAIL are required in production.")
+            app_url = urlparse(self.public_app_url)
+            if app_url.scheme != "https" or not app_url.netloc:
+                raise ValueError("PUBLIC_APP_URL must be an HTTPS URL in production.")
             if self.smtp_username and not self.smtp_password:
                 raise ValueError("SMTP_PASSWORD is required when SMTP_USERNAME is set.")
         if self.tip_pii_encryption_key:
