@@ -77,6 +77,7 @@ export function AuthForm() {
           <span>شناسه نقش</span>
           <strong>{user.role}</strong>
         </div>
+        <a className="account-security-link" href="/account/security">مدیریت امنیت حساب و نشست‌ها</a>
         <button className="auth-submit" onClick={signOut} disabled={busy}>
           {busy ? "در حال انجام..." : "خروج امن"}
         </button>

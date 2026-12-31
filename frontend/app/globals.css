@@ -255,3 +255,27 @@ a { color: inherit; text-decoration: none; }
   .audit-event-item { flex-direction: column; }
   .audit-event-meta { align-items: flex-start; max-width: 100%; text-align: right; }
 }
+
+
+.account-security-shell { width: min(900px, calc(100% - 36px)); margin: 42px auto 80px; }
+.account-security-header { max-width: 720px; padding-bottom: 24px; border-bottom: 1px solid var(--ink); }
+.account-security-header h1 { margin: 10px 0; font: 700 clamp(34px, 5vw, 52px)/1.3 Georgia, serif; }
+.account-security-header p { color: var(--muted); font-size: 12px; line-height: 1.9; }
+.account-session-list { display: flex; flex-direction: column; }
+.account-session-item { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.account-session-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.account-session-title { display: flex; align-items: center; gap: 10px; }
+.account-session-title strong { font-size: 13px; }
+.account-session-copy small { color: var(--muted); font-size: 10px; }
+.account-session-copy code { color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
+.session-active, .session-revoked { display: inline-block; padding: 4px 7px; background: #e5eee6; color: #315b3c; font-size: 9px; }
+.session-revoked { background: #eeece5; color: var(--muted); }
+.session-revoke-button { flex: 0 0 auto; padding: 9px 13px; border: 1px solid var(--line); background: transparent; color: var(--accent); font: inherit; font-size: 11px; cursor: pointer; }
+.session-revoke-button:disabled, .session-revoke-all:disabled { opacity: .5; cursor: wait; }
+.session-revoke-all { margin-top: 20px; padding: 12px 16px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.account-security-link { display: inline-flex; margin: 14px 0; color: var(--accent); font-size: 11px; text-decoration: underline; }
+@media (max-width: 760px) {
+  .account-security-shell { width: min(100% - 24px, 620px); margin-top: 24px; }
+  .account-session-item { align-items: flex-start; flex-direction: column; }
+  .session-revoke-button { width: 100%; }
+}

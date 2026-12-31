@@ -37,6 +37,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Store refresh-token digests, rotate tokens, and revoke session families on replay.
 - [x] Add CSRF double-submit validation for refresh and logout.
 - [x] Add active-session checks and initial role guard dependency.
+- [x] Add current-user session listing, single-session revocation and revoke-all controls.
+- [x] Add registration/login request throttling using Redis in Production.
 - [x] Add interactive first-super-admin provisioning without a built-in password.
 - [x] Add Alembic migrations for the identity/session and initial CMS schemas.
 - [x] Run migration upgrade/downgrade checks and API tests in GitHub Actions.
