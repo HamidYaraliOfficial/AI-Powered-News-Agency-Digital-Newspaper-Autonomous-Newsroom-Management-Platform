@@ -20,13 +20,13 @@ All endpoints are under `/api/news`.
 
 | Endpoint | Parameters / behavior |
 |---|---|
-| `GET /search` | `q`, `category`, `author_id`, `tag`, `content_type`, `from_date`, `to_date`, `year`, `month`, `sort_by`, `sort_order`, `page`, `page_size` |
+| `GET /search` | `q`, `category`, `author_slug` or legacy `author_id`, `tag`, `content_type`, `from_date`, `to_date`, `year`, `month`, `sort_by`, `sort_order`, `page`, `page_size` |
 | `GET /search/suggestions` | `q`; returns up to six matching published titles for autocomplete |
 | `GET /tags` | Lists tags used by currently published versions |
 
 Search supports title, subtitle, summary and body text. Date range values are ISO calendar dates and are interpreted as UTC boundaries. Existing year/month archive filters remain supported. Sorting supports publication date, title and relevance; pagination is bounded to 50 records per page.
 
-The public response includes content type and tag names/slugs but deliberately does not expose a staff user ID or email. The `author_id` filter accepts an internal author UUID for clients that already have a safe public profile context; reporter profiles are a separate requirement (36.4).
+The public response includes content type and tag names/slugs but deliberately does not expose a staff user ID or email. Public clients should use `author_slug`, which resolves only an active, publicly published reporter profile and returns 404 for private/non-existent profiles. The legacy `author_id` filter remains for API compatibility but the public UI never asks readers to supply a staff UUID. Supplying both filters is rejected.
 
 ### Suggestions and typo correction
 
@@ -48,7 +48,7 @@ The internal interface is `/admin/news-search`; it is linked from the newsroom d
 
 - Public archive: `/search` and category-specific search pages.
 - Internal archive: `/admin/news-search`.
-- Public archive supports category, tag, content type, author ID, date range, year/month, sorting, page navigation, title suggestions and typo-correction suggestions.
+- Public archive supports category, tag, content type, public reporter profile, date range, year/month, sorting, page navigation, title suggestions and typo-correction suggestions.
 - Internal archive supports text, workflow status, category, tag, content type, author ID and last-updated date filters.
 
 ## Current limitations and next work
