@@ -405,7 +405,7 @@ def update_news_draft(
 ) -> NewsDraftResponse:
     article = _get_article(db, article_id, for_update=True)
     _ensure_owner_or_admin(article, user)
-    if article.status not in {"draft", "revision_required", "rejected", "correction_draft", "correction_revision_required"}:
+    if article.status not in {"draft", "revision_required", "rejected", "correction_draft", "correction_revision_required", "correction_rejected"}:
         raise HTTPException(status_code=409, detail="Only editable drafts can be changed")
 
     changes = payload.model_dump(exclude_unset=True)
