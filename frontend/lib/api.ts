@@ -1736,6 +1736,7 @@ export type NotificationPreferences = {
   assignment_notifications: boolean;
   feedback_notifications: boolean;
   message_notifications: boolean;
+  breaking_news_notifications: boolean;
   updated_at: string;
 };
 
