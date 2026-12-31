@@ -105,7 +105,7 @@ The worker makes a provider request only after policy and budget checks succeed.
 
 ## Human review and news CMS hand-off
 
-The agent task UI supports explicit execution, task cancellation, status/run history and output inspection. A completed output can be converted into a new CMS draft only after the user supplies a title, slug and summary. That conversion:
+The agent task UI supports task creation, status/run history, output inspection and cancellation. The Compose worker automatically consumes queued tasks when the global AI policy allows execution; an explicit execution endpoint remains available for development/manual operation. A completed output can be converted into a new CMS draft only after the user supplies a title, slug and summary. That conversion:
 - creates a new draft owned by the current user;
 - does not attach or validate a source;
 - does not submit the article;
