@@ -113,10 +113,27 @@ def _validate_model_policy(
         raise HTTPException(status_code=422, detail="Configured AI model provider is disabled")
     if provider.provider_type != "ollama" and not provider.credential_ciphertext:
         raise HTTPException(status_code=422, detail="Configured cloud AI provider has no stored credential")
+    if model.billing_tier == "unknown":
+        raise HTTPException(
+            status_code=422,
+            detail="AI model billing terms must be verified before execution",
+        )
     if not allow_paid_models and model.billing_tier != "free":
         raise HTTPException(
             status_code=422,
-            detail="Paid or unverified billing tiers are blocked while paid-model use is disabled",
+            detail="Paid models are blocked while paid-model use is disabled",
+        )
+    if model.commercial_use_allowed is not True:
+        raise HTTPException(
+            status_code=422,
+            detail="Commercial use must be explicitly permitted by the recorded model license",
+        )
+    if model.billing_tier == "paid" and (
+        model.input_cost_per_million is None or model.output_cost_per_million is None
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Paid model input and output prices must be explicitly recorded",
         )
     if route_task and model.supported_tasks and route_task not in model.supported_tasks:
         raise HTTPException(status_code=422, detail=f"Model is not approved for task type: {route_task}")
