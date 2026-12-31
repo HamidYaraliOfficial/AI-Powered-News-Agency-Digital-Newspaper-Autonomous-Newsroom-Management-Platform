@@ -5,10 +5,12 @@ import {
   ApiError,
   ManagedNewsCategory,
   NewsCategoryPayload,
+  NewsCategoryStaffCandidate,
   createNewsCategory,
   deactivateNewsCategory,
   getManagedNewsCategories,
   refreshAccessToken,
+  searchNewsCategoryStaff,
   updateNewsCategory,
 } from "@/lib/api";
 
@@ -52,6 +54,9 @@ export function CategoryManager() {
   const [categories, setCategories] = useState<ManagedNewsCategory[]>([]);
   const [form, setForm] = useState<CategoryForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [ownerQuery, setOwnerQuery] = useState("");
+  const [ownerResults, setOwnerResults] = useState<NewsCategoryStaffCandidate[]>([]);
+  const [selectedOwnerEmail, setSelectedOwnerEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [authorized, setAuthorized] = useState(false);
@@ -96,10 +101,16 @@ export function CategoryManager() {
   function resetForm() {
     setForm(emptyForm);
     setEditingId(null);
+    setOwnerQuery("");
+    setOwnerResults([]);
+    setSelectedOwnerEmail("");
   }
 
   function editCategory(category: ManagedNewsCategory) {
     setEditingId(category.id);
+    setOwnerQuery("");
+    setOwnerResults([]);
+    setSelectedOwnerEmail("");
     setForm({
       name: category.name,
       slug: category.slug,
@@ -112,6 +123,32 @@ export function CategoryManager() {
       display_order: String(category.display_order),
     });
     setMessage("دسته‌بندی برای ویرایش بارگذاری شد.");
+  }
+
+  async function searchOwners() {
+    if (ownerQuery.trim().length < 2) {
+      setMessage("برای جست‌وجوی مسئول سرویس حداقل دو نویسه از ایمیل را وارد کنید.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await searchNewsCategoryStaff(ownerQuery.trim());
+      setOwnerResults(result);
+      setMessage(result.length ? result.length + " عضو مجاز تحریریه پیدا شد." : "عضو مجاز تحریریه‌ای پیدا نشد.");
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "جست‌وجوی مسئول سرویس انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function selectOwner(candidate: NewsCategoryStaffCandidate) {
+    updateField("responsible_user_id", candidate.id);
+    setSelectedOwnerEmail(candidate.email);
+    setOwnerQuery(candidate.email);
+    setOwnerResults([]);
+    setMessage("مسئول سرویس انتخاب شد.");
   }
 
   function buildPayload(): NewsCategoryPayload {
@@ -239,8 +276,28 @@ export function CategoryManager() {
             <label>آدرس تصویر دسته‌بندی
               <input type="url" dir="ltr" value={form.image_url} onChange={(event) => updateField("image_url", event.target.value)} placeholder="https://..." />
             </label>
-            <label>شناسه مسئول سرویس (User ID)
-              <input dir="ltr" value={form.responsible_user_id} onChange={(event) => updateField("responsible_user_id", event.target.value)} placeholder="UUID کاربر مسئول" />
+            <label>جست‌وجوی مسئول سرویس با ایمیل
+              <div className="category-owner-search">
+                <input dir="ltr" type="email" value={ownerQuery} onChange={(event) => setOwnerQuery(event.target.value)} placeholder="editor@example.com" />
+                <button type="button" className="session-revoke-button" disabled={busy || ownerQuery.trim().length < 2} onClick={() => void searchOwners()}>جست‌وجو</button>
+              </div>
+              <small>فقط دبیر سرویس، سردبیر و مدیر کل قابل انتخاب هستند.</small>
+              {form.responsible_user_id && (
+                <span className="category-owner-selected">
+                  مسئول فعلی: {selectedOwnerEmail || form.responsible_user_id}
+                  <button type="button" disabled={busy} onClick={() => { updateField("responsible_user_id", ""); setSelectedOwnerEmail(""); setOwnerQuery(""); }}>حذف مسئول</button>
+                </span>
+              )}
+              {ownerResults.length > 0 && (
+                <span className="category-owner-results">
+                  {ownerResults.map((candidate) => (
+                    <button type="button" key={candidate.id} disabled={busy} onClick={() => selectOwner(candidate)}>
+                      <strong>{candidate.email}</strong>
+                      <small>{candidate.roles.join(" · ")}</small>
+                    </button>
+                  ))}
+                </span>
+              )}
             </label>
             <label>عنوان SEO
               <input maxLength={180} value={form.seo_title} onChange={(event) => updateField("seo_title", event.target.value)} />

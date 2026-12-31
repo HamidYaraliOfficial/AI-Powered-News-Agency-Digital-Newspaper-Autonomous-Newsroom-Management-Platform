@@ -139,3 +139,70 @@ def test_category_writes_require_editor_in_chief_or_super_admin():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_category_owner_must_be_an_active_editor_or_newsroom_admin():
+    client, engine, factory = setup_client()
+    try:
+        admin = create_admin(client, factory)
+
+        reporter_email = "category-reporter@example.com"
+        reporter_password = "a-very-long-category-reporter-password"
+        assert client.post(
+            "/api/auth/register",
+            json={"email": reporter_email, "password": reporter_password},
+        ).status_code == 201
+        with factory() as db:
+            reporter = db.scalar(select(User).where(User.email == reporter_email))
+            assert reporter is not None
+            reporter.role = "reporter"
+            db.commit()
+            reporter_id = reporter.id
+
+        rejected = client.post(
+            "/api/news/categories",
+            headers=admin,
+            json={
+                "name": "گزارشگری",
+                "slug": "category-reporter-owner",
+                "responsible_user_id": reporter_id,
+            },
+        )
+        assert rejected.status_code == 422, rejected.text
+
+        editor_email = "category-editor@example.com"
+        assert client.post(
+            "/api/auth/register",
+            json={"email": editor_email, "password": "a-very-long-category-editor-password"},
+        ).status_code == 201
+        with factory() as db:
+            editor = db.scalar(select(User).where(User.email == editor_email))
+            assert editor is not None
+            editor.role = "section_editor"
+            db.commit()
+            editor_id = editor.id
+
+        search = client.get(
+            "/api/news/categories/staff",
+            headers=admin,
+            params={"query": "category-editor"},
+        )
+        assert search.status_code == 200, search.text
+        assert any(candidate["id"] == editor_id for candidate in search.json())
+
+        accepted = client.post(
+            "/api/news/categories",
+            headers=admin,
+            json={
+                "name": "سرویس سردبیری",
+                "slug": "category-section-owner",
+                "responsible_user_id": editor_id,
+            },
+        )
+        assert accepted.status_code == 201, accepted.text
+        assert accepted.json()["responsible_user_id"] == editor_id
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()

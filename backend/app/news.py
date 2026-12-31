@@ -21,6 +21,7 @@ from app.schemas import (
     NewsCategoryUpdate,
     NewsCategoryResponse,
     NewsCategoryAdminResponse,
+    NewsCategoryStaffCandidate,
     NewsPublicResponse,
     NewsSourceCreate,
     NewsSourceReviewRequest,
@@ -360,6 +361,12 @@ def _validate_category_owner(db: Session, responsible_user_id: str | None) -> No
     owner = db.get(User, responsible_user_id)
     if owner is None or not owner.is_active:
         raise HTTPException(status_code=404, detail="Category owner not found or inactive")
+    eligible_roles = {"section_editor", "editor_in_chief", "super_admin"}
+    if not active_role_slugs(db, owner).intersection(eligible_roles):
+        raise HTTPException(
+            status_code=422,
+            detail="Category owner must be an active section editor or newsroom administrator",
+        )
 
 
 @router.get("/categories", response_model=list[NewsCategoryResponse])
@@ -371,6 +378,37 @@ def list_categories(db: Session = Depends(get_db)) -> list[NewsCategoryResponse]
     ).all()
     return [_category_public_response(category) for category in categories]
 
+
+
+
+@router.get("/categories/staff", response_model=list[NewsCategoryStaffCandidate])
+def search_category_staff(
+    query: str = Query(min_length=2, max_length=160),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("editor_in_chief", "super_admin")),
+) -> list[NewsCategoryStaffCandidate]:
+    candidates = db.scalars(
+        select(User)
+        .where(
+            User.is_active.is_(True),
+            func.lower(User.email).contains(query.lower()),
+        )
+        .order_by(User.email)
+        .limit(30)
+    ).all()
+    eligible_roles = {"section_editor", "editor_in_chief", "super_admin"}
+    results = []
+    for candidate in candidates:
+        roles = sorted(active_role_slugs(db, candidate))
+        if eligible_roles.intersection(roles):
+            results.append(
+                NewsCategoryStaffCandidate(
+                    id=candidate.id,
+                    email=candidate.email,
+                    roles=roles,
+                )
+            )
+    return results
 
 @router.get("/categories/manage", response_model=list[NewsCategoryAdminResponse])
 def manage_categories(

@@ -1412,3 +1412,16 @@ export async function deactivateNewsCategory(id: string): Promise<ManagedNewsCat
     method: "DELETE",
   });
 }
+
+
+export type NewsCategoryStaffCandidate = {
+  id: string;
+  email: string;
+  roles: string[];
+};
+
+export async function searchNewsCategoryStaff(query: string): Promise<NewsCategoryStaffCandidate[]> {
+  return request<NewsCategoryStaffCandidate[]>(
+    "/api/news/categories/staff?query=" + encodeURIComponent(query),
+  );
+}

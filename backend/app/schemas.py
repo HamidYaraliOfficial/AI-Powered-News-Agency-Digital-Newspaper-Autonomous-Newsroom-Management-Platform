@@ -194,6 +194,12 @@ class NewsCategoryAdminResponse(NewsCategoryResponse):
     updated_at: datetime
 
 
+class NewsCategoryStaffCandidate(BaseModel):
+    id: str
+    email: EmailStr
+    roles: list[str]
+
+
 
 class NewsTipCreate(BaseModel):
     reporter_name: str | None = Field(default=None, max_length=200)
