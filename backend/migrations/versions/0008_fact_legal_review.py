@@ -19,11 +19,11 @@ def upgrade() -> None:
         "news_articles",
         sa.Column("risk_assessment_note", sa.Text(), nullable=True),
     )
-    op.create_check_constraint(
-        "ck_news_article_risk_level",
-        "news_articles",
-        "risk_level IN ('routine', 'sensitive', 'high')",
-    )
+    with op.batch_alter_table("news_articles") as batch_op:
+        batch_op.create_check_constraint(
+            "ck_news_article_risk_level",
+            "risk_level IN ('routine', 'sensitive', 'high')",
+        )
     op.create_table(
         "news_fact_checks",
         sa.Column("id", sa.String(length=36), nullable=False),
@@ -90,6 +90,7 @@ def downgrade() -> None:
     op.drop_index("ix_news_fact_checks_reviewer_user_id", table_name="news_fact_checks")
     op.drop_index("ix_news_fact_checks_article_id", table_name="news_fact_checks")
     op.drop_table("news_fact_checks")
-    op.drop_constraint("ck_news_article_risk_level", "news_articles", type_="check")
-    op.drop_column("news_articles", "risk_assessment_note")
-    op.drop_column("news_articles", "risk_level")
+    with op.batch_alter_table("news_articles") as batch_op:
+        batch_op.drop_constraint("ck_news_article_risk_level", type_="check")
+        batch_op.drop_column("risk_assessment_note")
+        batch_op.drop_column("risk_level")
