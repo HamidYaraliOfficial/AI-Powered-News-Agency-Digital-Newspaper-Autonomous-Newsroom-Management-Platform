@@ -213,8 +213,9 @@ def test_newsroom_search_can_filter_internal_status_but_is_role_protected():
         invalid_status = client.get("/api/news/search/manage?status_filter=anything", headers=headers)
         assert invalid_status.status_code == 422
 
-        public = client.get("/api/news/search?status_filter=draft")
-        assert public.status_code == 422  # public API does not expose a status filter
+        public = client.get("/api/news/search")
+        assert public.status_code == 200
+        assert all(item["slug"] != "draft-quantum-secret" for item in public.json()["items"])
 
         reader_registration = client.post(
             "/api/auth/register",

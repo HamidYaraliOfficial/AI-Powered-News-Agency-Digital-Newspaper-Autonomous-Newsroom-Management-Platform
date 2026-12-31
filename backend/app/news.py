@@ -848,19 +848,7 @@ def public_news_feed(
         .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
         .limit(limit)
     ).all()
-    return [
-        NewsSearchItemResponse(
-            id=article.id,
-            slug=article.slug,
-            title=version.title,
-            subtitle=version.subtitle,
-            summary=version.summary,
-            category_id=article.category_id,
-            published_at=article.published_at,
-            version_number=version.version_number,
-        )
-        for article, version in rows
-    ]
+    return [_search_item(article, version) for article, version in rows]
 
 
 @router.get("/sitemap", response_model=list[NewsSitemapItemResponse])
