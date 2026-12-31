@@ -70,7 +70,7 @@ The public category response does not expose the responsible user ID or internal
 - API client: `frontend/lib/api.ts`
 - Newsroom entry point: `/newsroom`
 
-The page provides create/edit/soft-deactivate forms, parent selection, description, image URL, section-owner ID, SEO title/description and display order. Backend authorization remains authoritative; hiding the navigation link is not a security control.
+The page provides create/edit/soft-deactivate/reactivate forms, parent selection, description, image URL, section-owner ID, SEO title/description and display order. Inactive categories remain editable and can be reactivated through the same permission-checked PATCH endpoint. The catalogue displays image, assigned owner identifier and SEO metadata. Backend authorization remains authoritative; hiding the navigation link is not a security control.
 
 ## Security and integrity
 
