@@ -126,6 +126,12 @@ A failed standalone task can be retried through `POST /api/ai/tasks/{task_id}/re
 
 The endpoint rechecks task ownership, the original owner's active status and role eligibility, agent enablement/task support, the global AI policy/emergency stop, the stored encrypted-input digest and current model route. It rejects workflow-node tasks because their lifecycle belongs to the workflow-run coordinator. A maximum of three manual retries is enforced per root task, with an additional per-user/client request limit. Every new task still requires human review and cannot publish automatically. Provider budget is checked again by the normal execution reservation path before any provider call.
 
+## Individual task stop requests
+
+The task owner or an authorized `super_admin` can request a cooperative stop for a running task through `POST /api/ai/tasks/{task_id}/stop`, with a non-empty audit reason. The task records `stop_source=task_control`; the request and finalization are written to the audit log. When the provider call returns, the worker observes the stop flag, discards the generated text and digest, marks the task as cancelled with `task_stop_requested`, and preserves actual provider usage/cost metadata where available.
+
+This is not a guaranteed transport-level cancellation of an already-started provider HTTP request. The provider may finish processing and bill the request before the newsroom worker discards the result. A workflow cancellation retains its distinct `workflow_cancelled` state and audit event, while the global emergency kill switch remains separately identifiable. Repeated stop requests are idempotent while the task remains in the running state.
+
 ## API surface
 
 | Method | Path | Purpose |
@@ -147,6 +153,7 @@ The endpoint rechecks task ownership, the original owner's active status and rol
 | POST | /api/ai/tasks/{id}/retry | Create a bounded retry task from a failed standalone task |
 | POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
 | POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
+| POST | /api/ai/tasks/{id}/stop | Request cooperative stop for a running task |
 
 The independent worker uses the same server-side execution service and does not expose a public worker-control endpoint.
 
