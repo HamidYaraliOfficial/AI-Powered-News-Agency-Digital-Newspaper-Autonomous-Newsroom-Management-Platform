@@ -1023,6 +1023,40 @@ def retract_news_article(
     return _draft_response(article)
 
 
+
+
+
+@router.get("/editorial/lifecycle", response_model=list[NewsDraftResponse])
+def list_news_lifecycle_articles(
+    article_status: str | None = Query(default=None, alias="status", max_length=40),
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*EDITOR_ROLES)),
+) -> list[NewsDraftResponse]:
+    lifecycle_states = (
+        "scheduled",
+        "published",
+        "unpublished",
+        "retracted",
+        "correction_draft",
+        "correction_submitted",
+        "correction_approved",
+        "correction_revision_required",
+        "correction_rejected",
+    )
+    if article_status is not None and article_status not in lifecycle_states:
+        raise HTTPException(
+            status_code=422,
+            detail="Unsupported lifecycle status filter",
+        )
+    statement = select(NewsArticle).where(
+        NewsArticle.status.in_((article_status,) if article_status else lifecycle_states)
+    )
+    statement = statement.order_by(desc(NewsArticle.updated_at)).limit(limit)
+    articles = db.scalars(statement).all()
+    return [_draft_response(article) for article in articles]
+
+
 @router.get("/fact-check/queue", response_model=list[NewsDraftResponse])
 def list_fact_check_queue(
     limit: int = Query(default=100, ge=1, le=200),
