@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from datetime import timedelta
 from typing import Any
@@ -17,6 +18,7 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models import (
     AIAgentDefinition,
+    AIAgentTask,
     AIAgentTaskReview,
     AIAgentWorkflowDefinition,
     AIAgentWorkflowNodeRun,
@@ -211,9 +213,17 @@ def _queue_node_task(db: Session, run: AIAgentWorkflowRun, node: AIAgentWorkflow
             dependency_task = db.get(AIAgentTask, dependency.task_id)
             if dependency_task is None or dependency_task.status != "completed" or not dependency_task.output_ciphertext:
                 raise HTTPException(status_code=409, detail=f"Workflow dependency {dependency_key} has no completed output")
+            dependency_output = decrypt_ai_task_data(dependency_task.output_ciphertext)
+            dependency_digest = hashlib.sha256(dependency_output.encode("utf-8")).hexdigest()
+            if not dependency_task.output_digest or not hmac.compare_digest(dependency_digest, dependency_task.output_digest):
+                raise HTTPException(status_code=409, detail=f"Workflow dependency {dependency_key} failed its output integrity check")
+            if dependency.requires_approval:
+                dependency_review = db.get(AIAgentTaskReview, dependency_task.id)
+                if dependency_review is None or dependency_review.decision != "approved" or not hmac.compare_digest(dependency_review.output_digest, dependency_task.output_digest):
+                    raise HTTPException(status_code=409, detail=f"Workflow dependency {dependency_key} does not have a valid matching approval")
             inputs.append(
                 f"APPROVED DEPENDENCY OUTPUT: {dependency_key} ({dependency.agent_slug})\n"
-                + decrypt_ai_task_data(dependency_task.output_ciphertext)
+                + dependency_output
             )
         content_text = "\n\n".join(inputs)
         task_payload = json.dumps(
@@ -314,10 +324,26 @@ def _advance_run(db: Session, run: AIAgentWorkflowRun) -> None:
         if task.status != "completed":
             continue
         review = db.get(AIAgentTaskReview, task.id)
+        try:
+            verified_output = decrypt_ai_task_data(task.output_ciphertext) if task.output_ciphertext else ""
+        except AIProviderCredentialError:
+            verified_output = ""
+        verified_digest = hashlib.sha256(verified_output.encode("utf-8")).hexdigest() if verified_output else ""
+        if not task.output_digest or not hmac.compare_digest(verified_digest, task.output_digest):
+            node.status = "failed"
+            node.error_code = "workflow_output_integrity_failed"
+            node.updated_at = utc_now()
+            node.completed_at = utc_now()
+            continue
         if node.requires_approval:
             if review is None:
                 node.status = "awaiting_approval"
                 node.updated_at = utc_now()
+            elif review.output_digest != task.output_digest:
+                node.status = "failed"
+                node.error_code = "workflow_review_digest_mismatch"
+                node.updated_at = utc_now()
+                node.completed_at = utc_now()
             elif review.decision == "approved":
                 node.status = "completed"
                 node.updated_at = utc_now()
@@ -642,7 +668,19 @@ def create_ai_workflow_run(
         request_id=getattr(request.state, "request_id", None),
     )
     _advance_run(db, run)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        concurrent = db.scalar(
+            select(AIAgentWorkflowRun).where(
+                AIAgentWorkflowRun.requested_by_user_id == user.id,
+                AIAgentWorkflowRun.idempotency_key == payload.idempotency_key,
+            )
+        )
+        if concurrent is None or concurrent.workflow_slug != workflow_slug or concurrent.input_digest != input_digest:
+            raise HTTPException(status_code=409, detail="Idempotency key was concurrently used for a different workflow request")
+        return _run_response(db, concurrent)
     db.refresh(run)
     return _run_response(db, run)
 

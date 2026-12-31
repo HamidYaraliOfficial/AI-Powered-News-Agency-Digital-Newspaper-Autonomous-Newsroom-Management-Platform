@@ -1,5 +1,6 @@
 from decimal import Decimal
 from datetime import timedelta
+import hashlib
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -948,7 +949,7 @@ def test_ai_workflow_dag_queues_dependencies_only_after_approval(monkeypatch):
             draft_task = db.get(AIAgentTask, draft_task_id)
             draft_task.status = "completed"
             draft_task.output_ciphertext = encrypt_ai_task_data("Approved draft output from first agent.")
-            draft_task.output_digest = "a" * 64
+            draft_task.output_digest = hashlib.sha256("Approved draft output from first agent.".encode("utf-8")).hexdigest()
             draft_task.completed_at = utc_now()
             draft_task.updated_at = utc_now()
             db.commit()
@@ -980,7 +981,7 @@ def test_ai_workflow_dag_queues_dependencies_only_after_approval(monkeypatch):
 
             child_task.status = "completed"
             child_task.output_ciphertext = encrypt_ai_task_data("Final copy-edited output.")
-            child_task.output_digest = "b" * 64
+            child_task.output_digest = hashlib.sha256("Final copy-edited output.".encode("utf-8")).hexdigest()
             child_task.completed_at = utc_now()
             child_task.updated_at = utc_now()
             db.commit()
@@ -1042,6 +1043,64 @@ def test_ai_workflow_rejects_cycles_and_non_admin_definition_changes(monkeypatch
             json={"enabled": True},
         )
         assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_ai_workflow_will_not_forward_tampered_agent_output(monkeypatch):
+    from app.ai_workflows import advance_ai_workflows
+
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "workflow-integrity-admin@example.com", "a-very-long-workflow-integrity-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "workflow-integrity-reporter@example.com", "a-very-long-workflow-integrity-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        client.get("/api/ai/agents", headers=reporter)
+        definition = client.post(
+            "/api/ai/admin/workflows",
+            headers=admin,
+            json={
+                "slug": "integrity-gated-pipeline",
+                "display_name": "Integrity gated pipeline",
+                "description": "A test workflow that must reject modified outputs.",
+                "enabled": True,
+                "nodes": [
+                    {"node_key": "draft", "agent_slug": "reporter-assistant", "task_type": "draft", "depends_on": [], "requires_approval": False},
+                    {"node_key": "copy-edit", "agent_slug": "copy-editor", "task_type": "copy_edit", "depends_on": ["draft"], "requires_approval": False},
+                ],
+            },
+        )
+        assert definition.status_code == 201, definition.text
+        run = client.post(
+            "/api/ai/workflows/integrity-gated-pipeline/runs",
+            headers=reporter,
+            json={"content": "Safe synthetic input.", "idempotency_key": "workflow-integrity-key-0001"},
+        )
+        assert run.status_code == 201, run.text
+        root_id = next(item for item in run.json()["nodes"] if item["node_key"] == "draft")["task_id"]
+        with factory() as db:
+            root = db.get(AIAgentTask, root_id)
+            root.status = "completed"
+            root.output_ciphertext = encrypt_ai_task_data("Original output content.")
+            root.output_digest = hashlib.sha256("Different tampered content.".encode("utf-8")).hexdigest()
+            root.completed_at = utc_now()
+            root.updated_at = utc_now()
+            db.commit()
+        advance_ai_workflows(factory)
+        final = client.get(f"/api/ai/workflows/runs/{run.json()['id']}", headers=reporter)
+        assert final.status_code == 200
+        assert final.json()["status"] == "failed"
+        assert next(item for item in final.json()["nodes"] if item["node_key"] == "copy-edit")["status"] == "skipped"
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)

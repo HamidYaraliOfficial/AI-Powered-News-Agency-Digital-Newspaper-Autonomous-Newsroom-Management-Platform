@@ -20,6 +20,7 @@ from app.ai_security import (
 from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import get_current_user, require_roles
+from app.rbac_service import active_role_slugs
 from app.models import (
     AIModel,
     AIProvider,
@@ -451,7 +452,7 @@ def list_available_ai_agents(
     return [
         _agent_response(agent)
         for agent in agents
-        if user.role in agent.allowed_roles or user.role == "super_admin"
+        if (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or [])
     ]
 
 
@@ -624,7 +625,7 @@ def create_ai_agent_task(
     )
     if agent is None or not agent.enabled:
         raise HTTPException(status_code=404, detail="AI agent is not available")
-    if user.role not in agent.allowed_roles and user.role != "super_admin":
+    if not (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or []):
         raise HTTPException(status_code=403, detail="This role cannot use the selected AI agent")
     if payload.task_type not in agent.supported_tasks:
         raise HTTPException(status_code=422, detail="The selected agent does not support this task type")
@@ -824,7 +825,7 @@ async def execute_ai_agent_task(
     agent = db.get(AIAgentDefinition, task.agent_id)
     if agent is None or not agent.enabled:
         raise HTTPException(status_code=409, detail="AI agent was disabled before execution")
-    if user.role not in agent.allowed_roles and user.role != "super_admin":
+    if not (active_role_slugs(db, user) | {user.role}).intersection(agent.allowed_roles or []):
         raise HTTPException(status_code=403, detail="This role cannot execute the selected AI agent")
 
     policy = db.scalar(select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default"))
