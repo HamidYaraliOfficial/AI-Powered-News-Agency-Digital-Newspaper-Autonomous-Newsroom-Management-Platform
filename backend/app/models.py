@@ -27,6 +27,7 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     mfa_secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    mfa_last_counter: Mapped[int | None] = mapped_column(nullable=True)
     mfa_pending_secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     mfa_pending_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

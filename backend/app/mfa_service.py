@@ -49,13 +49,32 @@ def build_provisioning_uri(secret: str, email: str) -> str:
     return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="Didban Newsroom")
 
 
-def verify_totp(secret: str, code: str, *, now: datetime | None = None) -> bool:
+def verify_totp_counter(
+    secret: str,
+    code: str,
+    *,
+    last_counter: int | None = None,
+    now: datetime | None = None,
+    window: int = 1,
+) -> int | None:
     if not code.isdigit() or len(code) != 6:
-        return False
-    if now is None:
-        return pyotp.TOTP(secret).verify(code, valid_window=1)
-    timestamp = now.replace(tzinfo=timezone.utc).timestamp()
-    return pyotp.TOTP(secret).verify(code, for_time=timestamp, valid_window=1)
+        return None
+    totp = pyotp.TOTP(secret)
+    current_counter = (
+        totp.timecode(now.replace(tzinfo=timezone.utc))
+        if now is not None
+        else totp.timecode(datetime.now(timezone.utc))
+    )
+    for candidate in range(current_counter + window, current_counter - window - 1, -1):
+        if last_counter is not None and candidate <= last_counter:
+            continue
+        if hmac.compare_digest(totp.generate_otp(candidate), code):
+            return candidate
+    return None
+
+
+def verify_totp(secret: str, code: str, *, now: datetime | None = None) -> bool:
+    return verify_totp_counter(secret, code, now=now) is not None
 
 
 def generate_recovery_codes() -> tuple[list[str], list[str]]:

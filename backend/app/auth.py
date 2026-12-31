@@ -49,7 +49,7 @@ from app.mfa_service import (
     encrypt_mfa_secret,
     generate_recovery_codes,
     generate_totp_secret,
-    verify_totp,
+    verify_totp_counter,
 )
 from app.security import (
     create_access_token,
@@ -408,7 +408,10 @@ def complete_mfa_login(
     try:
         if user.mfa_secret_ciphertext:
             totp_secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
-            valid = verify_totp(totp_secret, payload.code)
+            accepted_counter = verify_totp_counter(
+                totp_secret, payload.code, last_counter=user.mfa_last_counter
+            )
+            valid = accepted_counter is not None
         else:
             valid = False
     except MfaConfigurationError:
@@ -437,6 +440,8 @@ def complete_mfa_login(
 
     if recovery_record is not None:
         recovery_record.used_at = utc_now()
+    if accepted_counter is not None:
+        user.mfa_last_counter = accepted_counter
     challenge_record.consumed_at = utc_now()
     refresh_token, refresh_session = _make_refresh_session(db, user.id)
     add_audit_event(
@@ -512,7 +517,8 @@ def enable_mfa(
         secret = decrypt_mfa_secret(user.mfa_pending_secret_ciphertext)
     except MfaConfigurationError:
         raise HTTPException(status_code=503, detail="MFA secret is unavailable")
-    if not verify_totp(secret, payload.code):
+    accepted_counter = verify_totp_counter(secret, payload.code)
+    if accepted_counter is None:
         raise HTTPException(status_code=400, detail="Authenticator code is invalid")
 
     raw_codes, code_digests = generate_recovery_codes()
@@ -520,6 +526,7 @@ def enable_mfa(
     for digest in code_digests:
         db.add(MfaRecoveryCode(user_id=user.id, token_digest=digest))
     user.mfa_secret_ciphertext = user.mfa_pending_secret_ciphertext
+    user.mfa_last_counter = accepted_counter
     user.mfa_pending_secret_ciphertext = None
     user.mfa_pending_created_at = None
     user.mfa_enabled = True
@@ -568,12 +575,16 @@ def regenerate_recovery_codes(
         secret = decrypt_mfa_secret(user.mfa_secret_ciphertext)
     except MfaConfigurationError:
         raise HTTPException(status_code=503, detail="MFA secret is unavailable")
-    if not verify_totp(secret, payload.code):
+    accepted_counter = verify_totp_counter(
+        secret, payload.code, last_counter=user.mfa_last_counter
+    )
+    if accepted_counter is None:
         raise HTTPException(status_code=401, detail="Authenticator code is invalid")
     raw_codes, code_digests = generate_recovery_codes()
     db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete()
     for digest in code_digests:
         db.add(MfaRecoveryCode(user_id=user.id, token_digest=digest))
+    user.mfa_last_counter = accepted_counter
     add_audit_event(
         db,
         action="auth.mfa_recovery_codes_regenerated",
@@ -610,6 +621,7 @@ def disable_mfa(
 
     user.mfa_enabled = False
     user.mfa_secret_ciphertext = None
+    user.mfa_last_counter = None
     user.mfa_pending_secret_ciphertext = None
     user.mfa_pending_created_at = None
     db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete()
