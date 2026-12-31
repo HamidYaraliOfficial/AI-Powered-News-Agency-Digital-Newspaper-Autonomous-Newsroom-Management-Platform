@@ -1324,7 +1324,8 @@ def test_running_ai_task_stop_request_is_audited_and_late_output_is_discarded(mo
             assert _finalize_task_after_emergency_stop(db, task, owner, _internal_request()) is True
             db.refresh(task)
             assert task.status == "cancelled"
-            assert task.error_code == "workflow_cancelled"
+            assert task.error_code == "task_stop_requested"
+            assert task.stop_source == "task_control"
             assert task.output_ciphertext is None
             assert task.output_digest is None
 
