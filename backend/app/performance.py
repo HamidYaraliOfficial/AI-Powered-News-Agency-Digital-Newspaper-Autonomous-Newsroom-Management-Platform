@@ -22,7 +22,8 @@ from app.schemas import (
     AssignmentStaffPerformanceMetric, EditorialPerformanceKPI,
     EditorialPerformanceSummary, NewsSectionPerformanceMetric,
     ReporterPerformanceMetric, EditorialPerformanceSnapshotListItem,
-    EditorialPerformanceSnapshotResponse,
+    EditorialPerformanceSnapshotResponse, EditorialPerformanceMetricDelta,
+    EditorialPerformanceSnapshotComparisonResponse,
 )
 
 
@@ -511,6 +512,70 @@ def list_performance_snapshots(
         .limit(limit)
     ).all()
     return [_snapshot_list_item(snapshot) for snapshot in snapshots]
+
+
+def _numeric_metric_values(value: dict, prefix: str = "") -> dict[str, float]:
+    """Flatten stable scalar numeric KPIs; dynamic row arrays are intentionally excluded."""
+    output: dict[str, float] = {}
+    for key, item in value.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, dict):
+            output.update(_numeric_metric_values(item, path))
+        elif isinstance(item, (int, float)):
+            output[path] = float(item)
+    return output
+
+
+@router.get("/snapshots/compare", response_model=EditorialPerformanceSnapshotComparisonResponse)
+def compare_performance_snapshots(
+    baseline_id: str = Query(min_length=36, max_length=36),
+    comparison_id: str = Query(min_length=36, max_length=36),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> EditorialPerformanceSnapshotComparisonResponse:
+    if baseline_id == comparison_id:
+        raise HTTPException(status_code=422, detail="Choose two different performance snapshots")
+
+    baseline = db.get(EditorialPerformanceSnapshot, baseline_id)
+    comparison = db.get(EditorialPerformanceSnapshot, comparison_id)
+    if baseline is None or comparison is None:
+        raise HTTPException(status_code=404, detail="One or both performance snapshots were not found")
+
+    if baseline.window_days != comparison.window_days:
+        raise HTTPException(
+            status_code=422,
+            detail="Performance snapshots must use the same reporting window",
+        )
+
+    # Reuse the read-time digest verification; corrupted snapshots never enter a comparison.
+    baseline_metrics = _snapshot_response(baseline).metrics.model_dump(mode="json")
+    comparison_metrics = _snapshot_response(comparison).metrics.model_dump(mode="json")
+    baseline_values = _numeric_metric_values(baseline_metrics)
+    comparison_values = _numeric_metric_values(comparison_metrics)
+
+    deltas: list[EditorialPerformanceMetricDelta] = []
+    for metric in sorted(set(baseline_values) & set(comparison_values)):
+        before = baseline_values[metric]
+        after = comparison_values[metric]
+        delta = after - before
+        percent_change = (delta / abs(before) * 100.0) if before != 0 else None
+        deltas.append(
+            EditorialPerformanceMetricDelta(
+                metric=metric,
+                baseline_value=round(before, 6),
+                comparison_value=round(after, 6),
+                absolute_change=round(delta, 6),
+                percent_change=round(percent_change, 2) if percent_change is not None else None,
+            )
+        )
+
+    return EditorialPerformanceSnapshotComparisonResponse(
+        baseline=_snapshot_list_item(baseline),
+        comparison=_snapshot_list_item(comparison),
+        metrics=deltas,
+    )
 
 
 @router.get("/snapshots/{snapshot_id}", response_model=EditorialPerformanceSnapshotResponse)
