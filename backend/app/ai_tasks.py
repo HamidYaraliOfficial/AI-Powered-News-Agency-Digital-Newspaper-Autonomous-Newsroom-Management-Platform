@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 import time
-from datetime import datetime, time as datetime_time, timezone
+from datetime import datetime, time as datetime_time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
@@ -706,7 +706,7 @@ async def execute_ai_agent_task(
                 resource_type="ai_agent_task",
                 resource_id=task.id,
                 actor_user_id=user.id,
-                outcome="error",
+                outcome="failure",
                 metadata={
                     "task_type": task.task_type,
                     "model_id": model.id,
@@ -747,7 +747,7 @@ async def execute_ai_agent_task(
         resource_type="ai_agent_task",
         resource_id=task.id,
         actor_user_id=user.id,
-        outcome="error",
+        outcome="failure",
         metadata={"task_type": task.task_type, "error_code": last_error, "attempts": task.attempts},
         request_id=getattr(request.state, "request_id", None),
     )
