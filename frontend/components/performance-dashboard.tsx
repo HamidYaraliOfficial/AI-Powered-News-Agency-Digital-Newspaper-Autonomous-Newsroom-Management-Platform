@@ -9,6 +9,7 @@ import {
   comparePerformanceSnapshots,
   createPerformanceSnapshot,
   getPerformanceSnapshot,
+  getPerformanceSnapshotCsv,
   getPerformanceSnapshots,
   getPerformanceSummary,
 } from "@/lib/api";
@@ -202,6 +203,29 @@ export function PerformanceDashboard() {
     }
   }
 
+  async function downloadSelectedSnapshotCsv() {
+    if (!selectedSnapshot) return;
+    setSnapshotBusy(true);
+    setSnapshotMessage("");
+    try {
+      const csv = await getPerformanceSnapshotCsv(selectedSnapshot.id);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "editorial-performance-" + selectedSnapshot.id + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSnapshotMessage("خروجی CSV نسخهٔ تاریخی آماده شد.");
+    } catch (reason) {
+      setSnapshotMessage(reason instanceof ApiError ? reason.message : "خروجی CSV تهیه نشد.");
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }
+
   async function runSnapshotComparison() {
     if (!baselineSnapshotId || !comparisonSnapshotId || baselineSnapshotId === comparisonSnapshotId) {
       setSnapshotMessage("برای مقایسه، دو نسخهٔ متفاوت را انتخاب کنید.");
@@ -380,10 +404,16 @@ export function PerformanceDashboard() {
       </section>
 
       {selectedSnapshot && (
-        <p className="performance-definition-note">
-          در حال مشاهدهٔ Snapshot ثابت {selectedSnapshot.id}؛ زمان تولید اصلی: {date(selectedSnapshot.generated_at)}.
-          تغییر بازهٔ گزارش، شما را به داده‌های زنده بازمی‌گرداند.
-        </p>
+        <div className="performance-definition-note performance-selected-snapshot">
+          <p>
+            در حال مشاهدهٔ Snapshot ثابت {selectedSnapshot.id}؛ زمان تولید اصلی: {date(selectedSnapshot.generated_at)}.
+            تغییر بازهٔ گزارش، شما را به داده‌های زنده بازمی‌گرداند.
+          </p>
+          <button type="button" className="session-revoke-button" disabled={snapshotBusy}
+            onClick={() => void downloadSelectedSnapshotCsv()}>
+            دریافت CSV تأییدشده
+          </button>
+        </div>
       )}
 
       {loading && <p className="news-empty">در حال محاسبهٔ شاخص‌ها از داده‌های ثبت‌شده...</p>}
