@@ -51,8 +51,8 @@ def setup_client():
         ]
         db.add_all(role_rows + permission_rows)
         db.flush()
-        roles = {role.slug: role for role in role_rows}
-        permissions = {permission.slug: permission for permission in permission_rows}
+        roles = {role.slug: role.id for role in role_rows}
+        permissions = {permission.slug: permission.id for permission in permission_rows}
         mapping = {
             "reporter": ["news.create"],
             "section_editor": ["news.assign", "news.review"],
@@ -82,7 +82,7 @@ def create_user(client, factory, roles, email, role_slug):
         user = db.scalar(select(User).where(User.email == email))
         assert user is not None
         user.role = role_slug
-        db.add(UserRole(user_id=user.id, role_id=roles[role_slug].id))
+        db.add(UserRole(user_id=user.id, role_id=roles[role_slug]))
         db.commit()
         user_id = user.id
     login = client.post(
