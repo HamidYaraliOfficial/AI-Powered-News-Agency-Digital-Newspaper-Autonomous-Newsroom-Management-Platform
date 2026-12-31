@@ -384,7 +384,8 @@ export type NewsEditorialDetail = {
     note: string | null;
     created_at: string;
   }>;
-};
+} & { lifecycle_events: NewsLifecycleEventDto[] };
+
 
 export async function getNewsEditorialDetail(articleId: string): Promise<NewsEditorialDetail> {
   return request<NewsEditorialDetail>(
