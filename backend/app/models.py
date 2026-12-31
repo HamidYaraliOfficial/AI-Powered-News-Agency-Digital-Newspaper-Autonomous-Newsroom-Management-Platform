@@ -725,6 +725,81 @@ class AIAgentTask(Base):
     )
 
 
+class AIAgentWorkflowDefinition(Base):
+    __tablename__ = "ai_agent_workflow_definitions"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_ai_agent_workflow_definition_slug"),
+        Index("ix_ai_agent_workflow_definitions_enabled_updated", "enabled", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(String(1000), nullable=False)
+    nodes: Mapped[list[dict]] = mapped_column(JSON, default=list, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class AIAgentWorkflowRun(Base):
+    __tablename__ = "ai_agent_workflow_runs"
+    __table_args__ = (
+        UniqueConstraint("requested_by_user_id", "idempotency_key", name="uq_ai_workflow_run_request_key"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'awaiting_approval', 'needs_revision', 'completed', 'failed', 'cancelled')",
+            name="ck_ai_workflow_run_status",
+        ),
+        Index("ix_ai_workflow_runs_status_created", "status", "created_at"),
+        Index("ix_ai_workflow_runs_owner_created", "requested_by_user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_workflow_definitions.id", ondelete="RESTRICT"), nullable=False)
+    workflow_slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    workflow_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    nodes_snapshot: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+    requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    input_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AIAgentWorkflowNodeRun(Base):
+    __tablename__ = "ai_agent_workflow_node_runs"
+    __table_args__ = (
+        UniqueConstraint("workflow_run_id", "node_key", name="uq_ai_workflow_node_run_key"),
+        UniqueConstraint("task_id", name="uq_ai_workflow_node_run_task"),
+        CheckConstraint(
+            "status IN ('pending', 'queued', 'awaiting_approval', 'completed', 'revision_requested', 'failed', 'skipped')",
+            name="ck_ai_workflow_node_run_status",
+        ),
+        Index("ix_ai_workflow_node_runs_status_updated", "status", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    workflow_run_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_workflow_runs.id", ondelete="CASCADE"), nullable=False)
+    node_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    agent_slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    task_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    depends_on: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("ai_agent_tasks.id", ondelete="SET NULL"), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AIAgentTaskReview(Base):
     __tablename__ = "ai_agent_task_reviews"
     __table_args__ = (

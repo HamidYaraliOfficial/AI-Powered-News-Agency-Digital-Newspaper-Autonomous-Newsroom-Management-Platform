@@ -3,6 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import {
   AIAgentDefinitionDto,
+  AIAgentWorkflowDefinitionDto,
+  AIAgentWorkflowNodeInput,
+  AIAgentWorkflowRunDto,
   AIModelCreatePayload,
   AIModelDto,
   AIProviderCreatePayload,
@@ -32,6 +35,12 @@ import {
   deactivateAIAgentDefinition,
   activateAIEmergencyStop,
   recoverAIEmergencyStop,
+  getAIAgentWorkflowDefinitions,
+  getAIAgentWorkflowRuns,
+  createAIAgentWorkflowDefinition,
+  updateAIAgentWorkflowDefinition,
+  startAIAgentWorkflowRun,
+  cancelAIAgentWorkflowRun,
 } from "@/lib/api";
 
 const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
@@ -52,6 +61,19 @@ export function AIControlCenter() {
   const [usage, setUsage] = useState<AIUsageSummaryDto | null>(null);
   const [workerHealth, setWorkerHealth] = useState<OperationsWorkerHealthDto | null>(null);
   const [agents, setAgents] = useState<AIAgentDefinitionDto[]>([]);
+  const [workflows, setWorkflows] = useState<AIAgentWorkflowDefinitionDto[]>([]);
+  const [workflowRuns, setWorkflowRuns] = useState<AIAgentWorkflowRunDto[]>([]);
+  const [workflowSlug, setWorkflowSlug] = useState("");
+  const [workflowName, setWorkflowName] = useState("");
+  const [workflowDescription, setWorkflowDescription] = useState("");
+  const [workflowNodesJson, setWorkflowNodesJson] = useState(`[
+  {"node_key":"draft","agent_slug":"reporter-assistant","task_type":"draft","depends_on":[],"requires_approval":true},
+  {"node_key":"copy-edit","agent_slug":"copy-editor","task_type":"copy_edit","depends_on":["draft"],"requires_approval":false}
+]`);
+  const [workflowEnabled, setWorkflowEnabled] = useState(false);
+  const [selectedWorkflowSlug, setSelectedWorkflowSlug] = useState("");
+  const [workflowRunContent, setWorkflowRunContent] = useState("");
+  const [workflowRunKey, setWorkflowRunKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -90,13 +112,15 @@ export function AIControlCenter() {
 
 
   async function loadAll() {
-    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus] = await Promise.all([
+    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus, workflowRows, workflowRunRows] = await Promise.all([
       getAIProviders(),
       getAIModels(),
       getAIGatewayPolicy(),
       getAIUsageSummary(),
       getAdminAIAgents(),
       getOperationsWorkerHealth(),
+      getAIAgentWorkflowDefinitions(),
+      getAIAgentWorkflowRuns(),
     ]);
     setProviders(providerRows);
     setModels(modelRows);
@@ -105,6 +129,9 @@ export function AIControlCenter() {
     setUsage(usageSummary);
     setAgents(agentRows);
     setWorkerHealth(workerStatus);
+    setWorkflows(workflowRows);
+    setWorkflowRuns(workflowRunRows);
+    if (!selectedWorkflowSlug && workflowRows[0]) setSelectedWorkflowSlug(workflowRows[0].slug);
     if (!modelProviderId && providerRows[0]) setModelProviderId(providerRows[0].id);
   }
 
@@ -319,6 +346,67 @@ export function AIControlCenter() {
         task_routes: taskRoutes,
       });
     }, "سیاست AI Gateway ذخیره شد.");
+  }
+
+  async function submitWorkflowDefinition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let nodes: AIAgentWorkflowNodeInput[];
+    try {
+      const parsed: unknown = JSON.parse(workflowNodesJson);
+      if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 12) {
+        throw new Error("Workflow must contain 1–12 nodes.");
+      }
+      nodes = parsed as AIAgentWorkflowNodeInput[];
+    } catch {
+      setMessage("تعریف گره‌های workflow باید JSON معتبر با ۱ تا ۱۲ گره باشد.");
+      return;
+    }
+    await runAction(async () => {
+      await createAIAgentWorkflowDefinition({
+        slug: workflowSlug.trim().toLowerCase(),
+        display_name: workflowName.trim(),
+        description: workflowDescription.trim(),
+        nodes,
+        enabled: workflowEnabled,
+      });
+      setWorkflowSlug("");
+      setWorkflowName("");
+      setWorkflowDescription("");
+    }, "Workflow ثبت شد؛ گراف در Backend از نظر وابستگی و چرخه اعتبارسنجی می‌شود.");
+  }
+
+  async function toggleWorkflow(workflow: AIAgentWorkflowDefinitionDto) {
+    await runAction(
+      () => updateAIAgentWorkflowDefinition(workflow.slug, { enabled: !workflow.enabled }),
+      workflow.enabled ? "Workflow غیرفعال شد." : "Workflow فعال شد.",
+    );
+  }
+
+  async function startWorkflowRun(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedWorkflowSlug || workflowRunContent.trim().length < 1) return;
+    const idempotencyKey = workflowRunKey.trim() || crypto.randomUUID();
+    setWorkflowRunKey(idempotencyKey);
+    setBusy(true);
+    setMessage("");
+    try {
+      await startAIAgentWorkflowRun(selectedWorkflowSlug, workflowRunContent.trim(), idempotencyKey);
+      setMessage("اجرای Workflow ثبت شد؛ وضعیت هر گره و نقطهٔ approval در فهرست اجراها قابل پیگیری است.");
+      setWorkflowRunContent("");
+      setWorkflowRunKey("");
+      await loadAll();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "اجرای Workflow شروع نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelWorkflowRun(runId: string) {
+    await runAction(
+      () => cancelAIAgentWorkflowRun(runId),
+      "Workflow متوقف شد؛ taskهای صف‌شده لغو و taskهای در حال اجرا برای توقف علامت‌گذاری شدند.",
+    );
   }
 
   async function testModelResolution() {
@@ -572,6 +660,78 @@ export function AIControlCenter() {
               </div>
             </article>
           ))}
+        </div>
+      </section>
+
+      <section className="newsroom-panel" aria-labelledby="ai-workflow-orchestration-title">
+        <div className="newsroom-panel-heading">
+          <div><span className="eyebrow">DAG Orchestrator · Multi-agent workflows</span><h2 id="ai-workflow-orchestration-title">گردش کار چندعاملی</h2></div>
+          <span className="newsroom-count">{workflows.length} workflow · {workflowRuns.length} اجرا</span>
+        </div>
+        <p className="tip-privacy-note">
+          هر گره فقط خروجی dependencyهای اعلام‌شده را دریافت می‌کند. گره‌های نیازمند تأیید تا تصمیم مستقل در «صف بازبینی AI» متوقف می‌مانند. چرخه‌ها، Agent غیرفعال و ابزارهای خارج از sandbox در Backend رد می‌شوند؛ هیچ خروجی این مسیر منتشر نمی‌شود.
+        </p>
+        <div className="ai-agent-admin-list">
+          {workflows.map((workflow) => (
+            <article key={workflow.id} className="ai-agent-admin-item">
+              <div>
+                <span className={workflow.enabled ? "session-active" : "session-revoked"}>{workflow.enabled ? "فعال" : "غیرفعال"}</span>
+                <h3>{workflow.display_name}</h3>
+                <p>{workflow.description}</p>
+                <small dir="ltr">{workflow.slug} · {workflow.nodes.length} nodes</small>
+                <small>{workflow.nodes.map((node) => node.node_key + " ← " + (node.depends_on.join(", ") || "root")).join(" · ")}</small>
+              </div>
+              <div className="ai-agent-row-actions">
+                <button type="button" disabled={busy} onClick={() => setSelectedWorkflowSlug(workflow.slug)}>انتخاب اجرا</button>
+                <button type="button" disabled={busy} onClick={() => void toggleWorkflow(workflow)}>{workflow.enabled ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <form className="ai-form-grid" onSubmit={submitWorkflowDefinition}>
+          <div className="full-span"><h3>تعریف Workflow جدید</h3></div>
+          <label>Slug <input dir="ltr" value={workflowSlug} onChange={(event) => setWorkflowSlug(event.target.value)} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" minLength={2} maxLength={80} required /></label>
+          <label>نام نمایشی <input value={workflowName} onChange={(event) => setWorkflowName(event.target.value)} minLength={2} maxLength={180} required /></label>
+          <label className="full-span">توضیح <textarea rows={2} value={workflowDescription} onChange={(event) => setWorkflowDescription(event.target.value)} minLength={10} maxLength={1000} required /></label>
+          <label className="full-span">گره‌ها و وابستگی‌ها (JSON)
+            <textarea dir="ltr" rows={8} value={workflowNodesJson} onChange={(event) => setWorkflowNodesJson(event.target.value)} />
+          </label>
+          <label className="ai-inline-check"><input type="checkbox" checked={workflowEnabled} onChange={(event) => setWorkflowEnabled(event.target.checked)} /> فعال‌سازی پس از ساخت</label>
+          <button type="submit" className="newsroom-primary-button" disabled={busy || !workflowSlug.trim() || !workflowName.trim() || !workflowDescription.trim()}>ثبت گراف Workflow</button>
+        </form>
+        <div className="ai-agent-workflow-run">
+          <h3>اجرای Workflow</h3>
+          <form className="ai-form-grid" onSubmit={startWorkflowRun}>
+            <label>Workflow فعال
+              <select value={selectedWorkflowSlug} onChange={(event) => setSelectedWorkflowSlug(event.target.value)}>
+                <option value="">انتخاب کنید</option>
+                {workflows.filter((workflow) => workflow.enabled).map((workflow) => <option value={workflow.slug} key={workflow.id}>{workflow.display_name}</option>)}
+              </select>
+            </label>
+            <label className="full-span">محتوای ورودی
+              <textarea rows={5} maxLength={30000} value={workflowRunContent} onChange={(event) => setWorkflowRunContent(event.target.value)} placeholder="متن یا شواهد اولیه‌ای که مجاز به پردازش آن هستید..." />
+            </label>
+            <button type="submit" className="newsroom-primary-button" disabled={busy || !selectedWorkflowSlug || !workflowRunContent.trim()}>شروع اجرای idempotent</button>
+          </form>
+          <div className="ai-agent-admin-list">
+            {workflowRuns.map((run) => (
+              <article key={run.id} className="ai-agent-admin-item">
+                <div>
+                  <span className={run.status === "completed" ? "session-active" : run.status === "failed" || run.status === "cancelled" ? "session-revoked" : "newsroom-count"}>{run.status}</span>
+                  <h3>{run.workflow_name}</h3>
+                  <small dir="ltr">{run.id} · {run.input_digest.slice(0, 12)}</small>
+                  <p>{run.nodes.map((node) => node.node_key + ": " + node.status + (node.review_decision ? " (" + node.review_decision + ")" : "")).join(" · ")}</p>
+                  {run.error_code && <small>{run.error_code}</small>}
+                </div>
+                <div className="ai-agent-row-actions">
+                  {["queued", "running", "awaiting_approval", "needs_revision"].includes(run.status) && (
+                    <button type="button" className="session-revoke-button" disabled={busy} onClick={() => void cancelWorkflowRun(run.id)}>توقف اجرا</button>
+                  )}
+                </div>
+              </article>
+            ))}
+            {workflowRuns.length === 0 && <p className="news-empty">هنوز Workflow اجرا نشده است.</p>}
+          </div>
         </div>
       </section>
 

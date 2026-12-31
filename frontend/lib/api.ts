@@ -1069,6 +1069,113 @@ export async function setAIAgentEnabled(agentSlug: string, enabled: boolean): Pr
 }
 
 
+export type AIAgentWorkflowNodeInput = {
+  node_key: string;
+  agent_slug: string;
+  task_type: "draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo";
+  depends_on: string[];
+  requires_approval: boolean;
+};
+
+export type AIAgentWorkflowDefinitionDto = {
+  id: string;
+  slug: string;
+  display_name: string;
+  description: string;
+  nodes: AIAgentWorkflowNodeInput[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AIAgentWorkflowRunNodeDto = {
+  id: string;
+  node_key: string;
+  agent_slug: string;
+  task_type: string;
+  depends_on: string[];
+  requires_approval: boolean;
+  status: "pending" | "queued" | "awaiting_approval" | "completed" | "revision_requested" | "failed" | "skipped";
+  task_id: string | null;
+  task_status: string | null;
+  review_decision: "approved" | "revision_requested" | "rejected" | null;
+  error_code: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
+
+export type AIAgentWorkflowRunDto = {
+  id: string;
+  workflow_slug: string;
+  workflow_name: string;
+  requested_by_user_id: string;
+  status: "queued" | "running" | "awaiting_approval" | "needs_revision" | "completed" | "failed" | "cancelled";
+  input_digest: string;
+  idempotency_key: string;
+  error_code: string | null;
+  nodes: AIAgentWorkflowRunNodeDto[];
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+export async function getAIAgentWorkflowDefinitions(): Promise<AIAgentWorkflowDefinitionDto[]> {
+  return request<AIAgentWorkflowDefinitionDto[]>("/api/ai/admin/workflows");
+}
+
+export async function createAIAgentWorkflowDefinition(payload: {
+  slug: string;
+  display_name: string;
+  description: string;
+  nodes: AIAgentWorkflowNodeInput[];
+  enabled: boolean;
+}): Promise<AIAgentWorkflowDefinitionDto> {
+  return request<AIAgentWorkflowDefinitionDto>("/api/ai/admin/workflows", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAIAgentWorkflowDefinition(
+  slug: string,
+  payload: Partial<Pick<AIAgentWorkflowDefinitionDto, "display_name" | "description" | "nodes" | "enabled">>,
+): Promise<AIAgentWorkflowDefinitionDto> {
+  return request<AIAgentWorkflowDefinitionDto>("/api/ai/admin/workflows/" + encodeURIComponent(slug), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateAIAgentWorkflowDefinition(slug: string): Promise<AIAgentWorkflowDefinitionDto> {
+  return request<AIAgentWorkflowDefinitionDto>("/api/ai/admin/workflows/" + encodeURIComponent(slug), {
+    method: "DELETE",
+  });
+}
+
+export async function getAIAgentWorkflowRuns(limit = 50): Promise<AIAgentWorkflowRunDto[]> {
+  return request<AIAgentWorkflowRunDto[]>("/api/ai/workflows/runs?limit=" + encodeURIComponent(String(limit)));
+}
+
+export async function startAIAgentWorkflowRun(
+  slug: string,
+  content: string,
+  idempotencyKey: string,
+): Promise<AIAgentWorkflowRunDto> {
+  return request<AIAgentWorkflowRunDto>("/api/ai/workflows/" + encodeURIComponent(slug) + "/runs", {
+    method: "POST",
+    body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
+  });
+}
+
+export async function cancelAIAgentWorkflowRun(runId: string): Promise<AIAgentWorkflowRunDto> {
+  return request<AIAgentWorkflowRunDto>("/api/ai/workflows/runs/" + encodeURIComponent(runId) + "/cancel", {
+    method: "POST",
+  });
+}
+
+
 
 export type NewsLifecycleEventDto = {
   id: string;

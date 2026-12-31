@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai_tasks import execute_ai_agent_task
+from app.ai_workflows import advance_ai_workflows
 from app.config import settings
 from app.database import SessionLocal
 from app.models import AIAgentRun, AIAgentTask, AIGatewayPolicy, AIUsageRecord, User, utc_now
@@ -194,8 +195,11 @@ def main() -> None:
     set_worker_heartbeat("ai-worker", "starting")
     while True:
         try:
+            # Coordinator syncs task completion/review state and idempotently queues only DAG-ready nodes.
+            coordinated = advance_ai_workflows()
             processed = run_one_task()
-            set_worker_heartbeat("ai-worker", "busy" if processed else "idle")
+            advance_ai_workflows()
+            set_worker_heartbeat("ai-worker", "busy" if processed or coordinated else "idle")
         except Exception:
             logger.exception("AI worker poll failed")
             set_worker_heartbeat("ai-worker", "error")

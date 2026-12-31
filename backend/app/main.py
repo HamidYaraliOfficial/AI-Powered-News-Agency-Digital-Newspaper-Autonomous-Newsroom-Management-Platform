@@ -8,6 +8,7 @@ from app.assignments import router as assignments_router
 from app.audit import router as audit_router
 from app.ai_gateway import router as ai_gateway_router
 from app.ai_tasks import router as ai_tasks_router
+from app.ai_workflows import router as ai_workflows_router
 from app.homepage import router as homepage_router
 from app.breaking_news import router as breaking_news_router
 from app.reporters import router as reporters_router
@@ -48,6 +49,7 @@ app.include_router(auth_router)
 app.include_router(audit_router)
 app.include_router(ai_gateway_router)
 app.include_router(ai_tasks_router)
+app.include_router(ai_workflows_router)
 app.include_router(news_router)
 app.include_router(reporters_router)
 app.include_router(reader_feedback_router)

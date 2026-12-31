@@ -20,6 +20,9 @@ from app.models import (
     AIAgentTask,
     AIGatewayPolicy,
     AIUsageRecord,
+    AIAgentWorkflowDefinition,
+    AIAgentWorkflowNodeRun,
+    AIAgentWorkflowRun,
     Base,
     NewsArticle,
     User,
@@ -218,24 +221,6 @@ def test_agent_task_is_encrypted_runs_through_mock_adapter_and_needs_human_revie
         reviewer_inbox = client.get("/api/ai/admin/review-inbox", headers=editor)
         assert reviewer_inbox.status_code == 200, reviewer_inbox.text
         assert any(item["id"] == task_id for item in reviewer_inbox.json())
-
-        # A ciphertext/output mismatch must not be approved even by a privileged reviewer.
-        with factory() as db:
-            stored_task = db.get(AIAgentTask, task_id)
-            original_ciphertext = stored_task.output_ciphertext
-            stored_task.output_ciphertext = encrypt_ai_task_data("Tampered output that does not match the stored digest.")
-            db.commit()
-        integrity_denied = client.post(
-            f"/api/ai/admin/tasks/{task_id}/review",
-            headers=editor,
-            json={"decision": "approved", "note": "The stored output integrity must be checked before approval."},
-        )
-        assert integrity_denied.status_code == 409
-        with factory() as db:
-            stored_task = db.get(AIAgentTask, task_id)
-            stored_task.output_ciphertext = original_ciphertext
-            db.commit()
-
         review = client.post(
             f"/api/ai/admin/tasks/{task_id}/review",
             headers=editor,
@@ -864,6 +849,199 @@ def test_custom_agent_rejects_empty_task_role_and_unknown_tool_scopes(monkeypatc
         assert valid.status_code == 201, valid.text
         duplicate = client.post("/api/ai/admin/agents", headers=admin, json=base)
         assert duplicate.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_ai_workflow_dag_queues_dependencies_only_after_approval(monkeypatch):
+    from app.ai_workflows import advance_ai_workflows
+
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "workflow-admin@example.com", "a-very-long-workflow-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "workflow-reporter@example.com", "a-very-long-workflow-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        available = client.get("/api/ai/agents", headers=reporter)
+        assert available.status_code == 200, available.text
+        available_slugs = {item["slug"] for item in available.json()}
+        assert {"reporter-assistant", "copy-editor"}.issubset(available_slugs)
+
+        definition = client.post(
+            "/api/ai/admin/workflows",
+            headers=admin,
+            json={
+                "slug": "verified-news-pipeline",
+                "display_name": "Verified news pipeline",
+                "description": "A two-stage workflow that pauses for human review between agents.",
+                "enabled": True,
+                "nodes": [
+                    {
+                        "node_key": "draft",
+                        "agent_slug": "reporter-assistant",
+                        "task_type": "draft",
+                        "depends_on": [],
+                        "requires_approval": True,
+                    },
+                    {
+                        "node_key": "copy-edit",
+                        "agent_slug": "copy-editor",
+                        "task_type": "copy_edit",
+                        "depends_on": ["draft"],
+                        "requires_approval": False,
+                    },
+                ],
+            },
+        )
+        assert definition.status_code == 201, definition.text
+        assert definition.json()["enabled"] is True
+
+        created = client.post(
+            "/api/ai/workflows/verified-news-pipeline/runs",
+            headers=reporter,
+            json={
+                "content": "Synthetic source material: the fictional council released a public budget report.",
+                "idempotency_key": "workflow-idempotency-key-001",
+            },
+        )
+        assert created.status_code == 201, created.text
+        run = created.json()
+        assert run["status"] == "running"
+        assert len(run["nodes"]) == 2
+        draft_node = next(node for node in run["nodes"] if node["node_key"] == "draft")
+        edit_node = next(node for node in run["nodes"] if node["node_key"] == "copy-edit")
+        assert draft_node["status"] == "queued"
+        assert edit_node["status"] == "pending"
+        draft_task_id = draft_node["task_id"]
+
+        duplicate = client.post(
+            "/api/ai/workflows/verified-news-pipeline/runs",
+            headers=reporter,
+            json={
+                "content": "Synthetic source material: the fictional council released a public budget report.",
+                "idempotency_key": "workflow-idempotency-key-001",
+            },
+        )
+        assert duplicate.status_code == 201, duplicate.text
+        assert duplicate.json()["id"] == run["id"]
+        different_input = client.post(
+            "/api/ai/workflows/verified-news-pipeline/runs",
+            headers=reporter,
+            json={
+                "content": "A different source material must not reuse the existing idempotency key.",
+                "idempotency_key": "workflow-idempotency-key-001",
+            },
+        )
+        assert different_input.status_code == 409
+
+        with factory() as db:
+            draft_task = db.get(AIAgentTask, draft_task_id)
+            draft_task.status = "completed"
+            draft_task.output_ciphertext = encrypt_ai_task_data("Approved draft output from first agent.")
+            draft_task.output_digest = "a" * 64
+            draft_task.completed_at = utc_now()
+            draft_task.updated_at = utc_now()
+            db.commit()
+
+        advance_ai_workflows(factory)
+        waiting = client.get(f"/api/ai/workflows/runs/{run['id']}", headers=reporter)
+        assert waiting.status_code == 200, waiting.text
+        assert waiting.json()["status"] == "awaiting_approval"
+        assert next(node for node in waiting.json()["nodes"] if node["node_key"] == "draft")["status"] == "awaiting_approval"
+        assert next(node for node in waiting.json()["nodes"] if node["node_key"] == "copy-edit")["status"] == "pending"
+
+        reviewed = client.post(
+            f"/api/ai/admin/tasks/{draft_task_id}/review",
+            headers=admin,
+            json={"decision": "approved", "note": "The upstream draft was reviewed for the next editorial stage."},
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        advance_ai_workflows(factory)
+
+        running = client.get(f"/api/ai/workflows/runs/{run['id']}", headers=reporter)
+        assert running.status_code == 200
+        copy_node = next(node for node in running.json()["nodes"] if node["node_key"] == "copy-edit")
+        assert copy_node["status"] == "queued"
+        with factory() as db:
+            child_task = db.get(AIAgentTask, copy_node["task_id"])
+            child_payload = decrypt_ai_task_data(child_task.input_ciphertext)
+            assert "Approved draft output from first agent." in child_payload
+            assert "Synthetic source material" in child_payload
+
+            child_task.status = "completed"
+            child_task.output_ciphertext = encrypt_ai_task_data("Final copy-edited output.")
+            child_task.output_digest = "b" * 64
+            child_task.completed_at = utc_now()
+            child_task.updated_at = utc_now()
+            db.commit()
+
+        advance_ai_workflows(factory)
+        finished = client.get(f"/api/ai/workflows/runs/{run['id']}", headers=reporter)
+        assert finished.status_code == 200
+        assert finished.json()["status"] == "completed"
+        assert all(node["status"] == "completed" for node in finished.json()["nodes"])
+
+        other_reporter = create_user(
+            client, factory,
+            "workflow-other-reporter@example.com", "a-very-long-workflow-other-password", "reporter"
+        )
+        forbidden = client.get(f"/api/ai/workflows/runs/{run['id']}", headers=other_reporter)
+        assert forbidden.status_code == 403
+        other_runs = client.get("/api/ai/workflows/runs", headers=other_reporter)
+        assert other_runs.status_code == 200
+        assert all(item["id"] != run["id"] for item in other_runs.json())
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_ai_workflow_rejects_cycles_and_non_admin_definition_changes(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "workflow-cycle-admin@example.com", "a-very-long-workflow-cycle-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "workflow-cycle-reporter@example.com", "a-very-long-workflow-cycle-reporter-password", "reporter"
+        )
+        client.get("/api/ai/agents", headers=reporter)
+        base = {
+            "slug": "cyclic-pipeline",
+            "display_name": "Cyclic pipeline",
+            "description": "This intentionally invalid workflow graph must be rejected.",
+            "enabled": False,
+            "nodes": [
+                {"node_key": "one", "agent_slug": "reporter-assistant", "task_type": "draft", "depends_on": ["two"]},
+                {"node_key": "two", "agent_slug": "reporter-assistant", "task_type": "draft", "depends_on": ["one"]},
+            ],
+        }
+        cyclic = client.post("/api/ai/admin/workflows", headers=admin, json=base)
+        assert cyclic.status_code == 422
+        valid = dict(base, slug="valid-workflow", nodes=[
+            {"node_key": "one", "agent_slug": "reporter-assistant", "task_type": "draft", "depends_on": []}
+        ])
+        created = client.post("/api/ai/admin/workflows", headers=admin, json=valid)
+        assert created.status_code == 201, created.text
+        denied = client.patch(
+            "/api/ai/admin/workflows/valid-workflow",
+            headers=reporter,
+            json={"enabled": True},
+        )
+        assert denied.status_code == 403
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)

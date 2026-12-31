@@ -984,6 +984,78 @@ class AIAgentTaskCreateResponse(AIAgentTaskSummaryResponse):
 
 
 
+class AIAgentWorkflowNodeInput(BaseModel):
+    node_key: str = Field(min_length=2, max_length=40, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    agent_slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    task_type: Literal["draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"]
+    depends_on: list[str] = Field(default_factory=list, max_length=11)
+    requires_approval: bool = True
+
+
+class AIAgentWorkflowDefinitionCreate(BaseModel):
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    display_name: str = Field(min_length=2, max_length=180)
+    description: str = Field(min_length=10, max_length=1000)
+    nodes: list[AIAgentWorkflowNodeInput] = Field(min_length=1, max_length=12)
+    enabled: bool = False
+
+
+class AIAgentWorkflowDefinitionUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=180)
+    description: str | None = Field(default=None, min_length=10, max_length=1000)
+    nodes: list[AIAgentWorkflowNodeInput] | None = Field(default=None, min_length=1, max_length=12)
+    enabled: bool | None = None
+
+
+class AIAgentWorkflowDefinitionResponse(BaseModel):
+    id: str
+    slug: str
+    display_name: str
+    description: str
+    nodes: list[AIAgentWorkflowNodeInput]
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AIAgentWorkflowRunCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=30000)
+    idempotency_key: str = Field(min_length=16, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class AIAgentWorkflowNodeRunResponse(BaseModel):
+    id: str
+    node_key: str
+    agent_slug: str
+    task_type: str
+    depends_on: list[str]
+    requires_approval: bool
+    status: str
+    task_id: str | None
+    task_status: str | None = None
+    review_decision: str | None = None
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class AIAgentWorkflowRunResponse(BaseModel):
+    id: str
+    workflow_slug: str
+    workflow_name: str
+    requested_by_user_id: str
+    status: str
+    input_digest: str
+    idempotency_key: str
+    error_code: str | None
+    nodes: list[AIAgentWorkflowNodeRunResponse]
+    created_at: datetime
+    updated_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
 class NewsScheduleRequest(BaseModel):
     scheduled_publish_at: datetime = Field(
         description="Timezone-aware UTC or offset-aware date/time for publication"
