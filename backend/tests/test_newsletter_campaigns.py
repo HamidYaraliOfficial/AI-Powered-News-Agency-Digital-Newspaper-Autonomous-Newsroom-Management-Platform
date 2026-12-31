@@ -375,6 +375,10 @@ def test_ambiguous_smtp_delivery_is_quarantined_until_manager_confirms_outcome(m
         )
         assert resolved.status_code == 200, resolved.text
         assert resolved.json()["status"] == "pending"
+        with factory() as db:
+            reopened_campaign = db.get(NewsletterCampaign, campaign_id)
+            assert reopened_campaign is not None
+            assert reopened_campaign.status == "sending"
 
         # The second send is now allowed only because the manager explicitly confirmed non-delivery.
         assert run_once(factory, now=now + timedelta(minutes=3), batch_size=10) == 1
