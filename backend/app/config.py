@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     cookie_samesite: Literal["lax", "strict", "none"] = "strict"
     cookie_domain: str | None = None
     tip_pii_encryption_key: str = ""
+    redis_url: str | None = None
     cors_origins: str = "http://localhost:3000"
 
     @model_validator(mode="after")
@@ -38,6 +39,8 @@ class Settings(BaseSettings):
                 raise ValueError("Wildcard CORS origins are not allowed in production.")
             if not self.tip_pii_encryption_key:
                 raise ValueError("TIP_PII_ENCRYPTION_KEY is required in production.")
+            if not self.redis_url:
+                raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
         if self.tip_pii_encryption_key:
             try:
                 Fernet(self.tip_pii_encryption_key.encode("utf-8"))

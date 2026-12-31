@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models import NewsTip, User, utc_now
 from app.privacy import decrypt_private, encrypt_private
+from app.rate_limit import enforce_rate_limit
 from app.schemas import (
     NewsTipCreate,
     NewsTipCreatedResponse,
@@ -41,8 +42,10 @@ def _tracking_digest(tracking_code: str) -> str:
 @router.post("", response_model=NewsTipCreatedResponse, status_code=status.HTTP_201_CREATED)
 def submit_news_tip(
     payload: NewsTipCreate,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> NewsTipCreatedResponse:
+    enforce_rate_limit(request, "tips:create", limit=10, window_seconds=3600)
     if not payload.consent:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -90,8 +93,10 @@ def submit_news_tip(
 @router.get("/status/{tracking_code}", response_model=NewsTipStatusResponse)
 def get_tip_status(
     tracking_code: str,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> NewsTipStatusResponse:
+    enforce_rate_limit(request, "tips:status", limit=30, window_seconds=60)
     if not 32 <= len(tracking_code) <= 128:
         raise HTTPException(status_code=404, detail="Tracking record not found")
 

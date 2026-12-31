@@ -97,6 +97,7 @@ The initial state machine and its limitations are documented in docs/NEWS_WORKFL
 ## Security notes
 
 - Never commit .env, provider credentials, signing keys or production secrets.
+- Production requires REDIS_URL for distributed limits on public tip submission and tracking. If Redis is unavailable in production, those endpoints fail closed.
 - Keep TIP_PII_ENCRYPTION_KEY outside GitHub. It encrypts tip identity and content fields; losing or rotating it without a re-encryption plan makes those encrypted fields unreadable.
 - Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, and HTTPS before deployment.
 - The current implementation is a foundation, not a complete security certification. MFA, verified-email flows, password reset, distributed rate limiting, full RBAC, audit trails and production operational hardening remain open.
