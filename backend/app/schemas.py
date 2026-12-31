@@ -1742,3 +1742,18 @@ class EditorialPerformanceSnapshotListItem(BaseModel):
 class EditorialPerformanceSnapshotResponse(EditorialPerformanceSnapshotListItem):
     metrics: EditorialPerformanceSummary
 
+
+
+class EditorialPerformanceMetricDelta(BaseModel):
+    metric: str
+    baseline_value: float
+    comparison_value: float
+    absolute_change: float
+    percent_change: float | None
+
+
+class EditorialPerformanceSnapshotComparisonResponse(BaseModel):
+    baseline: EditorialPerformanceSnapshotListItem
+    comparison: EditorialPerformanceSnapshotListItem
+    metrics: list[EditorialPerformanceMetricDelta] = Field(default_factory=list)
+
