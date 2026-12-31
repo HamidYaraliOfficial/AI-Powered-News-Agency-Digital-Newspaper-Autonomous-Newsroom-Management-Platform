@@ -227,6 +227,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
 - [ ] 36.3 Extend archive/search to title, body, author, category, tag, date, content type and publication status, with suggestions, typo tolerance, pagination and sorting.
   - [x] Migration 0024 adds version-scoped content type and normalized editorial tags, preserving metadata across draft revisions and corrections.
   - [x] Public search filters by author ID, category, tag, content type, date/year/month and supports date/title/relevance sorting, pagination and autocomplete.
+  - [x] Add public reporter-slug filtering resolved only through active, publicly visible reporter profiles; update the public reader UI to select a reporter by display name instead of asking for a private UUID.
   - [x] Bounded typo suggestions are generated from recent published titles; public tag discovery only returns tags from the currently published version.
   - [x] Separate role-protected newsroom search supports internal publication/review statuses without exposing drafts through public endpoints.
   - [x] Public archive and internal newsroom search UIs are connected to their respective APIs.
