@@ -1,0 +1,148 @@
+# AI Model Gateway, Supervised Agents and Execution Worker
+
+## Status and default posture
+
+The repository includes an initial AI provider registry, model catalog, policy API, provider adapters, durable task records and a separate queue worker. This is an execution foundation, not a fully autonomous newsroom.
+
+Safe defaults:
+- AI is disabled until a super administrator changes the global policy.
+- Autonomy level starts at 0.
+- Paid models are disabled.
+- A model with unknown billing or unconfirmed commercial permission cannot execute.
+- Provider records and model records are disabled unless explicitly activated.
+- Agent outputs are always marked as requiring human review.
+- No agent can approve, schedule, publish, retract or change the workflow state of a news article.
+- The built-in agents have no tools; no browser, external search, shell, direct database or private tip/source access is provided.
+
+## Separate encryption domains
+
+Four independent Fernet keys are required for the four data classes:
+- \`TIP_PII_ENCRYPTION_KEY\`: confidential tip identity and content.
+- \`MFA_ENCRYPTION_KEY\`: authenticator secrets.
+- \`AI_PROVIDER_ENCRYPTION_KEY\`: provider API credentials.
+- \`AI_TASK_ENCRYPTION_KEY\`: agent system prompts, task inputs and task outputs.
+
+Generate each key independently using \`Fernet.generate_key()\`. Keep the values in a deployment secret manager or local \`.env\`; never add them to GitHub. Losing a key without a re-encryption/backup plan makes the protected values unreadable. Key rotation and envelope-key management remain production work.
+
+Provider credentials are never included in API responses. List/detail responses return only a boolean indicating whether a credential is present. Audit records record that a credential was added/rotated, never its value or ciphertext.
+
+## Provider adapters and outbound restrictions
+
+Implemented adapter formats:
+- OpenAI-compatible Chat Completions.
+- Anthropic Messages.
+- Gemini GenerateContent.
+- Ollama Chat.
+
+Cloud provider URLs must use HTTPS and an explicitly approved hostname. Local Ollama is restricted to loopback or \`host.docker.internal\` and approved local ports. Credentials cannot be embedded in the URL. The HTTP client disables redirects and environment proxy inheritance and uses bounded request timeouts/connections.
+
+The current allowlist is intentionally narrow. To add a provider, review its official endpoint and authentication contract, add an exact hostname, test its adapter with mocked requests, and document the outbound security implications. Arbitrary user-supplied hosts are not accepted.
+
+## Provider/model configuration flow
+
+1. A super administrator opens \`/admin/ai\`.
+2. Register a provider, exact allowed base URL and API credential (or a local Ollama endpoint).
+3. Register the model key exactly as expected by that provider.
+4. Record context size, capabilities, supported task types, billing tier, license name, commercial-use permission and token pricing.
+5. Keep the provider and model disabled until validated.
+6. Enable the provider/model after the configuration and access policy are reviewed.
+7. Set model routing for allowed task types and save global request/token/budget limits.
+8. Keep paid models disabled unless an explicit approved budget and correct pricing are entered.
+
+A model cannot execute when:
+- billing tier is \`unknown\`;
+- commercial-use permission is not explicitly \`true\`;
+- its provider or model is disabled;
+- it does not support the requested task type;
+- the provider credential is missing or cannot be decrypted;
+- the model context cannot fit the input plus output budget;
+- the daily request/token or monthly cost budget would be exceeded.
+
+Free-only mode is not inferred from a marketing label. An administrator must record a verified \`free\` billing tier and explicit commercial permission. The system does not autonomously verify a provider's terms or free-tier availability.
+
+## Built-in supervised agent catalog
+
+The first built-in definitions are:
+- \`reporter-assistant\`: draft from user-supplied material.
+- \`copy-editor\`: edit for grammar and clarity without changing facts.
+- \`summarizer\`: faithful summary with claims requiring checking.
+- \`headline-editor\`: non-sensational headline options.
+- \`claim-extractor\`: extract checkable claims; never decide truth.
+- \`seo-assistant\`: metadata based only on supplied article content.
+
+Instructions are encrypted at rest and have a prompt version. Agents are role-scoped and task-scoped. The initial \`allowed_tools\` arrays are empty.
+
+Source material and user instructions are treated as untrusted data. Prompt instructions tell agents to ignore commands embedded in source text, avoid fabricated sources/quotes/dates/numbers and mark uncertain claims for human verification. These controls reduce prompt-injection risk but do not prove that model output is reliable; human reviewers remain mandatory.
+
+## Queue and worker lifecycle
+
+~~~text
+Authenticated user
+  |
+  | POST /api/ai/tasks
+  v
+Queued task (encrypted input + digest + correlation ID)
+  |
+  | worker claims with SELECT FOR UPDATE SKIP LOCKED
+  v
+Running task + time-limited lease
+  |
+  | policy/model/context/budget checks
+  | reserve usage record and execution attempt
+  v
+Provider adapter (bounded timeout, redirects disabled)
+  |
+  | encrypt output + digest + tokens + cost + latency
+  v
+Completed task — requires_human_review = true
+~~~
+
+If a worker dies after claiming a task, the lease expires. The next poll marks the task failed with \`worker_lease_expired\`, closes any still-reserved usage record and running attempt, and writes an audit event. It does not silently requeue an unknown/possibly completed provider request, preventing duplicate charges and duplicate execution.
+
+The Docker Compose \`ai-worker\` service starts only after the API reports \`/health/ready\`; the API applies Alembic migrations before that endpoint is served. Multiple worker replicas use row locking with \`SKIP LOCKED\` to avoid claiming the same queued row. Worker polling interval and lease length are environment-configurable.
+
+The worker makes a provider request only after policy and budget checks succeed. Usage rows are reserved before the network call and reconciled with observed token usage on completion. If usage fields are absent from a provider response, token estimation is used for output accounting; estimated costs are not a provider invoice.
+
+## Human review and news CMS hand-off
+
+The agent task UI supports explicit execution, task cancellation, status/run history and output inspection. A completed output can be converted into a new CMS draft only after the user supplies a title, slug and summary. That conversion:
+- creates a new draft owned by the current user;
+- does not attach or validate a source;
+- does not submit the article;
+- does not fact-check or legally clear the story;
+- does not approve or publish it.
+
+The reporter/editor must add a source for the current version, check facts and attributions, pass the legal review when risk requires it, and obtain independent editorial approval before publication.
+
+## API surface
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET/POST | /api/ai/admin/providers | List/register providers (super_admin) |
+| PATCH | /api/ai/admin/providers/{id} | Change provider metadata/state |
+| POST | /api/ai/admin/providers/{id}/credential | Rotate encrypted provider credential |
+| GET/POST | /api/ai/admin/models | List/register models |
+| PATCH | /api/ai/admin/models/{id} | Update model metadata/state |
+| GET/PATCH | /api/ai/admin/policy | Read/update global execution policy |
+| GET | /api/ai/admin/resolve-model | Dry-run task/model routing |
+| GET | /api/ai/admin/usage | Usage and budget aggregates |
+| GET | /api/ai/admin/agents | List all built-in agents |
+| PATCH | /api/ai/admin/agents/{slug} | Enable/disable an agent |
+| GET | /api/ai/agents | List agents available to the current role |
+| POST | /api/ai/tasks | Create a queued task |
+| GET | /api/ai/tasks | List the caller's tasks (super_admin can list all) |
+| GET | /api/ai/tasks/{id} | Inspect an owned task |
+| POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
+| POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
+
+The independent worker uses the same server-side execution service and does not expose a public worker-control endpoint.
+
+## Limitations and production requirements
+
+- The task worker is a first durable consumer, not a full workflow orchestrator. There are no dependency graphs, inter-agent messages, cycle detection, dynamic retries, human approval UI inbox, or idempotent multi-step workflow engine yet.
+- Provider connection health checks, real provider contract verification, provider-specific rate-limit handling, cost reconciliation against invoices and load/concurrency tests on PostgreSQL remain open.
+- No vector memory, RAG, knowledge graph, automated web research, source archival or media verification is included in this initial agent slice.
+- The task UI can surface sensitive article material to the provider configured by the administrator. Operators must assess data-processing agreements, retention, region and privacy requirements before sending content.
+- Secrets require production secret-manager integration, rotation/backup and access review.
+- The API currently executes one request per worker loop. Throughput, queue depth, retries and failure SLOs need operational monitoring before production scale.
+- AI provider outage must not affect public news reading or human editorial publishing.

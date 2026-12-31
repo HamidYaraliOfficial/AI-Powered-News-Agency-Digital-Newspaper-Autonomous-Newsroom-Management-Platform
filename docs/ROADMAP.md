@@ -114,29 +114,35 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Implement notifications and internal newsroom messaging.
 
 ### Phase 7 — AI Model Gateway and governance
-- [ ] Implement provider adapters and encrypted provider credential storage.
-- [ ] Implement model registry, capability metadata and connection health checks.
-- [ ] Implement task-aware model routing and bounded failover.
-- [ ] Implement token/cost budgets, free-only policy and local-only mode.
-- [ ] Implement usage telemetry and reproducible model benchmarks.
+- [x] Implement encrypted provider credential storage and encrypted model registry.
+- [x] Add OpenAI-compatible, Anthropic, Gemini and Ollama adapter contracts with endpoint allowlists.
+- [x] Implement task-aware model routing and bounded fallback.
+- [x] Add daily request/token budgets, monthly cost guard, free-only and local-only policy checks.
+- [x] Add usage ledger and admin usage summary.
+- [x] Require explicit billing-tier and commercial-use permission before model execution.
+- [ ] Add provider connection health checks, real-provider contract verification and reproducible model benchmarks.
 - [ ] Verify provider terms, commercial permissions and current free-tier conditions before labelling any model free.
 
 ### Phase 8 — AI newsroom agents
-- [ ] Implement agent registry, versioned instructions, scoped memory and tool permissions.
-- [ ] Implement Research, Reporter, Section Editor and Copy Editor agents.
-- [ ] Implement Fact Checker, Legal Review and Chief Editor agents.
-- [ ] Implement SEO, Social, Multimedia and Comment Moderation agents.
-- [ ] Persist all inputs, outputs, evidence references, costs and execution states.
-- [ ] Test prompt-injection boundaries and data-isolation rules.
+- [x] Add versioned built-in agent registry, encrypted instructions and role/task scopes.
+- [x] Add Reporter Assistant, Copy Editor, Summarizer, Headline, Claim Extractor and SEO agents.
+- [x] Persist encrypted inputs/outputs, digests, attempts, token usage, costs and execution states.
+- [x] Keep each agent tool-less; no shell, browser, web search, source-secret or direct DB access.
+- [x] Add human-review-required state and manual draft-only hand-off to CMS.
+- [ ] Add scoped memory/RAG and evidence-retrieval agents with source integrity controls.
+- [ ] Implement multimedia, social, audience and comment-moderation agents.
+- [ ] Expand prompt-injection red-team tests and production privacy/data-isolation review.
 
 ### Phase 9 — Autonomous newsroom orchestration
-- [ ] Implement durable task queue and workflow orchestrator.
-- [ ] Implement agent-to-agent messages with correlation IDs and schema validation.
-- [ ] Implement retries, timeouts, idempotency, cycle detection and recovery.
-- [ ] Implement Human, AI and Hybrid newsroom modes.
-- [ ] Implement autonomy levels and approval gates.
-- [ ] Implement global and per-agent kill switches.
-- [ ] Keep publication disabled unless explicit policy and permissions permit it.
+- [x] Add durable AI task queue, execution attempts, worker service and expiring leases.
+- [x] Add correlation IDs, bounded provider timeouts, budget reservation and stale-lease failure recovery.
+- [x] Add global AI off switch, autonomy level 0–5 policy and per-agent enable/disable.
+- [x] Keep all AI output in human-review drafts; agents cannot approve or publish.
+- [ ] Implement agent-to-agent messages with schema validation and workflow dependency graphs.
+- [ ] Implement retries, idempotency keys, cycle detection and multi-step recovery.
+- [ ] Implement Human, AI and Hybrid newsroom modes with configurable human hand-off.
+- [ ] Add dedicated human review inbox for AI-generated drafts and evidence.
+- [ ] Complete production queue scaling, monitoring and PostgreSQL concurrency/load tests.
 
 ### Phase 10 — Security, quality, performance and resilience
 - [ ] Complete threat model and abuse cases, including IDOR, SSRF, XSS, CSRF and prompt injection.
@@ -158,9 +164,9 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, public news list/detail routes, a version-bound editorial workflow, independent human fact-check and risk-based legal review gates, role-specific reviewer queues/forms, encrypted public news-tip intake, Redis-backed rate limiting, and an initial audit feed. GitHub Actions checks migrations, backend tests, frontend type-checking and frontend production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, version-bound editorial approval, independent fact-check/legal-review gates, encrypted tips, Redis rate limiting, audit events, an encrypted AI provider/model registry, four provider adapter families, policy/budget enforcement, supervised agents and a separate leased task worker. CI checks Compose configuration, migrations, backend tests, frontend type-checking and production build.
 
-This is still not the complete requested newsroom. Full RBAC, staff invitations, stronger abuse controls, comprehensive audit coverage, automated/source archival verification, configurable workflows, assignments, media, reader services, AI Model Gateway, agents, autonomous orchestration, production hardening and end-to-end acceptance remain open.
+This is still not the complete requested newsroom. Full RBAC, staff invitations, broader audit coverage, source-page archival verification, configurable newsroom workflows, assignments, media, reader services, RAG/memory, multi-agent orchestration, production observability, key rotation and complete end-to-end/real-provider acceptance remain open.
 
 ## Change log
 
@@ -169,4 +175,5 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 | 2026-12-31 | Preserved the original 2,069-line Persian master prompt; added architecture and phased roadmap. |
 | 2026-12-31 | Added API/authentication foundation, rotating refresh sessions, Persian RTL frontend, CI and container setup. |
 | 2026-12-31 | Added Alembic identity/CMS migrations, interactive initial super-admin provisioning, news versions, sources and initial editorial approval/publishing flow. |
-| 2026-12-31 | Added TOTP MFA, one-time recovery codes, replay protection, account enrollment UI, fact-check and legal review gates, risk-aware publishing, independent reviewer queues and dashboard forms. |
+| 2026-12-31 | Added TOTP MFA, one-time recovery codes, replay protection, account enrollment UI, fact-check/legal review gates and risk-aware publication. |
+| 2026-12-31 | Added encrypted AI Gateway, model/provider policy, four adapter contracts, supervised agent tasks, durable queue worker, execution leases and draft-only CMS hand-off. |
