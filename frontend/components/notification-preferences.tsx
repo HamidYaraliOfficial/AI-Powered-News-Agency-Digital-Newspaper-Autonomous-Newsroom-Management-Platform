@@ -30,6 +30,7 @@ export function NotificationPreferencesPanel() {
         assignment_notifications: preferences.assignment_notifications,
         feedback_notifications: preferences.feedback_notifications,
         message_notifications: preferences.message_notifications,
+        breaking_news_notifications: preferences.breaking_news_notifications,
       });
       setPreferences(result);
       setMessage("ترجیحات اعلان ذخیره شد.");
@@ -55,6 +56,9 @@ export function NotificationPreferencesPanel() {
             <label><input type="checkbox" checked={preferences.message_notifications}
               onChange={(event) => setPreferences({ ...preferences, message_notifications: event.target.checked })} />
               اعلان پیام جدید در گفت‌وگوهای تحریریه</label>
+            <label><input type="checkbox" checked={preferences.breaking_news_notifications}
+              onChange={(event) => setPreferences({ ...preferences, breaking_news_notifications: event.target.checked })} />
+              اعلان ثبت و تغییر اخبار فوری</label>
           </div>
           <button type="button" className="newsroom-primary-button" disabled={busy} onClick={() => void save()}>
             {busy ? "در حال ذخیره..." : "ذخیرهٔ ترجیحات"}
