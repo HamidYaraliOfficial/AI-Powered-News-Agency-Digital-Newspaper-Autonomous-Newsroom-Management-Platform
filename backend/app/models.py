@@ -93,33 +93,6 @@ class ReporterProfile(Base):
     user: Mapped["User"] = relationship()
 
 
-class ReporterProfile(Base):
-    __tablename__ = "reporter_profiles"
-    __table_args__ = (
-        UniqueConstraint("user_id", name="uq_reporter_profiles_user_id"),
-        UniqueConstraint("slug", name="uq_reporter_profiles_slug"),
-        Index("ix_reporter_profiles_public_slug", "is_public", "slug"),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    slug: Mapped[str] = mapped_column(String(160), nullable=False)
-    display_name: Mapped[str] = mapped_column(String(180), nullable=False)
-    job_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    expertise: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
-    biography: Mapped[str | None] = mapped_column(Text, nullable=True)
-    image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
-    )
-
-    user: Mapped["User"] = relationship()
-
-
 class Role(Base):
     __tablename__ = "roles"
 
