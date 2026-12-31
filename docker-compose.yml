@@ -203,3 +203,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  media_storage:
+  clamav_data:

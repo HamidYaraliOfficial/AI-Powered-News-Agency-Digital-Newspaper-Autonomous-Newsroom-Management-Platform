@@ -69,3 +69,10 @@ The security workflows are gates, not a substitute for threat modelling, manual 
 - Add DAST (OWASP ZAP), upload abuse, SSRF, IDOR/BOLA, rate-limit and prompt-injection test suites.
 - Integrate a production secret manager and document independent key rotation.
 - Complete security monitoring, incident response, backup restoration and a third-party penetration test.
+
+
+## Temporary dependency risk exception
+
+- `Pillow==13.0.0` is currently flagged for `CVE-2026-137940`. The advisory describes an integer-overflow crash in ImageMath integer division/modulo for a mode-I TIFF image; the direct-upload endpoint rejects TIFF at the signature/extension allow-list and does not import or call Pillow ImageMath. The security workflow ignores this one advisory only, with the exact exception recorded in code.
+- Upstream has indicated the fix is planned for Pillow 13.1.0, but that release is not available as of December 31, 2026. Re-check the upstream release and remove this exception as soon as the patched version is published. This is a known, accepted temporary dependency risk, not a claim that the CVE is fixed.
+- `python-multipart` is pinned to 0.0.37 to address the 2026 advisories detected against 0.0.20.

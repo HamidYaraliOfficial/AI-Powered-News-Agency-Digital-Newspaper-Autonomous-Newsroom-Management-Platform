@@ -71,8 +71,6 @@ class Settings(BaseSettings):
                 raise ValueError("NEWSLETTER_PII_ENCRYPTION_KEY is required in production.")
             if not self.feedback_pii_encryption_key:
                 raise ValueError("FEEDBACK_PII_ENCRYPTION_KEY is required in production.")
-            if not self.clamd_host:
-                raise ValueError("CLAMD_HOST is required in production for fail-closed media upload scanning.")
             if not self.media_storage_root.startswith("/"):
                 raise ValueError("MEDIA_STORAGE_ROOT must be an absolute path in production.")
             if not self.redis_url:

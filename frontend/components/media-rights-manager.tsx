@@ -8,6 +8,7 @@ import {
   MediaRightsStatus,
   MediaUsage,
   createMediaAsset,
+  uploadMediaAsset,
   deactivateMediaAsset,
   getMediaAssets,
   reviewMediaAsset,
@@ -95,8 +96,20 @@ export function MediaRightsManager() {
     const form = new FormData(event.currentTarget);
     const articleSlug = String(form.get("article_slug") ?? "").trim();
     const versionText = String(form.get("version_number") ?? "").trim();
+    const candidate = form.get("file");
+    const file = candidate instanceof File && candidate.size > 0 ? candidate : null;
+    const storageUrl = String(form.get("storage_url") ?? "").trim();
+
+    if (Boolean(file) === Boolean(storageUrl)) {
+      setError("یک فایل محلی یا یک URL امن HTTPS انتخاب کنید؛ هر دو یا هیچ‌کدام پذیرفته نیست.");
+      return;
+    }
     if (articleSlug && (!versionText || !Number.isInteger(Number(versionText)) || Number(versionText) < 1)) {
       setError("برای اتصال دارایی به خبر، شمارهٔ نسخهٔ معتبر نیز لازم است.");
+      return;
+    }
+    if (file && !["image", "illustration", "infographic", "video", "audio"].includes(String(form.get("media_type")))) {
+      setError("آپلود مستقیم برای تصویر، ویدئو یا صوت پشتیبانی می‌شود. برای سند، از منبع امن و کنترل‌شده استفاده کنید.");
       return;
     }
     if (!permittedUses.length) {
@@ -108,26 +121,57 @@ export function MediaRightsManager() {
     setError("");
     setNotice("");
     try {
-      const result = await createMediaAsset({
+      const common = {
         title: String(form.get("title") ?? "").trim(),
         media_type: String(form.get("media_type") ?? "image") as MediaAssetAdmin["media_type"],
-        storage_url: String(form.get("storage_url") ?? "").trim(),
-        origin_url: String(form.get("origin_url") ?? "").trim() || null,
         creator_name: String(form.get("creator_name") ?? "").trim(),
         rights_holder: String(form.get("rights_holder") ?? "").trim(),
         license_code: String(form.get("license_code") ?? "unknown") as MediaLicenseCode,
-        license_url: String(form.get("license_url") ?? "").trim() || null,
         permitted_uses: permittedUses,
-        publication_restrictions: String(form.get("publication_restrictions") ?? "").trim() || null,
-        required_attribution: String(form.get("required_attribution") ?? "").trim() || null,
-        evidence_url: String(form.get("evidence_url") ?? "").trim() || null,
-        article_slug: articleSlug || null,
-        version_number: articleSlug ? Number(versionText) : null,
-        usage_context: String(form.get("usage_context") ?? "web") as MediaUsage,
-        alt_text: String(form.get("alt_text") ?? "").trim() || null,
-        caption: String(form.get("caption") ?? "").trim() || null,
-      });
-      setNotice("دارایی ثبت شد و تا زمان بررسی مستقل حقوق در وضعیت «در انتظار» باقی می‌ماند.");
+        publication_restrictions: String(form.get("publication_restrictions") ?? "").trim(),
+        required_attribution: String(form.get("required_attribution") ?? "").trim(),
+        article_slug: articleSlug,
+        version_number: articleSlug ? String(Number(versionText)) : "",
+        usage_context: String(form.get("usage_context") ?? "web"),
+        alt_text: String(form.get("alt_text") ?? "").trim(),
+        caption: String(form.get("caption") ?? "").trim(),
+      };
+
+      let result: MediaAssetAdmin;
+      if (file) {
+        const multipart = new FormData();
+        multipart.append("file", file);
+        for (const [key, value] of Object.entries(common)) {
+          if (key === "permitted_uses") {
+            (value as MediaUsage[]).forEach((usage) => multipart.append("permitted_uses", usage));
+          } else if (typeof value === "string" && value !== "") {
+            multipart.append(key, value);
+          }
+        }
+        for (const key of ["origin_url", "license_url", "evidence_url"] as const) {
+          const value = String(form.get(key) ?? "").trim();
+          if (value) multipart.append(key, value);
+        }
+        result = await uploadMediaAsset(multipart);
+      } else {
+        result = await createMediaAsset({
+          ...common,
+          storage_url: storageUrl,
+          origin_url: String(form.get("origin_url") ?? "").trim() || null,
+          license_url: String(form.get("license_url") ?? "").trim() || null,
+          evidence_url: String(form.get("evidence_url") ?? "").trim() || null,
+          article_slug: articleSlug || null,
+          version_number: articleSlug ? Number(versionText) : null,
+          usage_context: String(form.get("usage_context") ?? "web") as MediaUsage,
+          alt_text: common.alt_text || null,
+          caption: common.caption || null,
+          publication_restrictions: common.publication_restrictions || null,
+          required_attribution: common.required_attribution || null,
+        });
+      }
+      setNotice(file
+        ? "فایل با موفقیت اسکن شد و در قرنطینهٔ خصوصی به‌صورت امن ذخیره شد؛ برای انتشار هنوز تأیید مستقل حقوق لازم است."
+        : "دارایی ثبت شد و تا زمان بررسی مستقل حقوق در وضعیت «در انتظار» باقی می‌ماند.");
       setSelectedId(result.id);
       setPermittedUses(["web"]);
       event.currentTarget.reset();
@@ -201,7 +245,12 @@ export function MediaRightsManager() {
                 <option value="document">سند</option><option value="other">سایر</option>
               </select>
             </label>
-            <label>آدرس فایل HTTPS<input name="storage_url" type="url" required dir="ltr" placeholder="https://cdn.example.com/media.jpg" /></label>
+            <label>آپلود فایل (JPEG / PNG / WebP / MP4 / MP3 / WAV، حداکثر ۲۰ مگابایت)
+              <input name="file" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mp3,.wav,image/jpeg,image/png,image/webp,video/mp4,audio/mpeg,audio/wav" />
+            </label>
+            <label>یا آدرس فایل HTTPS (برای منبع/مخزن خارجی)
+              <input name="storage_url" type="url" dir="ltr" placeholder="https://cdn.example.com/media.jpg" />
+            </label>
             <label>آدرس منبع اصلی<input name="origin_url" type="url" dir="ltr" placeholder="https://source.example.com" /></label>
             <label>نام خالق / عکاس<input name="creator_name" required minLength={2} maxLength={180} /></label>
             <label>صاحب حق نشر<input name="rights_holder" required minLength={2} maxLength={180} /></label>
@@ -233,7 +282,7 @@ export function MediaRightsManager() {
               </label>
             ))}
           </fieldset>
-          <p className="tip-privacy-note">فقط URLهای HTTPS پذیرفته می‌شوند و سرور برای اعتبارسنجی، URL کاربر را واکشی نمی‌کند. وضعیت اولیه همیشه «در انتظار بررسی» است.</p>
+          <p className="tip-privacy-note">آپلود مستقیم فقط فرمت‌های مجاز را می‌پذیرد، فایل تصویر را بدون metadata بازکدگذاری می‌کند و پیش از ذخیره نهایی با ClamAV اسکن می‌کند. در صورت عدم دسترسی اسکنر، آپلود متوقف می‌شود. فایل‌ها خارج از web root نگهداری می‌شوند و تا تأیید مستقل حقوق و انتشار خبر قابل دریافت عمومی نیستند. URL خارجی هم فقط HTTPS است و سرور آن را واکشی نمی‌کند.</p>
           <button className="newsroom-primary-button" type="submit" disabled={busy}>{busy ? "در حال ثبت..." : "ثبت دارایی و ارسال برای بررسی"}</button>
         </form>
       </section>
@@ -270,6 +319,10 @@ export function MediaRightsManager() {
           <div className="media-rights-detail">
             <p><strong>خالق:</strong> {selected.creator_name} · <strong>صاحب حق:</strong> {selected.rights_holder}</p>
             <p><strong>مجوز:</strong> {LICENSES.find((item) => item.value === selected.license_code)?.label ?? selected.license_code}</p>
+            <p><strong>منبع فایل:</strong> {selected.upload_source === "uploaded" ? "آپلود داخلی" : "URL خارجی"} · <strong>اسکن:</strong> {selected.scan_status}</p>
+            {selected.detected_mime_type && <p><strong>MIME تشخیص‌داده‌شده:</strong> {selected.detected_mime_type} · <strong>حجم:</strong> {selected.file_size_bytes?.toLocaleString("fa-IR")} بایت</p>}
+            {selected.sha256_digest && <p><strong>SHA-256:</strong> <code dir="ltr">{selected.sha256_digest}</code></p>}
+
             <p><strong>کاربردهای مجاز:</strong> {selected.permitted_uses.map((use) => USAGES.find((item) => item.value === use)?.label ?? use).join("، ") || "ثبت نشده"}</p>
             <p><strong>مدرک:</strong> {selected.evidence_url ? <a href={selected.evidence_url} target="_blank" rel="noopener noreferrer">مشاهدهٔ مدرک</a> : "ثبت نشده"}</p>
             <p><strong>انقضا:</strong> {date(selected.rights_expires_at)}</p>

@@ -152,6 +152,15 @@ export type MediaAssetAdmin = {
   media_type: MediaType;
   storage_url: string;
   origin_url: string | null;
+  upload_source: "external" | "uploaded";
+  storage_key: string | null;
+  original_filename: string | null;
+  detected_mime_type: string | null;
+  sha256_digest: string | null;
+  file_size_bytes: number | null;
+  scan_status: "not_applicable" | "clean" | "infected" | "failed";
+  scan_engine: string | null;
+  scanned_at: string | null;
   creator_name: string;
   rights_holder: string;
   license_code: MediaLicenseCode;
@@ -208,6 +217,24 @@ export async function getMediaAssets(statusFilter?: MediaRightsStatus): Promise<
 export async function createMediaAsset(payload: MediaAssetCreateInput): Promise<MediaAssetAdmin> {
   await refreshAccessToken();
   return request<MediaAssetAdmin>("/api/media-assets", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function uploadMediaAsset(payload: FormData): Promise<MediaAssetAdmin> {
+  await refreshAccessToken();
+  const headers = new Headers();
+  if (accessToken) headers.set("Authorization", "Bearer " + accessToken);
+  const response = await fetch(API_BASE + "/api/media-assets/upload", {
+    method: "POST",
+    headers,
+    body: payload,
+    credentials: "include",
+  });
+  return parseResponse<MediaAssetAdmin>(response);
+}
+
+export function publicMediaUrl(value: string): string {
+  if (/^https?:\\/\\//i.test(value)) return value;
+  return API_BASE.replace(/\/$/, "") + (value.startsWith("/") ? value : "/" + value);
 }
 
 export async function reviewMediaAsset(id: string, payload: MediaRightsReviewInput): Promise<MediaAssetAdmin> {

@@ -206,3 +206,14 @@ A newly created profile is private. Only an active account with a journalist rol
 - Reports editorial publication flow, reporter throughput, category activity, assignment performance and AI task/provider usage.
 - Department reporting currently uses category as a section proxy because no standalone department entity exists.
 - Metrics are operational indicators, not a validated content-quality score. See `docs/EDITORIAL_PERFORMANCE.md` for definitions and caveats.
+
+
+## Secure binary media upload
+
+- Direct upload: `POST /api/media-assets/upload` (requires `media.manage`).
+- Supported files: JPEG, PNG, WebP, MP4, MP3 and WAV; default per-file limit: 20 MiB.
+- Uploads are stored outside the web root, assigned random object keys, hashed with SHA-256 and scanned using ClamAV. Scanner failure blocks upload.
+- Public file delivery: `GET /api/media-assets/{id}/content`; it returns data only for a clean, active asset with cleared, current rights and an attachment to the article's current published version.
+- Docker Compose starts ClamAV on the private service network. Configure `CLAMD_HOST`, `MEDIA_STORAGE_ROOT`, `MEDIA_UPLOAD_MAX_BYTES` and `CLAMD_TIMEOUT_SECONDS` through the deployment environment.
+- Direct PDF, SVG, office-document and archive uploads are intentionally unsupported until a separate CDR/security review exists. External URLs are never fetched server-side.
+- See [docs/MEDIA_UPLOAD_SECURITY.md](docs/MEDIA_UPLOAD_SECURITY.md) and [docs/SECURITY_BASELINE.md](docs/SECURITY_BASELINE.md).

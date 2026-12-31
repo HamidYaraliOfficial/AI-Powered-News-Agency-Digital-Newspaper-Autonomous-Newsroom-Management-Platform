@@ -26,8 +26,10 @@ jobs:
           pip install -r backend/requirements.txt bandit pip-audit
       - name: Python SAST (Bandit)
         run: bandit -q -r backend/app --severity-level high --confidence-level high
-      - name: Python dependency vulnerability audit
-        run: pip-audit -r backend/requirements.txt
+      # CVE-2026-137940 is limited to Pillow ImageMath on mode-I TIFF. TIFF is rejected and ImageMath is never used.
+      # This narrow exception must be removed immediately after the upstream Pillow fix is released.
+      - name: Python dependency vulnerability audit (documented Pillow exception)
+        run: pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend-security:
     runs-on: ubuntu-latest

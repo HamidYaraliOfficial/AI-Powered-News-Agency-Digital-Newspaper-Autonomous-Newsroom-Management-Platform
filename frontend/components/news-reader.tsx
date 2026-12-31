@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { publicMediaUrl } from "@/lib/api";
+import { publicMediaUrl } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
 import { getServerPublicNotice, getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
@@ -114,13 +116,13 @@ export async function NewsReader({ slug }: { slug: string }) {
             {article.media_assets.map((media) => (
               <figure key={media.id}>
                 {media.media_type === "image" || media.media_type === "illustration" || media.media_type === "infographic" ? (
-                  <img src={media.media_url} alt={media.alt_text ?? media.title} loading="lazy" />
+                  <img src={publicMediaUrl(media.media_url)} alt={media.alt_text ?? media.title} loading="lazy" />
                 ) : media.media_type === "video" ? (
-                  <video controls preload="metadata" src={media.media_url}>{media.title}</video>
+                  <video controls preload="metadata" src={publicMediaUrl(media.media_url)}>{media.title}</video>
                 ) : media.media_type === "audio" ? (
-                  <audio controls preload="metadata" src={media.media_url}>{media.title}</audio>
+                  <audio controls preload="metadata" src={publicMediaUrl(media.media_url)}>{media.title}</audio>
                 ) : (
-                  <a href={media.media_url} rel="noopener noreferrer" target="_blank">{media.title}</a>
+                  <a href={publicMediaUrl(media.media_url)} rel="noopener noreferrer" target="_blank">{media.title}</a>
                 )}
                 {(media.caption || media.attribution) && (
                   <figcaption>
