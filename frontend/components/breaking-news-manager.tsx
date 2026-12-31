@@ -235,6 +235,7 @@ export function BreakingNewsManager() {
                     {PRIORITIES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                   <button type="button" className="session-revoke-button" disabled={busy || !item.is_active} onClick={() => void removeItem(item)}>غیرفعال‌سازی</button>
+                  <a className="session-revoke-button" href={"/newsroom/assignments?article_slug=" + encodeURIComponent(item.article_slug)}>ارجاع سریع به خبرنگار</a>
                   <button
                     type="button"
                     className="session-revoke-button"
