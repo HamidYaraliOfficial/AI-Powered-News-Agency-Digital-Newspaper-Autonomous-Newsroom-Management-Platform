@@ -948,7 +948,10 @@ export function NewsroomDashboard() {
               {approved.map((item) => (
                 <article className="newsroom-review-item" key={item.id}>
                   <div><span className="newsroom-status status-approved">تأییدشده</span><h3>{item.title}</h3><p>{item.summary}</p><small>نسخهٔ قابل انتشار: {item.current_version_number}</small></div>
-                  <button className="newsroom-primary-button" disabled={busy} onClick={() => publish(item.id)}>انتشار نسخهٔ تأییدشده</button>
+                  <div className="newsroom-actions">
+                    <button type="button" disabled={busy} onClick={() => showEditorialDetail(item.id)}>پرونده و زمان‌بندی</button>
+                    <button className="newsroom-primary-button" disabled={busy} onClick={() => publish(item.id)}>انتشار فوری</button>
+                  </div>
                 </article>
               ))}
             </div>
