@@ -1,6 +1,5 @@
 import { LatestNews } from "@/components/latest-news";
-
-const sections = ["سیاست", "اقتصاد", "جهان", "فناوری", "فرهنگ", "جامعه", "ورزش"];
+import { CategoryNavigation } from "@/components/category-navigation";
 
 const stories = [
   { category: "ویژه‌نامه", title: "روایت داده‌ها؛ وقتی گزارش‌گری از عددها آغاز می‌شود", summary: "نمونه‌ای نمایشی از قالب گزارش بلند و روایت تحریریه‌ای؛ محتوای این صفحه خبر واقعی نیست." },
@@ -19,14 +18,7 @@ export default function HomePage() {
         <div className="masthead-meta"><span>خبر، زمینه، شواهد</span><span>نسخهٔ فارسی · راست‌چین</span></div>
         <a className="brand" href="/" aria-label="صفحه اصلی">دیدبان<span>.</span></a>
         <p className="brand-subtitle">روزنامهٔ دیجیتال و تحریریهٔ هوشمند</p>
-        <nav className="section-nav" aria-label="دسته‌بندی‌ها">
-          {sections.map((section) => <a href="#" key={section}>{section}</a>)}
-          <a className="account-link" href="/search">جست‌وجوی خبرها</a>
-          <a className="account-link" href="/archive">آرشیو</a>
-          <a className="account-link" href="/login">ورود / عضویت</a>
-          <a className="account-link" href="/newsroom">میز تحریریه</a>
-          <a className="account-link" href="/submit-tip">ارسال سوژه</a>
-        </nav>
+        <CategoryNavigation />
       </header>
       <div className="breaking-line">
         <strong>در حال توسعه</strong>
