@@ -479,7 +479,7 @@ def _public_search_conditions():
 
 
 def _search_term_suggestions(db: Session, query_text: str) -> list[str]:
-    tokens = re.findall(r"[\\w-]{4,}", query_text.casefold())
+    tokens = re.findall(r"[\w-]{4,}", query_text.casefold())
     if not tokens:
         return []
     recent_titles = db.scalars(
@@ -500,7 +500,7 @@ def _search_term_suggestions(db: Session, query_text: str) -> list[str]:
     ).all()
     vocabulary: set[str] = set()
     for title in recent_titles:
-        vocabulary.update(token.casefold() for token in re.findall(r"[\\w-]{4,}", title))
+        vocabulary.update(token.casefold() for token in re.findall(r"[\w-]{4,}", title))
     suggestions: list[str] = []
     corrected_tokens = list(tokens)
     changed = False
