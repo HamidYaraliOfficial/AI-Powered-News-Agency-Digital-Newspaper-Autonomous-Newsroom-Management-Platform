@@ -1837,13 +1837,14 @@ export type NewsletterCampaign = {
   campaign_type: "daily_digest" | "selected_stories" | "custom";
   cadence: "once" | "daily";
   article_slugs: string[];
-  status: "draft" | "scheduled" | "sending" | "sent" | "failed" | "cancelled";
+  status: "draft" | "scheduled" | "sending" | "sent" | "failed" | "needs_review" | "cancelled";
   scheduled_at: string | null;
   next_run_at: string | null;
   last_sent_at: string | null;
   recipient_count: number;
   sent_count: number;
   failed_count: number;
+  delivery_unknown_count: number;
   created_at: string;
 };
 
@@ -1882,6 +1883,48 @@ export async function cancelNewsletterCampaign(id: string): Promise<NewsletterCa
   return request<NewsletterCampaign>(
     "/api/newsletter/campaigns/" + encodeURIComponent(id) + "/cancel",
     { method: "POST" },
+  );
+}
+
+export type NewsletterCampaignDelivery = {
+  id: string;
+  subscription_id: string;
+  period_key: string;
+  status: "pending" | "sending" | "sent" | "failed" | "delivery_unknown";
+  attempt_count: number;
+  next_attempt_at: string | null;
+  lease_until: string | null;
+  sent_at: string | null;
+  last_error_code: string | null;
+  updated_at: string;
+};
+
+export async function getNewsletterCampaignDeliveries(
+  campaignId: string,
+  limit = 100,
+  offset = 0,
+): Promise<NewsletterCampaignDelivery[]> {
+  await refreshAccessToken();
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return request<NewsletterCampaignDelivery[]>(
+    "/api/newsletter/campaigns/" + encodeURIComponent(campaignId) + "/deliveries?" + params.toString(),
+  );
+}
+
+export async function resolveNewsletterCampaignDelivery(
+  campaignId: string,
+  deliveryId: string,
+  decision: "mark_sent" | "confirm_not_sent_retry",
+  reason: string,
+): Promise<NewsletterCampaignDelivery> {
+  await refreshAccessToken();
+  return request<NewsletterCampaignDelivery>(
+    "/api/newsletter/campaigns/" + encodeURIComponent(campaignId) +
+      "/deliveries/" + encodeURIComponent(deliveryId) + "/resolve",
+    {
+      method: "POST",
+      body: JSON.stringify({ decision, reason }),
+    },
   );
 }
 
