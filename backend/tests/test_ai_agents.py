@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -7,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.ai_adapters import ChatCompletion, AIProviderExecutionError
 from app.ai_security import decrypt_ai_task_data
+from app.ai_worker import run_one_task
 from app.config import settings
 from app.database import get_db
 from app.main import app
@@ -21,6 +23,7 @@ from app.models import (
     Base,
     NewsArticle,
     User,
+    utc_now,
 )
 
 
@@ -389,6 +392,137 @@ def test_model_with_unknown_billing_or_unconfirmed_commercial_license_is_blocked
             },
         )
         assert selected.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_separate_worker_consumes_queue_without_user_http_request(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "worker-admin@example.com", "a-very-long-worker-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "worker-reporter@example.com", "a-very-long-worker-reporter-password", "reporter"
+        )
+        configure_gateway(client, factory, admin)
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A worker-only synthetic report for the queue consumption test.",
+            },
+        )
+        assert created.status_code == 201
+        task_id = created.json()["id"]
+
+        async def fake_complete(provider, model, **kwargs):
+            return ChatCompletion(
+                content="Worker-generated draft; human review required.",
+                input_tokens=42,
+                output_tokens=18,
+            )
+
+        monkeypatch.setattr("app.ai_tasks.complete_chat", fake_complete)
+        assert run_one_task(factory) is True
+
+        with factory() as db:
+            task = db.get(AIAgentTask, task_id)
+            assert task is not None
+            assert task.status == "completed"
+            assert task.requires_human_review is True
+            assert task.lease_expires_at is None
+            assert task.output_ciphertext is not None
+
+        # No queued task remains for the same worker poll.
+        assert run_one_task(factory) is False
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_worker_marks_expired_execution_lease_failed_and_closes_reservations(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_provider_encryption_key", TEST_FERNET_KEY)
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        admin = create_user(
+            client, factory,
+            "lease-admin@example.com", "a-very-long-lease-admin-password", "super_admin"
+        )
+        reporter = create_user(
+            client, factory,
+            "lease-reporter@example.com", "a-very-long-lease-reporter-password", "reporter"
+        )
+        provider_id, model_id = configure_gateway(client, factory, admin)
+        created = client.post(
+            "/api/ai/tasks",
+            headers=reporter,
+            json={
+                "agent_slug": "reporter-assistant",
+                "task_type": "draft",
+                "content": "A synthetic article held by an expired worker lease.",
+            },
+        )
+        assert created.status_code == 201
+        task_id = created.json()["id"]
+
+        with factory() as db:
+            task = db.get(AIAgentTask, task_id)
+            assert task is not None
+            task.status = "running"
+            task.attempts = 1
+            task.lease_expires_at = utc_now() - timedelta(minutes=1)
+            db.add(
+                AIUsageRecord(
+                    request_id=task.correlation_id,
+                    actor_user_id=task.requested_by_user_id,
+                    provider_id=provider_id,
+                    model_id=model_id,
+                    task_type="draft",
+                    status="reserved",
+                    input_tokens=40,
+                    output_tokens=100,
+                    estimated_cost_usd=Decimal("0"),
+                )
+            )
+            db.add(
+                AIAgentRun(
+                    task_id=task.id,
+                    attempt_number=1,
+                    provider_id=provider_id,
+                    model_id=model_id,
+                    status="running",
+                    input_tokens=40,
+                    output_tokens=0,
+                )
+            )
+            db.commit()
+
+        assert run_one_task(factory) is True
+        with factory() as db:
+            task = db.get(AIAgentTask, task_id)
+            usage = db.scalar(
+                select(AIUsageRecord).where(AIUsageRecord.request_id == task.correlation_id)
+            )
+            run = db.scalar(select(AIAgentRun).where(AIAgentRun.task_id == task_id))
+            assert task.status == "failed"
+            assert task.error_code == "worker_lease_expired"
+            assert task.lease_expires_at is None
+            assert usage is not None and usage.status == "failed"
+            assert usage.error_code == "worker_lease_expired"
+            assert run is not None and run.status == "failed"
+            assert run.error_code == "worker_lease_expired"
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
