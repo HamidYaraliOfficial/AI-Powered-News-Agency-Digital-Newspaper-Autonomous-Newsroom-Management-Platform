@@ -304,7 +304,7 @@ def test_correction_keeps_old_public_version_until_new_version_passes_all_gates(
                 .order_by(NewsLifecycleEvent.created_at)
             ).all()
             assert [event.event_type for event in events] == [
-                "correction_started", "correction_published"
+                "published", "correction_started", "correction_published"
             ]
     finally:
         app.dependency_overrides.clear()
@@ -348,7 +348,7 @@ def test_unpublish_and_retract_remove_public_visibility_and_keep_audit_history()
                 .where(NewsLifecycleEvent.article_id == article_id)
                 .order_by(NewsLifecycleEvent.created_at)
             ).all()
-            assert [event.event_type for event in events] == ["unpublished", "retracted"]
+            assert [event.event_type for event in events] == ["published", "unpublished", "retracted"]
             assert db.get(NewsArticle, article_id).published_version_number == 1
     finally:
         app.dependency_overrides.clear()
