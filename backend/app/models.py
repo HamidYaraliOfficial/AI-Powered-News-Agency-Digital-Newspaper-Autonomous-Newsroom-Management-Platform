@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, JSON, String, Text, UniqueConstraint,
+    Index, JSON, Numeric, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -347,4 +347,103 @@ class NewsLegalReview(Base):
     decision: Mapped[str] = mapped_column(String(32), nullable=False)
     areas_reviewed: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+
+class AIProvider(Base):
+    __tablename__ = "ai_providers"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_type IN ('openai_compatible', 'anthropic', 'gemini', 'ollama')",
+            name="ck_ai_provider_type",
+        ),
+        UniqueConstraint("slug", name="uq_ai_provider_slug"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    credential_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    models: Mapped[list["AIModel"]] = relationship(back_populates="provider", cascade="all, delete-orphan")
+
+
+class AIModel(Base):
+    __tablename__ = "ai_models"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "model_key", name="uq_ai_model_provider_key"),
+        CheckConstraint(
+            "billing_tier IN ('free', 'paid', 'unknown')",
+            name="ck_ai_model_billing_tier",
+        ),
+        CheckConstraint("max_context_tokens > 0", name="ck_ai_model_context_tokens"),
+        CheckConstraint("input_cost_per_million IS NULL OR input_cost_per_million >= 0", name="ck_ai_model_input_cost"),
+        CheckConstraint("output_cost_per_million IS NULL OR output_cost_per_million >= 0", name="ck_ai_model_output_cost"),
+        Index("ix_ai_models_provider_enabled", "provider_id", "enabled"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    provider_id: Mapped[str] = mapped_column(ForeignKey("ai_providers.id", ondelete="CASCADE"), nullable=False)
+    model_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    max_context_tokens: Mapped[int] = mapped_column(default=8192, nullable=False)
+    capabilities: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    supported_tasks: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    billing_tier: Mapped[str] = mapped_column(String(16), default="unknown", nullable=False)
+    license_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    commercial_use_allowed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    input_cost_per_million: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    output_cost_per_million: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    provider: Mapped["AIProvider"] = relationship(back_populates="models")
+
+
+class AIGatewayPolicy(Base):
+    __tablename__ = "ai_gateway_policies"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    autonomy_level: Mapped[int] = mapped_column(default=0, nullable=False)
+    allow_paid_models: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    daily_request_limit: Mapped[int] = mapped_column(default=500, nullable=False)
+    daily_token_limit: Mapped[int] = mapped_column(default=1000000, nullable=False)
+    monthly_budget_usd: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    max_output_tokens: Mapped[int] = mapped_column(default=4096, nullable=False)
+    default_model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
+    fallback_model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
+    task_routes: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, nullable=False)
+    updated_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class AIUsageRecord(Base):
+    __tablename__ = "ai_usage_records"
+    __table_args__ = (
+        CheckConstraint("input_tokens >= 0 AND output_tokens >= 0", name="ck_ai_usage_tokens"),
+        Index("ix_ai_usage_created_status", "created_at", "status"),
+        Index("ix_ai_usage_task_created", "task_type", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    request_id: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    provider_id: Mapped[str | None] = mapped_column(ForeignKey("ai_providers.id", ondelete="SET NULL"), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
+    task_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(default=0, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(default=0, nullable=False)
+    estimated_cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
