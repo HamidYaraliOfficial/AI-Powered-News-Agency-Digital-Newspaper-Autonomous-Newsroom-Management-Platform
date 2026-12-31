@@ -63,11 +63,12 @@ def setup_client():
         for role_slug, permission_slugs in mapping.items():
             for permission_slug in permission_slugs:
                 db.add(RolePermission(
-                    role_id=roles[role_slug].id,
+                    role_id=roles[role_slug],
                     permission_id=permissions[permission_slug].id,
                 ))
         db.commit()
-    return client, engine, factory, roles
+        role_ids = {role.slug: role.id for role in role_rows}
+    return client, engine, factory, role_ids
 
 
 def create_user(client, factory, roles, email, role_slug):
