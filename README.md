@@ -23,9 +23,9 @@ Requirements: Python 3.12+, Node.js 20+, Docker Compose (recommended).
 
 ~~~bash
 cp .env.example .env
-# Generate two independent Fernet keys; do not reuse one key for both purposes.
-python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('MFA_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
-# Store the generated values in .env.
+# Generate four independent Fernet keys. Store each value in .env and never reuse keys.
+python -c "from cryptography.fernet import Fernet; print('TIP_PII_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('MFA_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_PROVIDER_ENCRYPTION_KEY=' + Fernet.generate_key().decode()); print('AI_TASK_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
+# Store all generated values in .env.
 docker compose up --build
 ~~~
 
@@ -56,7 +56,7 @@ Assign a newsroom role to an already registered user from a trusted server shell
 PYTHONPATH=backend python -m app.role_cli
 ~~~
 
-The local role command supports reader, reporter, section_editor and editor_in_chief. It cannot grant or modify super_admin.
+The local role command supports reader, reporter, section_editor, editor_in_chief, fact_checker and legal_reviewer. It cannot grant or modify super_admin.
 
 For the frontend:
 
