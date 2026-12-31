@@ -1011,7 +1011,7 @@ export type NewsSearchQuery = {
 };
 
 export type NewsSearchResult = {
-  items: NewsPublicItem[];
+  items: NewsSearchItem[];
   total: number;
   page: number;
   page_size: number;
@@ -1037,3 +1037,15 @@ export async function searchPublishedNews(query: NewsSearchQuery = {}): Promise<
   params.set("page_size", String(query.page_size ?? 20));
   return request<NewsSearchResult>("/api/news/search?" + params.toString());
 }
+
+
+export type NewsSearchItem = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  summary: string;
+  category_id: string | null;
+  published_at: string;
+  version_number: number;
+};
