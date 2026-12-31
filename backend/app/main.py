@@ -9,6 +9,7 @@ from app.audit import router as audit_router
 from app.ai_gateway import router as ai_gateway_router
 from app.ai_tasks import router as ai_tasks_router
 from app.news import router as news_router
+from app.newsletter import router as newsletter_router
 from app.notifications import router as notifications_router
 from app.saved_news import router as saved_news_router
 from app.operations import router as operations_router
@@ -39,6 +40,7 @@ app.include_router(ai_tasks_router)
 app.include_router(news_router)
 app.include_router(assignments_router)
 app.include_router(saved_news_router)
+app.include_router(newsletter_router)
 app.include_router(notifications_router)
 app.include_router(tips_router)
 
