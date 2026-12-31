@@ -52,7 +52,7 @@ def create_role_user(client, session_factory, email, password, role):
 def create_workflow_users(client, session_factory):
     author_headers = create_role_user(
         client, session_factory,
-        "reporter@example.com", "a-very-long-reporter-password", "reporter",
+        "section-author@example.com", "a-very-long-section-author-password", "section_editor",
     )
     reviewer_headers = create_role_user(
         client, session_factory,
