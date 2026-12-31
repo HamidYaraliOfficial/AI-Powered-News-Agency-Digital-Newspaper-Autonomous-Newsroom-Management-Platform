@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   EditorialPerformanceSummary,
+  EditorialPerformanceSnapshotListItem,
+  createPerformanceSnapshot,
+  getPerformanceSnapshot,
+  getPerformanceSnapshots,
   getPerformanceSummary,
 } from "@/lib/api";
 
@@ -71,6 +75,10 @@ function Table({
 export function PerformanceDashboard() {
   const [windowDays, setWindowDays] = useState<WindowDays>(30);
   const [data, setData] = useState<EditorialPerformanceSummary | null>(null);
+  const [snapshots, setSnapshots] = useState<EditorialPerformanceSnapshotListItem[]>([]);
+  const [selectedSnapshot, setSelectedSnapshot] = useState<EditorialPerformanceSnapshotListItem | null>(null);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [snapshotMessage, setSnapshotMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -78,9 +86,13 @@ export function PerformanceDashboard() {
     let active = true;
     setLoading(true);
     setError("");
+    setSelectedSnapshot(null);
     getPerformanceSummary(windowDays)
       .then((result) => {
-        if (active) setData(result);
+        if (active) {
+          setData(result);
+          setSelectedSnapshot(null);
+        }
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -98,10 +110,78 @@ export function PerformanceDashboard() {
 
   const editorial = data?.editorial;
   const ai = data?.ai;
-  const windowLabel = useMemo(
-    () => windowDays === 7 ? "۷ روز گذشته" : windowDays === 30 ? "۳۰ روز گذشته" : "۹۰ روز گذشته",
-    [windowDays],
-  );
+  const windowLabel = useMemo(() => {
+    const days = selectedSnapshot?.window_days ?? windowDays;
+    return days === 7 ? "۷ روز گذشته" : days === 30 ? "۳۰ روز گذشته" : "۹۰ روز گذشته";
+  }, [windowDays, selectedSnapshot]);
+
+  useEffect(() => {
+    let active = true;
+    getPerformanceSnapshots(20)
+      .then((items) => {
+        if (active) setSnapshots(items);
+      })
+      .catch((reason: unknown) => {
+        if (active) setSnapshotMessage(
+          reason instanceof ApiError ? reason.message : "دریافت تاریخچهٔ Snapshotها انجام نشد.",
+        );
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function saveSnapshot() {
+    setSnapshotBusy(true);
+    setSnapshotMessage("");
+    try {
+      const snapshot = await createPerformanceSnapshot(windowDays);
+      setSnapshots((current) => [
+        {
+          id: snapshot.id,
+          window_days: snapshot.window_days,
+          window_start: snapshot.window_start,
+          generated_at: snapshot.generated_at,
+          created_by_user_id: snapshot.created_by_user_id,
+          metrics_digest: snapshot.metrics_digest,
+          created_at: snapshot.created_at,
+        },
+        ...current.filter((item) => item.id !== snapshot.id),
+      ].slice(0, 20));
+      setSelectedSnapshot({
+        id: snapshot.id,
+        window_days: snapshot.window_days,
+        window_start: snapshot.window_start,
+        generated_at: snapshot.generated_at,
+        created_by_user_id: snapshot.created_by_user_id,
+        metrics_digest: snapshot.metrics_digest,
+        created_at: snapshot.created_at,
+      });
+      setData(snapshot.metrics);
+      setSnapshotMessage("نسخهٔ تاریخی گزارش با موفقیت ذخیره و قفل شد.");
+    } catch (reason) {
+      setSnapshotMessage(
+        reason instanceof ApiError ? reason.message : "ذخیرهٔ Snapshot گزارش انجام نشد.",
+      );
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }
+
+  async function openSnapshot(item: EditorialPerformanceSnapshotListItem) {
+    setSnapshotBusy(true);
+    setSnapshotMessage("");
+    try {
+      const snapshot = await getPerformanceSnapshot(item.id);
+      setData(snapshot.metrics);
+      setSelectedSnapshot(item);
+      setError("");
+    } catch (reason) {
+      setSnapshotMessage(
+        reason instanceof ApiError ? reason.message : "بازیابی Snapshot گزارش انجام نشد.",
+      );
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }
 
   return (
     <main className="site-shell performance-dashboard">
@@ -112,15 +192,56 @@ export function PerformanceDashboard() {
           <h1>داشبورد عملکرد تحریریه و عامل‌های AI</h1>
           <p>گزارش عملیاتی از تولید و انتشار، اصلاحات، چرخهٔ تخصیص، و مصرف واقعی عامل‌های هوشمند.</p>
         </div>
-        <label className="performance-period">
-          بازهٔ گزارش
-          <select value={windowDays} onChange={(event) => setWindowDays(Number(event.target.value) as WindowDays)}>
-            <option value={7}>۷ روز گذشته</option>
-            <option value={30}>۳۰ روز گذشته</option>
-            <option value={90}>۹۰ روز گذشته</option>
-          </select>
-        </label>
+        <div className="performance-header-actions">
+          <label className="performance-period">
+            بازهٔ گزارش
+            <select value={windowDays} onChange={(event) => setWindowDays(Number(event.target.value) as WindowDays)}>
+              <option value={7}>۷ روز گذشته</option>
+              <option value={30}>۳۰ روز گذشته</option>
+              <option value={90}>۹۰ روز گذشته</option>
+            </select>
+          </label>
+          <button type="button" className="newsroom-primary-button" disabled={loading || snapshotBusy || !data}
+            onClick={() => void saveSnapshot()}>
+            {snapshotBusy ? "در حال ذخیره..." : "ثبت نسخهٔ تاریخی"}
+          </button>
+        </div>
       </header>
+
+      {snapshotMessage && <p className="tip-privacy-note" role="status">{snapshotMessage}</p>}
+      <section className="newsroom-panel performance-snapshots-panel">
+        <div className="performance-section-heading">
+          <h2>نسخه‌های تاریخی گزارش</h2>
+          <p>Snapshotها تغییرناپذیرند؛ داده‌های زنده یا اصلاحات بعدی، گزارش ذخیره‌شده را بازنویسی نمی‌کنند.</p>
+        </div>
+        {snapshots.length === 0 ? (
+          <p className="performance-empty">هنوز Snapshotی ثبت نشده است.</p>
+        ) : (
+          <div className="performance-snapshot-list">
+            {snapshots.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={selectedSnapshot?.id === item.id ? "performance-snapshot-item is-selected" : "performance-snapshot-item"}
+                disabled={snapshotBusy}
+                onClick={() => void openSnapshot(item)}
+              >
+                <span>{item.window_days} روزه · {date(item.generated_at)}</span>
+                <small>ذخیره: {date(item.created_at)}</small>
+                <small dir="ltr">SHA-256: {item.metrics_digest.slice(0, 16)}…</small>
+                {selectedSnapshot?.id === item.id && <strong>در حال نمایش</strong>}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {selectedSnapshot && (
+        <p className="performance-definition-note">
+          در حال مشاهدهٔ Snapshot ثابت {selectedSnapshot.id}؛ زمان تولید اصلی: {date(selectedSnapshot.generated_at)}.
+          تغییر بازهٔ گزارش، شما را به داده‌های زنده بازمی‌گرداند.
+        </p>
+      )}
 
       {loading && <p className="news-empty">در حال محاسبهٔ شاخص‌ها از داده‌های ثبت‌شده...</p>}
       {error && <p className="news-error" role="alert">{error}</p>}
