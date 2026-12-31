@@ -701,6 +701,7 @@ def test_emergency_stop_discards_output_from_an_already_running_provider_task(mo
             task.output_digest = "a" * 64
             task.stop_requested_at = utc_now()
             task.stop_reason = "Emergency integrity stop from the test harness."
+            task.error_code = "emergency_kill_switch"
             db.commit()
 
             from app.ai_tasks import _finalize_task_after_emergency_stop

@@ -500,6 +500,7 @@ def activate_emergency_ai_stop(
     for task in running:
         task.stop_requested_at = now
         task.stop_reason = reason[:500]
+        task.error_code = "emergency_kill_switch"
         task.updated_at = now
 
     add_audit_event(

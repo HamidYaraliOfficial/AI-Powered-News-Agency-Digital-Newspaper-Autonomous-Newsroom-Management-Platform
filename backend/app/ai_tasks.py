@@ -379,7 +379,7 @@ def _finalize_task_after_emergency_stop(
     policy = db.scalar(
         select(AIGatewayPolicy).where(AIGatewayPolicy.id == "default")
     )
-    emergency_stop_active = bool(policy and policy.emergency_kill_switch)
+    emergency_stop_active = bool(policy and policy.emergency_kill_switch) or task.error_code == "emergency_kill_switch"
     if not task.stop_requested_at and not emergency_stop_active:
         return False
 
