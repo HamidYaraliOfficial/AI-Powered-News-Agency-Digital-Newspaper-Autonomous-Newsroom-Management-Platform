@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.ai_adapters import ChatCompletion, AIProviderExecutionError
-from app.ai_security import decrypt_ai_task_data
+from app.ai_security import decrypt_ai_task_data, encrypt_ai_task_data
 from app.ai_worker import run_one_task
 from app.config import settings
 from app.database import get_db
@@ -218,6 +218,24 @@ def test_agent_task_is_encrypted_runs_through_mock_adapter_and_needs_human_revie
         reviewer_inbox = client.get("/api/ai/admin/review-inbox", headers=editor)
         assert reviewer_inbox.status_code == 200, reviewer_inbox.text
         assert any(item["id"] == task_id for item in reviewer_inbox.json())
+
+        # A ciphertext/output mismatch must not be approved even by a privileged reviewer.
+        with factory() as db:
+            stored_task = db.get(AIAgentTask, task_id)
+            original_ciphertext = stored_task.output_ciphertext
+            stored_task.output_ciphertext = encrypt_ai_task_data("Tampered output that does not match the stored digest.")
+            db.commit()
+        integrity_denied = client.post(
+            f"/api/ai/admin/tasks/{task_id}/review",
+            headers=editor,
+            json={"decision": "approved", "note": "The stored output integrity must be checked before approval."},
+        )
+        assert integrity_denied.status_code == 409
+        with factory() as db:
+            stored_task = db.get(AIAgentTask, task_id)
+            stored_task.output_ciphertext = original_ciphertext
+            db.commit()
+
         review = client.post(
             f"/api/ai/admin/tasks/{task_id}/review",
             headers=editor,

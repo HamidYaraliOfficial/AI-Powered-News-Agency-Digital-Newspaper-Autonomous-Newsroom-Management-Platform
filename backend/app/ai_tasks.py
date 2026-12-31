@@ -194,6 +194,11 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
     except (AIProviderCredentialError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=503, detail="Encrypted AI task data is unavailable") from exc
 
+    if output_text is not None:
+        actual_output_digest = hashlib.sha256(output_text.encode("utf-8")).hexdigest()
+        if not task.output_digest or actual_output_digest != task.output_digest:
+            raise HTTPException(status_code=409, detail="Stored AI output digest does not match the encrypted output")
+
     review = db.get(AIAgentTaskReview, task.id)
     review_status = (
         review.decision if review is not None
@@ -738,8 +743,15 @@ def review_completed_ai_task(
         raise HTTPException(status_code=404, detail="AI task not found")
     if task.requested_by_user_id == user.id:
         raise HTTPException(status_code=403, detail="A reviewer cannot approve their own AI task")
-    if task.status != "completed" or not task.requires_human_review or not task.output_digest:
+    if task.status != "completed" or not task.requires_human_review or not task.output_digest or not task.output_ciphertext:
         raise HTTPException(status_code=409, detail="Only completed AI outputs awaiting human review can be reviewed")
+    try:
+        stored_output = decrypt_ai_task_data(task.output_ciphertext)
+    except AIProviderCredentialError as exc:
+        raise HTTPException(status_code=503, detail="Encrypted AI output is unavailable") from exc
+    actual_output_digest = hashlib.sha256(stored_output.encode("utf-8")).hexdigest()
+    if actual_output_digest != task.output_digest:
+        raise HTTPException(status_code=409, detail="AI output integrity check failed; review was not recorded")
     if db.get(AIAgentTaskReview, task.id) is not None:
         raise HTTPException(status_code=409, detail="This AI output already has an immutable review decision")
 
