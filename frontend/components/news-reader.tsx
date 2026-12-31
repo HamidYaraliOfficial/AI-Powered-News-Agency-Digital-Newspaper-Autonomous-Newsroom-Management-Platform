@@ -1,11 +1,45 @@
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
-import { getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
+import { getServerPublicNotice, getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
 
 export async function NewsReader({ slug }: { slug: string }) {
   const article = await getServerPublishedArticle(slug);
-  if (!article) notFound();
+  if (!article) {
+    const notice = await getServerPublicNotice(slug);
+    if (!notice) notFound();
+    return (
+      <main className="news-reader">
+        <header className="news-reader-top">
+          <a className="news-reader-brand" href="/">دیدبان.</a>
+          <div className="news-reader-actions">
+            <a href="/">صفحهٔ اصلی</a>
+            <a href="/archive">آرشیو</a>
+          </div>
+        </header>
+        <article className="public-notice-page">
+          <span className="eyebrow">اطلاعیهٔ عمومی تحریریه</span>
+          <h1>
+            {notice.notice_type === "retraction"
+              ? "اطلاعیهٔ ابطال خبر"
+              : notice.notice_type === "withdrawal"
+                ? "اطلاعیهٔ خارج‌شدن خبر از انتشار"
+                : "اطلاعیهٔ اصلاح خبر"}
+          </h1>
+          <p className="public-notice-message">{notice.message}</p>
+          <div className="news-reader-meta">
+            <time dateTime={notice.notice_at}>{new Date(notice.notice_at).toLocaleString("fa-IR")}</time>
+            {notice.public_version_number !== null && <span>آخرین نسخهٔ عمومی: {notice.public_version_number}</span>}
+          </div>
+          <p className="tip-privacy-note">برای حفاظت از یکپارچگی فرایند تحریریه، این صفحه فقط اطلاعیهٔ عمومی را نمایش می‌دهد و یادداشت‌ها و جزئیات داخلی بررسی را منتشر نمی‌کند.</p>
+        </article>
+        <footer className="news-reader-footer">
+          <span>دیدبان · روزنامهٔ دیجیتال</span>
+          <a href="/">بازگشت به صفحهٔ اصلی</a>
+        </footer>
+      </main>
+    );
+  }
 
   const siteUrl = getSiteUrl();
   const canonicalUrl = siteUrl + "/news/" + encodeURIComponent(article.slug);
@@ -15,7 +49,7 @@ export async function NewsReader({ slug }: { slug: string }) {
     headline: article.title,
     description: article.summary,
     datePublished: article.published_at,
-    dateModified: article.published_at,
+    dateModified: article.public_notice_at ?? article.published_at,
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": canonicalUrl,
@@ -48,6 +82,17 @@ export async function NewsReader({ slug }: { slug: string }) {
         <div className="news-reader-meta">
           <time dateTime={article.published_at}>{new Date(article.published_at).toLocaleString("fa-IR")}</time>
         </div>
+        {article.public_notice && (
+          <aside className="public-correction-notice" aria-label="اطلاعیه اصلاح خبر">
+            <strong>اطلاعیهٔ اصلاحیه</strong>
+            <p>{article.public_notice}</p>
+            {article.public_notice_at && (
+              <time dateTime={article.public_notice_at}>
+                {new Date(article.public_notice_at).toLocaleString("fa-IR")}
+              </time>
+            )}
+          </aside>
+        )}
         <p className="news-reader-summary">{article.summary}</p>
         <SaveNewsButton slug={article.slug} />
         <div className="news-reader-body">{article.body}</div>
