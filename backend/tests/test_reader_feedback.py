@@ -138,6 +138,10 @@ def test_feedback_management_requires_permission_and_records_assignment_status_a
             client, factory, "feedback-editor@example.com", "a-long-feedback-editor-password", "section_editor"
         )
         grant_feedback_permission(factory, editor_id)
+        manager_id, _ = register_user(
+            client, factory, "feedback-owner@example.com", "a-long-feedback-owner-password", "section_editor"
+        )
+        grant_feedback_permission(factory, manager_id)
         login = client.post("/api/auth/login", json={"email": "feedback-editor@example.com", "password": "a-long-feedback-editor-password"})
         editor_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         queue = client.get("/api/reader-feedback", headers=editor_headers)
@@ -149,7 +153,7 @@ def test_feedback_management_requires_permission_and_records_assignment_status_a
             "/api/reader-feedback/" + item["id"],
             headers=editor_headers,
             json={
-                "assigned_to_user_id": editor_id,
+                "assigned_to_user_id": manager_id,
                 "status": "triaged",
                 "public_message": "درخواست شما برای بررسی اولیه دسته‌بندی شد.",
                 "internal_note": "Private review note; this must not appear in public tracking.",
@@ -159,7 +163,7 @@ def test_feedback_management_requires_permission_and_records_assignment_status_a
         assert updated.json()["status"] == "triaged"
         assert updated.json()["history"][-1]["internal_note"].startswith("Private review note")
         with factory() as db:
-            notice = db.scalar(select(UserNotification).where(UserNotification.recipient_user_id == editor_id))
+            notice = db.scalar(select(UserNotification).where(UserNotification.recipient_user_id == manager_id))
             assert notice is not None and notice.notification_type == "feedback_assigned"
         tracked = client.post("/api/reader-feedback/track", json={"tracking_code": tracking_code})
         assert tracked.status_code == 200
