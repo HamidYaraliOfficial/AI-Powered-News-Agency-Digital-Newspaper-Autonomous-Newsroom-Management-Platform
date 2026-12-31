@@ -14,11 +14,13 @@ The route checks the authenticated account's role before showing operations. Bac
 |---|---|
 | reader | Cannot enter newsroom operations |
 | reporter | Create a news draft, add a source record, submit it, and view own records |
-| section_editor | Reporter capabilities plus view Submitted/Approved queues and record editorial decisions |
-| editor_in_chief | Section editor capabilities plus publish approved current versions |
-| super_admin | All capabilities in the initial slice |
+| section_editor | View the editorial queue and record editorial decisions after the fact-check gate passes |
+| fact_checker | View the fact-check queue, inspect the reviewer dossier, and record claim/evidence findings |
+| legal_reviewer | View sensitive/high-risk items after fact-check, inspect the dossier and record a legal clearance/hold/revision decision |
+| editor_in_chief | Section-editor capabilities, set risk classification, and publish after all applicable gates pass |
+| super_admin | Administrative access to all review queues and audit records; separation-of-duty checks still apply |
 
-Role provisioning is deliberately not exposed through public registration. The first super administrator is created through the backend CLI command python -m app.admin_cli. A trusted operator can assign an existing account one of the supported staff roles using python -m app.role_cli.
+Role provisioning is deliberately not exposed through public registration. The first super administrator is created through the backend CLI command python -m app.admin_cli. A trusted operator can assign an existing account one of the supported staff roles using python -m app.role_cli. Supported roles include reporter, section_editor, editor_in_chief, fact_checker and legal_reviewer.
 
 ## Reporter flow
 
@@ -38,18 +40,18 @@ The server requires at least one source record before the submission transition.
 3. The editor can approve, request revision, or reject.
 4. The decision is stored against the exact current version.
 
-The reviewer dossier now exposes the current story, version history, recorded source links and prior approval decisions to editor roles. Super administrators also see the recent audit-event feed, including action, actor, resource, outcome, timestamp and non-sensitive metadata. The first version still does not include a full rich-text editing experience, inline comments, independent fact-checking form, legal review interface, review assignment, or a full audit timeline.
+The reviewer dossier exposes the current story, version history, recorded source links, fact-check evidence, legal reviews and prior approval decisions. Fact-checkers use a dedicated queue and form to record a claim, evidence URL, source title and finding for the current version. Legal reviewers use a separate queue for sensitive/high-risk stories and record the legal area, written rationale and one of three decisions: cleared, revision required or hold. Super administrators also see the recent audit-event feed, including action, actor, resource, outcome, timestamp and non-sensitive metadata. Full rich-text editing, inline comments, assignments and a complete audit timeline remain planned.
 
 ## Publishing flow
 
-Only editor_in_chief and super_admin can use the initial publish operation. The server requires an approved state and an approval record tied to the current version. The public website resolves the published version pointer and never returns drafts through public news endpoints.
+Only editor_in_chief and super_admin can use the initial publish operation. The server requires an approved state, an approval record and a verified fact-check tied to the current version. Sensitive/high-risk items also require a latest legal clearance. Author, fact-checker, legal reviewer (when required), editorial approver and publisher must be different identities. The public website resolves the published version pointer and never returns drafts through public news endpoints.
 
 ## Known limitations
 
 - The workspace uses fixed workflow states, not configurable workflow definitions.
 - The current role field is a single string; it is not the final multi-role RBAC/permission system.
-- The API rejects self-approval even when the author has an editor role. A distinct section-editor identity must record the approval; an editor-in-chief or super-admin identity publishes. Broader dual-control policies and risk-specific approval matrices are still required before production.
-- Source records are attribution metadata only. Independent fact-checking, evidence quality scoring, image/video verification and legal/privacy review are not implemented.
+- The API rejects author self-review, fact-checker self-approval, legal-reviewer self-approval and publisher identity reuse. These are initial single-role checks; configurable organization-specific dual-control policies and a full multi-role RBAC system remain required.
+- Source records are attribution metadata only. Fact-check and legal review are implemented as independent version-bound human records. Automated evidence-quality scoring, image/video verification and automatic legal assessment are not implemented.
 - News body content is plain text; media upload and rich-text content blocks remain planned.
 - Draft update/revision interface, newsroom notifications, assignment ownership and staff directory remain planned.
-- No production go-live should occur until rate limiting, MFA, audit trails, migration runbooks, PostgreSQL concurrency testing and operational security review are complete.
+- No production go-live should occur until PostgreSQL concurrency testing, full RBAC, configurable workflows, production runbooks, key rotation and operational security review are complete.
