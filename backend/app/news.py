@@ -5,6 +5,7 @@ from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.audit_service import add_audit_event
 from app.dependencies import get_current_user, require_roles
 from app.models import NewsApproval, NewsArticle, NewsCategory, NewsSource, NewsVersion, User, utc_now
 from app.schemas import (
@@ -194,6 +195,7 @@ def list_my_drafts(
 @router.post("/drafts", response_model=NewsDraftResponse, status_code=status.HTTP_201_CREATED)
 def create_news_draft(
     payload: NewsDraftCreate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> NewsDraftResponse:
@@ -226,6 +228,15 @@ def create_news_draft(
             created_by_user_id=user.id,
         )
     )
+    add_audit_event(
+        db,
+        action="news.draft_created",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": 1, "slug": article.slug},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(article)
     return _draft_response(article)
@@ -235,6 +246,7 @@ def create_news_draft(
 def update_news_draft(
     article_id: str,
     payload: NewsDraftUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> NewsDraftResponse:
@@ -269,6 +281,15 @@ def update_news_draft(
             created_by_user_id=user.id,
         )
     )
+    add_audit_event(
+        db,
+        action="news.draft_updated",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": next_version},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(article)
     return _draft_response(article)
@@ -278,6 +299,7 @@ def update_news_draft(
 def add_news_source(
     article_id: str,
     payload: NewsSourceCreate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> dict:
@@ -294,6 +316,16 @@ def add_news_source(
         created_by_user_id=user.id,
     )
     db.add(source)
+    db.flush()
+    add_audit_event(
+        db,
+        action="news.source_added",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"source_type": source.source_type},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(source)
     return {
@@ -310,6 +342,7 @@ def add_news_source(
 @router.post("/{article_id}/submit", response_model=NewsDraftResponse)
 def submit_news_draft(
     article_id: str,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*AUTHOR_ROLES)),
 ) -> NewsDraftResponse:
@@ -324,6 +357,15 @@ def submit_news_draft(
         raise HTTPException(status_code=409, detail="At least one traceable source must be attached before submission")
     article.status = "submitted"
     article.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="news.submitted",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": article.current_version_number},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(article)
     return _draft_response(article)
@@ -333,6 +375,7 @@ def submit_news_draft(
 def decide_news_draft(
     article_id: str,
     payload: EditorialDecisionRequest,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*EDITOR_ROLES)),
 ) -> NewsDraftResponse:
@@ -356,6 +399,15 @@ def decide_news_draft(
     else:
         article.status = payload.decision
     article.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="news.editorial_decision",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": article.current_version_number, "decision": payload.decision},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(article)
     return _draft_response(article)
@@ -364,6 +416,7 @@ def decide_news_draft(
 @router.post("/{article_id}/publish", response_model=NewsDraftResponse)
 def publish_news_article(
     article_id: str,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*PUBLISH_ROLES)),
 ) -> NewsDraftResponse:
@@ -389,6 +442,15 @@ def publish_news_article(
     article.published_version_number = article.current_version_number
     article.published_at = datetime.now(timezone.utc)
     article.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="news.published",
+        resource_type="news_article",
+        resource_id=article.id,
+        actor_user_id=user.id,
+        metadata={"version": article.current_version_number},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(article)
     return _draft_response(article)

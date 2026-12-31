@@ -6,6 +6,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.audit_service import add_audit_event
 from app.dependencies import require_roles
 from app.models import NewsTip, User, utc_now
 from app.privacy import decrypt_private, encrypt_private
@@ -81,6 +82,16 @@ def submit_news_tip(
         status="received",
     )
     db.add(tip)
+    db.flush()
+    add_audit_event(
+        db,
+        action="tip.submitted",
+        resource_type="news_tip",
+        resource_id=tip.id,
+        actor_type="anonymous",
+        metadata={"confidentiality": tip.confidentiality},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(tip)
     return NewsTipCreatedResponse(
@@ -191,6 +202,7 @@ def get_private_tip_details(
 def update_tip_status(
     tip_id: str,
     payload: NewsTipStatusUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(*EDITOR_ROLES)),
 ) -> NewsTipStatusResponse:
@@ -198,11 +210,21 @@ def update_tip_status(
     if tip is None:
         raise HTTPException(status_code=404, detail="Tip not found")
 
+    previous_status = tip.status
     tip.status = payload.status
     tip.public_note = payload.public_note
     if payload.internal_note is not None:
         tip.internal_note = payload.internal_note
     tip.updated_at = utc_now()
+    add_audit_event(
+        db,
+        action="tip.status_updated",
+        resource_type="news_tip",
+        resource_id=tip.id,
+        actor_user_id=user.id,
+        metadata={"previous_status": previous_status, "new_status": tip.status},
+        request_id=getattr(request.state, "request_id", None),
+    )
     db.commit()
     db.refresh(tip)
 
