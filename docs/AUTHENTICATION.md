@@ -1,114 +1,146 @@
 # Authentication: Components, Request Flow and Token Handling
 
-## Current scope
+This document describes the current implementation in the repository. It distinguishes implemented controls from the remaining production-hardening work; it is not a security certification.
 
-The initial authentication slice is implemented in backend/app/. The repository started without application code: it contained only the project README and license. Therefore, the description below documents the new implementation, not a pre-existing mechanism.
-
-## Components
+## 1. Components
 
 | Component | Responsibility |
 |---|---|
-| app/auth.py | Registration, login, refresh, logout and current-profile endpoints |
-| app/security.py | Argon2 password hashing, JWT creation/validation and refresh-token digesting |
-| app/mfa_service.py | TOTP secret encryption, provisioning URIs, replay-protected counters, recovery-code digests and single-use MFA challenges |
-| app/models.py | User and refresh-session persistence |
-| app/database.py | SQLAlchemy engine and request-scoped database sessions |
-| app/dependencies.py | Bearer-token validation, active-session lookup and role guard |
-| app/config.py | Environment-based signing, expiry, cookie and CORS settings |
-| app/schemas.py | Validated request/response contracts |
+| `backend/app/auth.py` | Registration, login, MFA challenge, email verification, password reset, refresh, logout and session-management endpoints |
+| `backend/app/security.py` | Argon2 password hashing, HS256 access JWTs, opaque refresh-token generation and SHA-256 refresh-token digests |
+| `backend/app/mfa_service.py` | TOTP secrets, Fernet encryption, replay-protected counters, single-use recovery-code digests and signed login challenges |
+| `backend/app/models.py` | User, RefreshSession, AuthActionToken, MFA challenge/recovery records and normalized RBAC persistence |
+| `backend/app/dependencies.py` | Bearer JWT validation, active-session lookup, `require_roles` and `require_permissions` |
+| `backend/app/rbac_service.py` and `backend/app/rbac.py` | Active-role/permission evaluation, role assignment and administration |
+| `backend/app/rate_limit.py` | Redis-backed request counters; production fails closed when Redis is unavailable |
+| `backend/app/config.py` | Environment configuration and Production startup validation |
+| `frontend/lib/api.ts` | Credentialed API requests and in-memory Access Token handling |
+| `frontend/components/auth-form.tsx` | Registration, login and MFA challenge UI |
+| `frontend/components/session-manager.tsx` | Current-user session listing and revocation UI |
 
-## Registration flow
+## 2. Registration
 
-1. The client sends an email and password to POST /api/auth/register.
-2. Pydantic validates the email and enforces a 12–128 character password boundary.
-3. The service normalizes the email to lowercase and checks uniqueness.
-4. The password is hashed using Argon2; plaintext is never stored.
-5. The user is persisted with the low-privilege reader role.
-6. Registration does not automatically grant newsroom privileges.
+1. The browser sends email and password to `POST /api/auth/register`.
+2. The Pydantic request schema validates the input; the password boundary is 12–128 characters.
+3. The backend trims and lowercases the email and checks uniqueness.
+4. `hash_password` stores an Argon2 hash; plaintext passwords are not persisted.
+5. The user receives the low-privilege `reader` role. When the normalized role catalogue is present, a corresponding `UserRole` assignment is also created.
+6. Registration does not grant newsroom or administrative privileges.
+7. When email verification is required or SMTP is configured, the backend creates a one-time email-verification token and sends a link. The token lifetime is 24 hours.
 
-Email verification is implemented through expiring, one-time tokens delivered by configured SMTP. Staff invitations are not implemented yet. The initial super_admin can be created through the interactive backend command PYTHONPATH=backend python -m app.admin_cli; it prompts for credentials and refuses to overwrite an existing account. An already registered account can receive a newsroom role through PYTHONPATH=backend python -m app.role_cli from a trusted server shell. That command cannot grant or change super_admin.
+The Production configuration requires `REQUIRE_EMAIL_VERIFICATION=true`, `SMTP_HOST`, `SMTP_FROM_EMAIL` and an HTTPS `PUBLIC_APP_URL`. Elevated staff roles are granted through trusted administrative provisioning, not public registration. The interactive first-admin command is `PYTHONPATH=backend python -m app.admin_cli`; the trusted role command is `PYTHONPATH=backend python -m app.role_cli`. The latter cannot grant or alter `super_admin`.
 
-## Login flow
+## 3. Login and MFA
 
-1. The client sends credentials to POST /api/auth/login over HTTPS in production.
-2. The API looks up the normalized email and verifies the submitted password against the stored Argon2 hash.
-3. Invalid credentials produce a generic authentication error. If email verification is enforced, an unverified account is denied.
-4. Accounts without MFA proceed to create a refresh session and access JWT.
-5. Accounts with MFA receive a five-minute signed mfa_challenge token. No access JWT or new refresh cookie is issued at this stage.
-6. The browser submits the challenge token and a TOTP or unused recovery code to POST /api/auth/login/mfa.
-7. The challenge record is locked and checked for ownership, expiry, consumption and failed-attempt limits. A TOTP counter must be newer than the last accepted counter; a recovery-code digest is atomically consumed once.
-8. Only after successful second-factor verification does the API create the refresh session and short-lived access JWT.
-9. The access JWT is returned in the JSON body. The refresh token is set only as an HttpOnly, SameSite cookie scoped to /api/auth.
-10. A separate random CSRF value is set in a readable cookie for the double-submit check used by refresh and logout.
+### Password login
 
-## MFA enrollment and recovery
+1. The browser submits credentials to `POST /api/auth/login`.
+2. The backend normalizes the email, applies request throttling, loads the user and verifies the submitted password against the Argon2 hash.
+3. Invalid credentials produce the same generic `401 Invalid email or password` response.
+4. Inactive users are rejected. When `REQUIRE_EMAIL_VERIFICATION` is enabled, unverified users are denied.
+5. For users without MFA, the backend creates a refresh-session record and an Access JWT.
+6. For users with MFA, the backend returns a short-lived signed MFA challenge instead. No authenticated refresh session or Access JWT is issued until the second factor succeeds.
 
-- The user opens /account/mfa and re-authenticates with the current password to start enrollment.
-- The API generates a TOTP secret and stores only its Fernet-encrypted pending form. The pending enrollment expires after ten minutes.
-- The secret and otpauth provisioning URI are returned only to the authenticated user during setup. The user must submit a valid six-digit TOTP with the current password before MFA is enabled.
-- Ten high-entropy recovery codes are returned once. Only keyed SHA-256 digests are stored; each recovery code is consumed once and cannot be displayed again.
-- MFA secrets require the separate MFA_ENCRYPTION_KEY. Production startup rejects missing or invalid values. This key must be managed separately from TIP_PII_ENCRYPTION_KEY.
-- Accepted TOTP counters are stored per user. Reusing the same time-step code is rejected. Login challenges expire after five minutes, are single-use, and are locked after five failed attempts.
-- Recovery-code regeneration requires the password and a fresh TOTP; previous codes are invalidated. Disabling MFA requires password plus fresh TOTP and revokes all active sessions.
+### MFA login
 
-## Authenticated request flow
+- The challenge expires after five minutes, is stored server-side, is single-use and is locked after five failed attempts.
+- The user submits the challenge and either a six-digit TOTP code or an unused recovery code to `POST /api/auth/login/mfa`.
+- TOTP counters must advance beyond the last accepted counter; a previously accepted time-step code is rejected.
+- Recovery codes are high-entropy, returned only at generation time, and stored as HMAC-SHA-256 digests. A recovery code is atomically consumed once.
+- Successful second-factor verification creates the refresh session and Access JWT.
 
-1. The browser sends Authorization: Bearer <access-token>.
-2. get_current_user pins validation to HS256 and checks JWT signature, issuer, audience, required claims, expiry and token type.
-3. The dependency loads the referenced refresh session (sid) and rejects missing, revoked or expired sessions.
-4. The user record is loaded and must still be active.
-5. Route-specific role checks can be added with require_roles(...); every sensitive route must enforce authorization on the server.
+### MFA enrollment and recovery
 
-The database session lookup makes logout and refresh-family revocation take effect for subsequent authenticated requests, rather than waiting only for JWT expiry.
+- `POST /api/auth/mfa/setup` requires an authenticated user and a fresh password check. A pending secret is encrypted and expires after ten minutes.
+- The raw TOTP secret and provisioning URI are returned only during setup so the user can enrol an authenticator application.
+- `POST /api/auth/mfa/enable` requires the password and a valid TOTP proof. Ten recovery codes are returned once.
+- Recovery-code regeneration invalidates the previous codes and requires fresh authentication proof.
+- `POST /api/auth/mfa/disable` requires password plus fresh TOTP and revokes all active sessions.
 
-## Refresh and rotation flow
+## 4. Access-token validation and authorization
 
-1. The browser sends the HttpOnly refresh cookie and echoes the CSRF cookie value in X-CSRF-Token.
-2. The API compares the header and cookie using constant-time comparison.
-3. The API hashes the opaque refresh value and looks up the matching session row under a database row lock.
-4. An active, unexpired token is marked revoked and linked to its replacement.
-5. A new opaque refresh token is generated in the same family; only its digest is stored.
-6. A new access JWT is issued and both cookies are renewed.
-7. Reuse of an already-revoked token revokes every still-active session in that token family and requires the user to authenticate again.
+The Access JWT includes:
 
-The database transaction is important: the old token must not remain usable after the replacement is committed.
+- `sub`: user identifier;
+- `sid`: refresh-session identifier;
+- `jti`: unique token identifier;
+- `iss` and `aud`: configured issuer and audience;
+- `iat`, `nbf`, and `exp`: issue, activation and expiry timestamps;
+- `typ=access`: token-purpose discriminator.
 
-## Logout flow
+`decode_access_token` pins the accepted algorithm to HS256 and validates signature, issuer, audience, required claims, expiry and token type. `get_current_user` then loads the `RefreshSession` referenced by `sid`; missing, revoked, expired or user-mismatched sessions are rejected. The user record must still exist and be active.
 
-POST /api/auth/logout requires the CSRF double-submit check. The API hashes the refresh cookie, revokes its session when present, then clears both cookies. The access JWT also stops working because every authenticated request verifies that its session remains active.
+Authentication and authorization are separate. A valid Access JWT establishes the user identity; it does not itself grant editorial privileges. Route dependencies use `require_roles(...)` and `require_permissions(...)` to enforce role or permission requirements in the backend. The repository has normalized `roles`, `permissions`, `role_permissions` and `user_roles` tables, role expiry/revocation and an administrative RBAC manager. However, the roadmap still tracks migration of every domain endpoint to fine-grained permissions and object/section-level scope checks. Do not assume every domain route has completed that migration.
 
-## Credential and token storage
+## 5. Refresh-token rotation and replay handling
 
-- Passwords: Argon2 hashes only; never logged or returned.
-- Access token: signed JWT returned in response JSON; short lifetime (10 minutes by default). Browser code should keep it in memory, not localStorage or sessionStorage.
-- Refresh token: random opaque value in an HttpOnly cookie; never returned in JSON; never stored in plaintext in the database.
-- Refresh database value: SHA-256 digest, session family, expiry, revocation timestamp and replacement link.
-- CSRF token: separate random, JavaScript-readable cookie scoped to `/`, echoed in `X-CSRF-Token` for refresh/logout; it contains no authentication credential.
-- Signing secret: environment variable JWT_SECRET_KEY; never commit it. Production startup rejects a short signing secret.
-- Provider API keys: not yet implemented. Future credentials must be encrypted server-side and must never reach frontend code, logs or agent prompts.
+1. The browser sends the opaque refresh cookie to `POST /api/auth/refresh`.
+2. It also reads the separate CSRF cookie and echoes its value in `X-CSRF-Token`.
+3. The backend compares the CSRF cookie and header using constant-time comparison.
+4. The backend hashes the presented refresh value with SHA-256 and finds the session row under a database row lock.
+5. An active, unexpired session is revoked and linked to a newly created replacement in the same `family_id`.
+6. The replacement token is sent in a renewed HttpOnly cookie; only the token digest is persisted.
+7. If a previously revoked token is presented again, all still-active sessions in that token family are revoked and the request is denied.
 
-## Configuration
+The frontend coalesces simultaneous refresh calls within one JavaScript runtime. This prevents sibling components in the same tab from accidentally presenting the same single-use refresh token more than once. It does not coordinate separate browser tabs or devices. Cross-tab refresh races and database-level concurrent rotation must still be validated against PostgreSQL before Production acceptance.
 
-See .env.example. Production deployment must set:
+## 6. Logout and session management
 
-- APP_ENV=production
-- a unique high-entropy JWT_SECRET_KEY
-- COOKIE_SECURE=true
-- HTTPS at the ingress/reverse proxy
-- a trusted CORS_ORIGINS list
-- a managed PostgreSQL database and migration process
+- `POST /api/auth/logout` requires the CSRF double-submit check, revokes the matching refresh session when present and clears both authentication cookies.
+- Since every authenticated request checks the session row, the Access JWT tied to a revoked session is rejected even if its JWT expiry time has not elapsed.
+- `GET /api/auth/sessions` lists the current user's most recent sessions (up to 100).
+- `DELETE /api/auth/sessions/{session_id}` revokes only a session belonging to the authenticated user; another user's session is returned as not found.
+- `POST /api/auth/sessions/revoke-all` revokes all active sessions owned by the authenticated user.
+- Password reset and MFA disable also revoke active sessions.
 
-Do not use the example development secret or local database configuration in production.
+## 7. Credential and token storage
 
-## Important limitations before production
+| Item | Implementation |
+|---|---|
+| Password | Argon2 hash only; never returned by the API |
+| Access token | Signed JWT in response JSON; held in a module-level JavaScript variable, not localStorage/sessionStorage |
+| Refresh token | Random opaque token in an HttpOnly cookie scoped to `/api/auth`; not exposed to JavaScript or JSON |
+| Refresh database value | SHA-256 digest plus family, expiry, revocation and replacement metadata |
+| CSRF token | Separate random, JavaScript-readable cookie scoped to `/`; not an authentication credential |
+| Email verification / reset tokens | Random, expiring, purpose-bound, one-time tokens; SHA-256 digest persisted |
+| TOTP secret | Fernet-encrypted at rest using `MFA_ENCRYPTION_KEY` |
+| Recovery codes | HMAC-SHA-256 digests; raw codes returned once |
+| JWT signing secret | `JWT_SECRET_KEY`; shared by API instances and never committed |
 
-This first slice is not a complete identity platform. Still required:
+The refresh cookie is configured with `HttpOnly`, the configured `SameSite` policy and `COOKIE_SECURE`; its path is `/api/auth`. The CSRF cookie is not HttpOnly because the browser client must copy it into the request header. Production requires secure cookies and HTTPS. CORS is credential-enabled but must use explicit trusted origins.
 
-- formal staff invitation and identity lifecycle management;
-- account lockout policy, broader abuse detection and bot controls;
-- full RBAC, permission registry and object-level access controls;
-- complete audit coverage for every security-sensitive operation;
-- encryption-key rotation, recovery and managed secret storage;
-- database migration and concurrency tests against PostgreSQL, including simultaneous TOTP challenges and refresh-token rotation.
+## 8. Email verification, password reset and throttling
 
-The current role field is a starter guard, not the final newsroom authorization matrix. Do not treat this implementation as a security certification.
+- Email verification uses a 24-hour token. Resending invalidates prior unconsumed tokens for the same user and purpose.
+- Password-reset tokens expire after 30 minutes and are consumed once. The password-reset request is designed to avoid account-existence disclosure.
+- Login throttling includes an IP limit and an account-identity fingerprint combined with the client fingerprint; the login identity key is therefore not a global per-account lockout.
+- Production thresholds in the current login handler are 20 requests per IP and 5 requests per account/IP identity per 15 minutes. MFA login permits 10 requests per 15 minutes per client. Registration permits 10 attempts per hour per client.
+- Redis is mandatory in Production. If Redis is unavailable, rate-limited endpoints fail closed with `503`; local in-process counters are only a non-production fallback.
+
+## 9. Production configuration
+
+Set the following outside source control:
+
+- `APP_ENV=production`
+- a unique high-entropy `JWT_SECRET_KEY` (at least 48 characters);
+- `COOKIE_SECURE=true` and HTTPS at the ingress;
+- an explicit `CORS_ORIGINS` allowlist;
+- managed PostgreSQL and Redis;
+- `REQUIRE_EMAIL_VERIFICATION=true`, SMTP host/from address and HTTPS `PUBLIC_APP_URL`;
+- separate valid Fernet keys for MFA, tips, AI provider credentials, AI task data, newsletter PII and reader-feedback PII.
+
+Never use the development values in `.env.example` for Production. Do not put secrets in frontend environment variables, client bundles, logs, prompts or Git history.
+
+## 10. Remaining security work
+
+The current authentication foundation is substantial, but the following items remain open in the implementation ledger:
+
+- formal staff invitation and identity-lifecycle workflows;
+- account lockout, broader abuse detection and bot controls;
+- complete fine-grained permission migration and object/section-level access tests for every domain endpoint;
+- complete security-sensitive audit coverage;
+- managed secret storage, encryption/signing key rotation and recovery procedures;
+- cross-tab refresh coordination and PostgreSQL session-rotation concurrency tests;
+- browser end-to-end, accessibility and independent penetration testing.
+
+The implementation should not be described as Production-certified until these checks and operational controls are completed.
