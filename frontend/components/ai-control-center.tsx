@@ -9,6 +9,7 @@ import {
   AIProviderDto,
   AIGatewayPolicyDto,
   AIUsageSummaryDto,
+  OperationsWorkerHealthDto,
   ApiError,
   ApiUser,
   createAIModel,
@@ -18,6 +19,7 @@ import {
   getAIProviders,
   getAIGatewayPolicy,
   getAIUsageSummary,
+  getOperationsWorkerHealth,
   refreshAccessToken,
   resolveAIModel,
   rotateAIProviderKey,
@@ -43,6 +45,7 @@ export function AIControlCenter() {
   const [models, setModels] = useState<AIModelDto[]>([]);
   const [policyDraft, setPolicyDraft] = useState<AIGatewayPolicyDto | null>(null);
   const [usage, setUsage] = useState<AIUsageSummaryDto | null>(null);
+  const [workerHealth, setWorkerHealth] = useState<OperationsWorkerHealthDto | null>(null);
   const [agents, setAgents] = useState<AIAgentDefinitionDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -72,12 +75,13 @@ export function AIControlCenter() {
   const [routeJson, setRouteJson] = useState("{}");
 
   async function loadAll() {
-    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows] = await Promise.all([
+    const [providerRows, modelRows, currentPolicy, usageSummary, agentRows, workerStatus] = await Promise.all([
       getAIProviders(),
       getAIModels(),
       getAIGatewayPolicy(),
       getAIUsageSummary(),
       getAdminAIAgents(),
+      getOperationsWorkerHealth(),
     ]);
     setProviders(providerRows);
     setModels(modelRows);
@@ -85,6 +89,7 @@ export function AIControlCenter() {
     setRouteJson(JSON.stringify(currentPolicy.task_routes ?? {}, null, 2));
     setUsage(usageSummary);
     setAgents(agentRows);
+    setWorkerHealth(workerStatus);
     if (!modelProviderId && providerRows[0]) setModelProviderId(providerRows[0].id);
   }
 
@@ -244,6 +249,50 @@ export function AIControlCenter() {
 
       {message && <p className="newsroom-message" role="status">{message}</p>}
       {resolvedModel && <p className="ai-resolved-model">{resolvedModel}</p>}
+
+      {workerHealth && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Background services</span><h2>وضعیت workerها</h2></div>
+            <span className={workerHealth.redis_available ? "session-active" : "session-revoked"}>
+              {workerHealth.redis_available ? "Redis متصل" : "Redis در دسترس نیست"}
+            </span>
+          </div>
+          <div className="ai-worker-status-grid">
+            {workerHealth.workers.map((worker) => (
+              <article key={worker.worker}>
+                <span className="eyebrow">{worker.worker}</span>
+                <strong className={"ai-worker-state state-" + worker.status}>
+                  {({
+                    starting: "در حال شروع",
+                    idle: "آماده و بیکار",
+                    busy: "در حال پردازش",
+                    error: "خطا",
+                    stale: "heartbeat منقضی",
+                    unknown: "هنوز heartbeat دریافت نشده",
+                    unavailable: "غیرقابل دسترس",
+                  } as Record<string, string>)[worker.status] ?? worker.status}
+                </strong>
+                <small>
+                  {worker.last_seen_at
+                    ? "آخرین heartbeat: " + new Date(worker.last_seen_at).toLocaleString("fa-IR")
+                    : "آخرین heartbeat ثبت نشده"}
+                </small>
+                <small>
+                  {worker.age_seconds === null
+                    ? "سن heartbeat نامشخص"
+                    : formatNumber(worker.age_seconds) + " ثانیه قبل"}
+                </small>
+              </article>
+            ))}
+          </div>
+          <p className="tip-privacy-note">
+            وضعیت هر worker از heartbeat با TTL در Redis خوانده می‌شود؛
+            وضعیت stale به معنای توقف یا از دست رفتن ارتباط worker است.
+            زمان بررسی: {new Date(workerHealth.checked_at).toLocaleString("fa-IR")}
+          </p>
+        </section>
+      )}
 
       {usage && (
         <section className="ai-usage-grid">
