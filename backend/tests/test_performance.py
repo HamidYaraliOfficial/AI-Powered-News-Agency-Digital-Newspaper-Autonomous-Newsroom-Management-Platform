@@ -338,6 +338,17 @@ def test_performance_snapshot_is_immutable_persisted_audited_and_integrity_check
         assert restored.json()["metrics"]["editorial"]["published_articles_retracted"] == 0
         assert restored.json()["metrics_digest"] == snapshot["metrics_digest"]
 
+        csv_export = client.get(
+            f"/api/performance/snapshots/{snapshot_id}/export.csv",
+            headers=editor_headers,
+        )
+        assert csv_export.status_code == 200, csv_export.text
+        assert csv_export.headers["content-type"].startswith("text/csv")
+        assert "attachment;" in csv_export.headers["content-disposition"]
+        assert snapshot["metrics_digest"] in csv_export.text
+        assert "editorial.articles_published" in csv_export.text
+        assert "performance-snapshot-reporter@example.com" not in csv_export.text
+
         with factory() as db:
             stored = db.get(EditorialPerformanceSnapshot, snapshot_id)
             assert stored is not None
@@ -353,6 +364,11 @@ def test_performance_snapshot_is_immutable_persisted_audited_and_integrity_check
         tampered = client.get(f"/api/performance/snapshots/{snapshot_id}", headers=editor_headers)
         assert tampered.status_code == 409
         assert "integrity" in tampered.json()["detail"].lower()
+        tampered_export = client.get(
+            f"/api/performance/snapshots/{snapshot_id}/export.csv",
+            headers=editor_headers,
+        )
+        assert tampered_export.status_code == 409
 
         reader_id, reader_headers = create_user(
             client,
