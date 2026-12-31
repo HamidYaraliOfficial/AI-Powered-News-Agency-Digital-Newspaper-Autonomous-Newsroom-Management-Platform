@@ -12,7 +12,7 @@ from app.models import User
 
 
 _email_adapter = TypeAdapter(EmailStr)
-ASSIGNABLE_ROLES = {"reader", "reporter", "section_editor", "editor_in_chief"}
+ASSIGNABLE_ROLES = {"reader", "reporter", "section_editor", "editor_in_chief", "fact_checker", "legal_reviewer"}
 
 
 def assign_staff_role(db: Session, email: str, role: str) -> User:
@@ -38,7 +38,7 @@ def assign_staff_role(db: Session, email: str, role: str) -> User:
 
 def main() -> int:
     email = input("Existing account email: ").strip()
-    print("Available roles: reader, reporter, section_editor, editor_in_chief")
+    print("Available roles: reader, reporter, section_editor, editor_in_chief, fact_checker, legal_reviewer")
     role = input("New role: ").strip()
     confirmation = input("Type APPLY to confirm: ").strip()
     if confirmation != "APPLY":
