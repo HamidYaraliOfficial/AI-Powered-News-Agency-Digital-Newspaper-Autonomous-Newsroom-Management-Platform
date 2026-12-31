@@ -680,6 +680,10 @@ class AIAgentDefinition(Base):
     supported_tasks: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     allowed_roles: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     allowed_tools: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    assigned_model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
+    daily_request_limit: Mapped[int | None] = mapped_column(nullable=True)
+    daily_token_limit: Mapped[int | None] = mapped_column(nullable=True)
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     prompt_version: Mapped[int] = mapped_column(default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -698,6 +702,7 @@ class AIAgentTask(Base):
         Index("ix_ai_agent_tasks_owner_status", "requested_by_user_id", "status"),
         Index("ix_ai_agent_tasks_created", "created_at"),
         Index("ix_ai_agent_tasks_retry_of_task_id", "retry_of_task_id"),
+        Index("ix_ai_agent_tasks_selected_model_id", "selected_model_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -707,6 +712,7 @@ class AIAgentTask(Base):
     )
     agent_id: Mapped[str] = mapped_column(ForeignKey("ai_agent_definitions.id", ondelete="RESTRICT"), nullable=False)
     requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    selected_model_id: Mapped[str | None] = mapped_column(ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
     task_type: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
     input_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
