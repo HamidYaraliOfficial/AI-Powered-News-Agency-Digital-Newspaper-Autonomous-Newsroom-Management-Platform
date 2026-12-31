@@ -80,7 +80,7 @@ def upgrade() -> None:
         },
     )
     role_rows = connection.execute(
-        sa.text("SELECT id, slug FROM roles WHERE slug IN ('section_editor', 'editor_in_chief', 'super_admin') AND is_active = 1")
+        sa.text("SELECT id, slug FROM roles WHERE slug IN ('section_editor', 'editor_in_chief', 'super_admin') AND is_active = TRUE")
     ).fetchall()
     for role in role_rows:
         connection.execute(
