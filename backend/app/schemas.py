@@ -1367,6 +1367,7 @@ class NotificationPreferencesResponse(BaseModel):
     assignment_notifications: bool
     feedback_notifications: bool
     message_notifications: bool
+    breaking_news_notifications: bool
     updated_at: datetime
 
 
@@ -1374,6 +1375,7 @@ class NotificationPreferencesUpdateRequest(BaseModel):
     assignment_notifications: bool | None = None
     feedback_notifications: bool | None = None
     message_notifications: bool | None = None
+    breaking_news_notifications: bool | None = None
 
 
 class NewsletterCampaignCreateRequest(BaseModel):
@@ -1472,6 +1474,20 @@ class BreakingNewsPublicItem(BaseModel):
     starts_at: datetime
     ends_at: datetime | None
     published_at: datetime
+
+
+
+class BreakingNewsEventResponse(BaseModel):
+    id: str
+    breaking_news_item_id: str | None
+    article_id: str | None
+    actor_user_id: str | None
+    actor_email: EmailStr | None
+    event_type: Literal["created", "updated", "deactivated"]
+    before_state: dict | None
+    after_state: dict | None
+    reason: str | None
+    created_at: datetime
 
 
 
