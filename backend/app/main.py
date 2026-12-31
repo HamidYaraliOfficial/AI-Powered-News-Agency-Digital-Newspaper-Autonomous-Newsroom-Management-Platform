@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.auth import router as auth_router
+from app.audit import router as audit_router
 from app.news import router as news_router
 from app.tips import router as tips_router
 from app.config import settings
@@ -22,9 +23,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+    expose_headers=["X-Request-ID"],
 )
 
 app.include_router(auth_router)
+app.include_router(audit_router)
 app.include_router(news_router)
 app.include_router(tips_router)
 
@@ -38,3 +41,16 @@ def liveness() -> dict[str, str]:
 def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
     db.execute(text("SELECT 1"))
     return {"status": "ready"}
+
+
+
+from uuid import uuid4
+
+
+@app.middleware("http")
+async def request_id_middleware(request, call_next):
+    request_id = str(uuid4())
+    request.state.request_id = request_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    return response

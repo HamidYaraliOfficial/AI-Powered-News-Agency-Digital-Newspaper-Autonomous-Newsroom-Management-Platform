@@ -183,3 +183,17 @@ class NewsTipPrivateDetailResponse(BaseModel):
     internal_note: str | None
     created_at: datetime
     updated_at: datetime
+
+
+
+class AuditEventResponse(BaseModel):
+    id: str
+    actor_user_id: str | None
+    actor_type: str
+    action: str
+    resource_type: str
+    resource_id: str | None
+    outcome: str
+    metadata_json: dict
+    request_id: str | None
+    created_at: datetime
