@@ -55,3 +55,17 @@ Only editor_in_chief and super_admin can use the initial publish operation. The 
 - News body content is plain text; media upload and rich-text content blocks remain planned.
 - Draft update/revision interface, newsroom notifications, assignment ownership and staff directory remain planned.
 - No production go-live should occur until PostgreSQL concurrency testing, full RBAC, configurable workflows, production runbooks, key rotation and operational security review are complete.
+
+
+## Publication lifecycle controls
+
+Editors and publishers can open the lifecycle list in the newsroom workspace to inspect published, scheduled, corrected, unpublished and retracted articles. The editor dossier shows the version-bound lifecycle timeline.
+
+- An approved, not-yet-published version can be scheduled with a timezone-aware local datetime. The backend stores UTC.
+- A scheduled article can be cancelled before the scheduler consumes it.
+- A published article can be temporarily unpublished with a required reason.
+- A correction starts a new version while the old public version remains visible. The new version must go through source attribution, fact-check, any required legal review, editorial approval and separate publication.
+- A published article can be formally retracted with a required reason; it becomes unavailable to public list/detail routes and the event remains in the dossier.
+- The scheduler is a separate Docker Compose service. It rechecks all current-version gates immediately before publishing.
+
+The UI does not offer a bypass for the backend state machine. Role checks and publication constraints remain server-side.

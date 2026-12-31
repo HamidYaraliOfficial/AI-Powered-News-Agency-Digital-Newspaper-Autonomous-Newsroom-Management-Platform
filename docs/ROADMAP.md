@@ -96,8 +96,12 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Require legal clearance for sensitive/high-risk stories.
 - [x] Enforce author/fact-checker/legal-reviewer/editor/publisher separation of duties.
 - [x] Add dedicated reviewer queues and dashboard forms for fact-check and legal review.
-- [ ] Implement scheduling, publish/unpublish and post-publication review.
-- [ ] Implement correction, retraction and append-only editorial history.
+- [x] Add timezone-aware scheduling and a dedicated due-publication worker with gate revalidation.
+- [x] Add schedule cancellation, unpublish and append-recorded retraction.
+- [x] Add versioned corrections that preserve the prior public version until re-review and publication.
+- [ ] Add public correction/retraction notices, post-publication review and legal/regulator notification workflows.
+- [x] Add lifecycle event timeline for scheduling, correction, unpublish and retraction.
+- [ ] Complete immutable correction/redaction policy, public notices and post-publication review.
 - [x] Enforce initial author/fact-checker/legal/editor/publisher separation for all publication gates.
 - [ ] Expand to configurable organization-specific dual-control and multi-role permission policies.
 
@@ -164,7 +168,7 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ## Current implementation snapshot
 
-The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, version-bound editorial approval, independent fact-check/legal-review gates, encrypted tips, Redis rate limiting, audit events, an encrypted AI provider/model registry, four provider adapter families, policy/budget enforcement, supervised agents and a separate leased task worker. CI checks Compose configuration, migrations, backend tests, frontend type-checking and production build.
+The repository now has a FastAPI API, SQLAlchemy models, versioned Alembic migrations, Argon2 authentication, rotating opaque refresh sessions, CSRF checks, email verification and password recovery, account session management, TOTP MFA with encrypted secrets, one-time recovery codes and TOTP replay protection, a Persian RTL Next.js frontend, version-bound editorial approval, independent fact-check/legal-review gates, scheduled publication, correction versioning, unpublish/retract lifecycle records, encrypted tips, Redis rate limiting, audit events, an encrypted AI provider/model registry, four provider adapter families, policy/budget enforcement, supervised agents and separate leased AI/news-publisher workers. CI checks Compose configuration, migrations on SQLite/PostgreSQL, backend tests including concurrency and lifecycle, frontend type-checking and production build.
 
 This is still not the complete requested newsroom. Full RBAC, staff invitations, broader audit coverage, source-page archival verification, configurable newsroom workflows, assignments, media, reader services, RAG/memory, multi-agent orchestration, production observability, key rotation and complete end-to-end/real-provider acceptance remain open.
 

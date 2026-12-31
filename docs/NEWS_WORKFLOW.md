@@ -110,3 +110,49 @@ All risk changes, fact-check decisions, legal decisions, editorial decisions and
 - Legal hold superseding an earlier clearance.
 - Publisher/fact-checker/approver separation.
 - Old-version fact-checks not unlocking a new version.
+
+
+## Publication lifecycle: scheduling, correction, unpublishing and retraction
+
+Lifecycle operations are append-recorded in \`NewsLifecycleEvent\` with article ID, version, actor, note, scheduled time, details and timestamp. The editor dossier returns the timeline. These events complement, rather than replace, the global audit event store.
+
+### Scheduled publication
+
+- Only an approved, never-published current version can be scheduled.
+- The requested datetime must be timezone-aware, at least 30 seconds in the future and no more than one year ahead.
+- Scheduling rechecks the current-version fact-check, legal gate when risk requires it, editorial approval and separation of duties.
+- The independent \`news-publisher\` worker claims due records with \`SELECT FOR UPDATE SKIP LOCKED\`.
+- Immediately before publishing, the scheduler rechecks the gates. If a reviewer decision changes, a user is disabled, or any required gate is no longer valid, the scheduler clears the schedule and returns the item to Approved. It records \`schedule_blocked\` and an audit event; it does not publish.
+- The schedule can be cancelled by an authorized publisher before its due time.
+- The worker runs in a separate Compose service and starts only after the API health/readiness check has passed.
+
+### Correction
+
+A correction starts only from a currently published story and creates a new content version. The previously published version pointer is retained while the correction is in Draft/Submitted/Approved states. The public list/detail continues to render the previous published version until the correction passes:
+1. source attribution for the new version;
+2. independent fact-check for the new version;
+3. independent legal clearance if risk is sensitive/high;
+4. independent editorial approval;
+5. separate publisher action.
+
+Only then is \`published_version_number\` moved to the correction version. A failed/rejected correction does not silently replace the public story. A further edit after revision request creates another version and must pass all gates again.
+
+### Unpublish and retract
+
+- Unpublish is available only for a currently published story. It makes the story unavailable on public routes but keeps the last published version pointer and appends an \`unpublished\` lifecycle event with a required reason.
+- Retraction requires a previously public version and a substantive reason. It sets the article status to \`retracted\`, stores the retraction timestamp/reason, hides the story from public routes and appends a \`retracted\` event.
+- The original content/version and event history are not deleted by unpublish or retract.
+- The current implementation does not yet provide a public-facing retraction notice page or a formal regulator/legal notification workflow.
+
+### Lifecycle API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | /api/news/editorial/lifecycle | Editor-only list of scheduled, published, correction and withdrawn items |
+| POST | /api/news/{id}/schedule | Schedule an approved never-published version |
+| POST | /api/news/{id}/schedule/cancel | Cancel a pending schedule |
+| POST | /api/news/{id}/unpublish | Remove a published story from public routes with reason |
+| POST | /api/news/{id}/correction | Create the next version of a published story |
+| POST | /api/news/{id}/retract | Formally retract a previously public story |
+
+The schedule, correction, unpublish and retract operations are covered by \`backend/tests/test_news_lifecycle.py\`, including scheduler revalidation and the public-version pointer invariant.
