@@ -202,21 +202,26 @@ def update_homepage_layout(
             if section is None:
                 raise HTTPException(status_code=404, detail="Homepage section not found")
         else:
-            if item.section_key in existing_by_key:
-                raise HTTPException(status_code=409, detail="Section key already exists; include its ID to update it")
-            section = HomepageSection(
-                section_key=item.section_key,
-                title=item.title,
-                section_type=item.section_type,
-                selected_article_ids=[],
-                created_by_user_id=user.id,
-                created_at=now,
-                updated_at=now,
-            )
-            db.add(section)
-            db.flush()
-            existing_by_id[section.id] = section
-            existing_by_key[section.section_key] = section
+            # The stable section key is also an upsert key for clients replacing a whole layout.
+            section = existing_by_key.get(item.section_key)
+            if section is None:
+                section = HomepageSection(
+                    section_key=item.section_key,
+                    title=item.title,
+                    section_type=item.section_type,
+                    selected_article_ids=[],
+                    created_by_user_id=user.id,
+                    created_at=now,
+                    updated_at=now,
+                )
+                db.add(section)
+                db.flush()
+                existing_by_id[section.id] = section
+                existing_by_key[section.section_key] = section
+
+        key_owner = existing_by_key.get(item.section_key)
+        if key_owner is not None and key_owner.id != section.id:
+            raise HTTPException(status_code=409, detail="Homepage section key is already assigned to another section")
 
         section.section_key = item.section_key
         section.title = item.title
