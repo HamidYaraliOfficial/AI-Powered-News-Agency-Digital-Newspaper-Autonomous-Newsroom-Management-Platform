@@ -166,11 +166,41 @@ def _agent_response(agent: AIAgentDefinition) -> AIAgentDefinitionResponse:
         supported_tasks=agent.supported_tasks,
         allowed_roles=agent.allowed_roles,
         allowed_tools=agent.allowed_tools,
+        assigned_model_id=agent.assigned_model_id,
+        daily_request_limit=agent.daily_request_limit,
+        daily_token_limit=agent.daily_token_limit,
+        monthly_budget_usd=agent.monthly_budget_usd,
         enabled=agent.enabled,
         prompt_version=agent.prompt_version,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
     )
+
+
+def _validate_agent_model_binding(
+    db: Session,
+    *,
+    model_id: str | None,
+    supported_tasks: list[str],
+) -> AIModel | None:
+    if model_id is None:
+        return None
+    policy = db.get(AIGatewayPolicy, "default")
+    allow_paid_models = bool(policy and policy.allow_paid_models)
+    selected: AIModel | None = None
+    for task_type in supported_tasks:
+        candidate = _validate_model_policy(
+            db,
+            model_id=model_id,
+            allow_paid_models=allow_paid_models,
+            route_task=task_type,
+        )
+        if candidate is None:
+            raise HTTPException(status_code=422, detail="Assigned agent model is unavailable")
+        selected = candidate
+    if selected is None:
+        raise HTTPException(status_code=422, detail="An agent needs at least one task before a model can be assigned")
+    return selected
 
 
 def _get_accessible_task(db: Session, task_id: str, user: User, *, for_update: bool = False) -> AIAgentTask:
@@ -225,6 +255,7 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
         requires_human_review=task.requires_human_review,
         attempts=task.attempts,
         retry_of_task_id=task.retry_of_task_id,
+        selected_model_id=task.selected_model_id,
         input_digest=task.input_digest,
         output_digest=task.output_digest,
         error_code=task.error_code,
@@ -259,8 +290,14 @@ def _task_detail(db: Session, task: AIAgentTask) -> AIAgentTaskDetailResponse:
     )
 
 
-def _select_task_model(db: Session, policy: AIGatewayPolicy, task_type: str) -> AIModel:
-    model_id = (policy.task_routes or {}).get(task_type) or policy.default_model_id
+def _select_task_model(
+    db: Session,
+    policy: AIGatewayPolicy,
+    task_type: str,
+    *,
+    preferred_model_id: str | None = None,
+) -> AIModel:
+    model_id = preferred_model_id or (policy.task_routes or {}).get(task_type) or policy.default_model_id
     if not model_id:
         raise HTTPException(status_code=409, detail="No model is configured for this task")
     model = _validate_model_policy(
@@ -504,6 +541,11 @@ def create_ai_agent(
         )
     tasks_allowed = list(dict.fromkeys(payload.supported_tasks))
     roles_allowed = list(dict.fromkeys(payload.allowed_roles))
+    _validate_agent_model_binding(
+        db,
+        model_id=payload.assigned_model_id,
+        supported_tasks=tasks_allowed,
+    )
     if not tasks_allowed or not roles_allowed:
         raise HTTPException(status_code=422, detail="At least one supported task and one allowed role are required")
     agent = AIAgentDefinition(
@@ -514,6 +556,10 @@ def create_ai_agent(
         supported_tasks=tasks_allowed,
         allowed_roles=roles_allowed,
         allowed_tools=[],
+        assigned_model_id=payload.assigned_model_id,
+        daily_request_limit=payload.daily_request_limit,
+        daily_token_limit=payload.daily_token_limit,
+        monthly_budget_usd=payload.monthly_budget_usd,
         enabled=payload.enabled,
         prompt_version=1,
         created_at=utc_now(),
@@ -533,6 +579,10 @@ def create_ai_agent(
             "supported_tasks": agent.supported_tasks,
             "allowed_roles": agent.allowed_roles,
             "allowed_tools": [],
+            "assigned_model_id": agent.assigned_model_id,
+            "daily_request_limit": agent.daily_request_limit,
+            "daily_token_limit": agent.daily_token_limit,
+            "monthly_budget_usd": str(agent.monthly_budget_usd) if agent.monthly_budget_usd is not None else None,
             "prompt_version": agent.prompt_version,
         },
         request_id=getattr(request.state, "request_id", None),
@@ -570,6 +620,14 @@ def update_ai_agent(
         )
     if "supported_tasks" in changes:
         changes["supported_tasks"] = list(dict.fromkeys(changes["supported_tasks"]))
+    proposed_tasks = changes.get("supported_tasks", agent.supported_tasks or [])
+    proposed_model_id = changes.get("assigned_model_id", agent.assigned_model_id)
+    if "assigned_model_id" in changes or "supported_tasks" in changes:
+        _validate_agent_model_binding(
+            db,
+            model_id=proposed_model_id,
+            supported_tasks=proposed_tasks,
+        )
     if "allowed_roles" in changes:
         changes["allowed_roles"] = list(dict.fromkeys(changes["allowed_roles"]))
     if "system_prompt" in changes:
@@ -590,6 +648,10 @@ def update_ai_agent(
             "slug": agent.slug,
             "changed_fields": sorted(payload.model_fields_set),
             "enabled": agent.enabled,
+            "assigned_model_id": agent.assigned_model_id,
+            "daily_request_limit": agent.daily_request_limit,
+            "daily_token_limit": agent.daily_token_limit,
+            "monthly_budget_usd": str(agent.monthly_budget_usd) if agent.monthly_budget_usd is not None else None,
             "prompt_version": agent.prompt_version,
         },
         request_id=getattr(request.state, "request_id", None),
@@ -651,7 +713,12 @@ def create_ai_agent_task(
     if payload.task_type not in agent.supported_tasks:
         raise HTTPException(status_code=422, detail="The selected agent does not support this task type")
 
-    model = _select_task_model(db, policy, payload.task_type)
+    model = _select_task_model(
+        db,
+        policy,
+        payload.task_type,
+        preferred_model_id=agent.assigned_model_id,
+    )
     content_payload = json.dumps(
         {"content": payload.content, "instruction": payload.instruction or ""},
         ensure_ascii=False,
@@ -666,6 +733,7 @@ def create_ai_agent_task(
     task = AIAgentTask(
         agent_id=agent.id,
         requested_by_user_id=user.id,
+        selected_model_id=model.id,
         task_type=payload.task_type,
         status="queued",
         input_ciphertext=input_ciphertext,
@@ -933,7 +1001,12 @@ def retry_failed_ai_task(
     ):
         raise HTTPException(status_code=409, detail="Stored AI task input failed its integrity check")
 
-    selected_model = _select_task_model(db, policy, source.task_type)
+    selected_model = _select_task_model(
+        db,
+        policy,
+        source.task_type,
+        preferred_model_id=agent.assigned_model_id,
+    )
     root_task_id = source.retry_of_task_id or source.id
     root_task = db.scalar(
         select(AIAgentTask)
@@ -956,6 +1029,7 @@ def retry_failed_ai_task(
         retry_of_task_id=root_task_id,
         agent_id=agent.id,
         requested_by_user_id=owner.id,
+        selected_model_id=selected_model.id,
         task_type=source.task_type,
         status="queued",
         input_ciphertext=source.input_ciphertext,
@@ -1018,7 +1092,12 @@ async def execute_ai_agent_task(
     # Source material and user instructions are quoted as untrusted data; no tools are attached.
     user_message = _task_prompt(task, input_payload)
     estimated_input_tokens = max(1, math.ceil((len(system_prompt) + len(user_message)) / 4))
-    primary_model = _select_task_model(db, policy, task.task_type)
+    primary_model = _select_task_model(
+        db,
+        policy,
+        task.task_type,
+        preferred_model_id=task.selected_model_id or agent.assigned_model_id,
+    )
     fallback_model = None
     if policy.fallback_model_id and policy.fallback_model_id != primary_model.id:
         try:
