@@ -1,23 +1,28 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
 from statistics import mean
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
 
+from app.audit_service import add_audit_event
 from app.database import get_db
 from app.dependencies import require_roles
 from app.models import (
     AIUsageRecord, AIAgentDefinition, AIAgentTask, NewsArticle,
     NewsAssignment, NewsCategory, NewsLifecycleEvent, NewsVersion,
-    ReporterProfile, User, utc_now,
+    EditorialPerformanceSnapshot, ReporterProfile, User, utc_now,
 )
 from app.schemas import (
     AIAgentPerformanceMetric, AIPerformanceKPI, AITaskTypePerformanceMetric,
     AssignmentStaffPerformanceMetric, EditorialPerformanceKPI,
     EditorialPerformanceSummary, NewsSectionPerformanceMetric,
-    ReporterPerformanceMetric,
+    ReporterPerformanceMetric, EditorialPerformanceSnapshotListItem,
+    EditorialPerformanceSnapshotResponse,
 )
 
 
@@ -410,3 +415,111 @@ def get_editorial_performance_summary(
         editorial=editorial, reporters=reporters, sections=sections,
         assignments_by_staff=assignments_by_staff, ai=ai,
     )
+
+
+
+def _snapshot_list_item(snapshot: EditorialPerformanceSnapshot) -> EditorialPerformanceSnapshotListItem:
+    return EditorialPerformanceSnapshotListItem(
+        id=snapshot.id,
+        window_days=snapshot.window_days,
+        window_start=snapshot.window_start,
+        generated_at=snapshot.generated_at,
+        created_by_user_id=snapshot.created_by_user_id,
+        metrics_digest=snapshot.metrics_digest,
+        created_at=snapshot.created_at,
+    )
+
+
+def _snapshot_response(snapshot: EditorialPerformanceSnapshot) -> EditorialPerformanceSnapshotResponse:
+    canonical = json.dumps(
+        snapshot.metrics_json,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    actual_digest = hashlib.sha256(canonical).hexdigest()
+    if not hmac.compare_digest(actual_digest, snapshot.metrics_digest):
+        raise HTTPException(
+            status_code=409,
+            detail="Stored performance snapshot integrity check failed",
+        )
+    metrics = EditorialPerformanceSummary.model_validate(snapshot.metrics_json)
+    return EditorialPerformanceSnapshotResponse(
+        **_snapshot_list_item(snapshot).model_dump(),
+        metrics=metrics,
+    )
+
+
+@router.post("/snapshots", response_model=EditorialPerformanceSnapshotResponse, status_code=201)
+def create_performance_snapshot(
+    request: Request,
+    days: int = Query(default=30, ge=7, le=90),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> EditorialPerformanceSnapshotResponse:
+    """Capture an immutable point-in-time copy of the current aggregate report."""
+    summary = get_editorial_performance_summary(days, db, user)
+    metrics_json = summary.model_dump(mode="json")
+    canonical = json.dumps(
+        metrics_json,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    digest = hashlib.sha256(canonical).hexdigest()
+    snapshot = EditorialPerformanceSnapshot(
+        window_days=days,
+        window_start=summary.window_start,
+        generated_at=summary.generated_at,
+        created_by_user_id=user.id,
+        metrics_json=metrics_json,
+        metrics_digest=digest,
+        created_at=utc_now(),
+    )
+    db.add(snapshot)
+    db.flush()
+    add_audit_event(
+        db,
+        action="performance.snapshot_created",
+        resource_type="editorial_performance_snapshot",
+        resource_id=snapshot.id,
+        actor_user_id=user.id,
+        outcome="success",
+        metadata={
+            "window_days": days,
+            "metrics_digest": digest,
+            "articles_created": summary.editorial.articles_created,
+            "articles_published": summary.editorial.articles_published,
+            "ai_tasks_total": summary.ai.tasks_total,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(snapshot)
+    return _snapshot_response(snapshot)
+
+
+@router.get("/snapshots", response_model=list[EditorialPerformanceSnapshotListItem])
+def list_performance_snapshots(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> list[EditorialPerformanceSnapshotListItem]:
+    snapshots = db.scalars(
+        select(EditorialPerformanceSnapshot)
+        .order_by(desc(EditorialPerformanceSnapshot.created_at), desc(EditorialPerformanceSnapshot.id))
+        .limit(limit)
+    ).all()
+    return [_snapshot_list_item(snapshot) for snapshot in snapshots]
+
+
+@router.get("/snapshots/{snapshot_id}", response_model=EditorialPerformanceSnapshotResponse)
+def get_performance_snapshot(
+    snapshot_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*PERFORMANCE_ROLES)),
+) -> EditorialPerformanceSnapshotResponse:
+    snapshot = db.get(EditorialPerformanceSnapshot, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Performance snapshot was not found")
+    return _snapshot_response(snapshot)
