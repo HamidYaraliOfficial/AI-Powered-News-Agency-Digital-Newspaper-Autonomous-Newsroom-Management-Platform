@@ -152,8 +152,7 @@ export function AssignmentsBoard() {
     }
   }
 
-  async function createAssignment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createAssignment() {
     if (!selectedArticle || !selectedStaff) {
       setMessage("ابتدا خبر و عضو واجد صلاحیت را انتخاب کنید.");
       return;
@@ -235,7 +234,7 @@ export function AssignmentsBoard() {
           <div className="newsroom-panel-heading">
             <div><span className="eyebrow">Assignment manager</span><h2>تخصیص وظیفهٔ جدید</h2></div>
           </div>
-          <form onSubmit={createAssignment} className="assignment-create-form">
+          <div className="assignment-create-form">
             <div className="assignment-field">
               <label htmlFor="assignment-article-query">جست‌وجوی خبر بر اساس عنوان یا شناسه</label>
               <form onSubmit={findArticles} className="assignment-inline-search">
@@ -307,8 +306,8 @@ export function AssignmentsBoard() {
               توضیح برای مسئول
               <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} maxLength={5000} placeholder="شرح خروجی مورد انتظار، محدودیت‌ها و نکات تحریریه..." />
             </label>
-            <button type="submit" className="newsroom-primary-button" disabled={saving || !selectedArticle || !selectedStaff}>ثبت تخصیص</button>
-          </form>
+            <button type="button" className="newsroom-primary-button" disabled={saving || !selectedArticle || !selectedStaff} onClick={() => void createAssignment()}>ثبت تخصیص</button>
+          </div>
         </section>
       )}
 
