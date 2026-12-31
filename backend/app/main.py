@@ -24,6 +24,7 @@ from app.performance import router as performance_router
 from app.tips import router as tips_router
 from app.config import settings
 from app.database import get_db
+from app.middleware import RequestBodySizeLimitMiddleware
 
 
 app = FastAPI(
@@ -31,6 +32,8 @@ app = FastAPI(
     version="0.1.0",
     description="API foundation for the digital newspaper and newsroom platform.",
 )
+
+app.add_middleware(RequestBodySizeLimitMiddleware, max_body_bytes=settings.media_upload_max_bytes + 1024 * 1024)
 
 app.add_middleware(
     CORSMiddleware,

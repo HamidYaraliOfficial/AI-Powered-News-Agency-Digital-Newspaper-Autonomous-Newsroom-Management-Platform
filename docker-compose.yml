@@ -24,6 +24,20 @@ services:
       timeout: 3s
       retries: 10
 
+  clamav:
+    image: clamav/clamav:1.5.5-debian-unprivileged
+    expose:
+      - "3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+    restart: unless-stopped
+
   api:
     build: ./backend
     environment:
@@ -38,6 +52,11 @@ services:
       AI_TASK_ENCRYPTION_KEY: ${AI_TASK_ENCRYPTION_KEY:-}
       NEWSLETTER_PII_ENCRYPTION_KEY: ${NEWSLETTER_PII_ENCRYPTION_KEY:-}
       FEEDBACK_PII_ENCRYPTION_KEY: ${FEEDBACK_PII_ENCRYPTION_KEY:-}
+      MEDIA_STORAGE_ROOT: /var/lib/newsroom/media
+      MEDIA_UPLOAD_MAX_BYTES: ${MEDIA_UPLOAD_MAX_BYTES:-20971520}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: 3310
+      CLAMD_TIMEOUT_SECONDS: ${CLAMD_TIMEOUT_SECONDS:-30}
       REDIS_URL: redis://redis:6379/0
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -61,10 +80,14 @@ services:
       start_period: 30s
     ports:
       - "${API_BIND_ADDRESS:-0.0.0.0}:8000:8000"
+    volumes:
+      - media_storage:/var/lib/newsroom/media
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      clamav:
         condition: service_healthy
     restart: unless-stopped
 

@@ -290,8 +290,17 @@ class MediaAssetAdminResponse(BaseModel):
     id: str
     title: str
     media_type: MediaType
-    storage_url: HttpUrl
+    storage_url: str
     origin_url: HttpUrl | None
+    upload_source: Literal["external", "uploaded"]
+    storage_key: str | None
+    original_filename: str | None
+    detected_mime_type: str | None
+    sha256_digest: str | None
+    file_size_bytes: int | None
+    scan_status: Literal["not_applicable", "clean", "infected", "failed"]
+    scan_engine: str | None
+    scanned_at: datetime | None
     creator_name: str
     rights_holder: str
     license_code: MediaLicenseCode
@@ -322,7 +331,7 @@ class PublishedMediaAssetResponse(BaseModel):
     id: str
     title: str
     media_type: MediaType
-    media_url: HttpUrl
+    media_url: str
     alt_text: str | None
     caption: str | None
     creator_name: str

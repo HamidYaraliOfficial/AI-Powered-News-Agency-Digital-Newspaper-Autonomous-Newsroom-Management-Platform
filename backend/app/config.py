@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     ai_task_encryption_key: str = ""
     newsletter_pii_encryption_key: str = ""
     feedback_pii_encryption_key: str = ""
+    media_storage_root: str = "/var/lib/newsroom/media"
+    media_upload_max_bytes: int = Field(default=20 * 1024 * 1024, ge=1024 * 1024, le=50 * 1024 * 1024)
+    clamd_host: str | None = None
+    clamd_port: int = Field(default=3310, ge=1, le=65535)
+    clamd_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
     ai_worker_poll_seconds: float = Field(default=2.0, ge=0.1, le=60.0)
     newsletter_worker_poll_seconds: float = Field(default=15.0, ge=1.0, le=300.0)
     ai_task_lease_minutes: int = Field(default=5, ge=1, le=30)
@@ -66,6 +71,10 @@ class Settings(BaseSettings):
                 raise ValueError("NEWSLETTER_PII_ENCRYPTION_KEY is required in production.")
             if not self.feedback_pii_encryption_key:
                 raise ValueError("FEEDBACK_PII_ENCRYPTION_KEY is required in production.")
+            if not self.clamd_host:
+                raise ValueError("CLAMD_HOST is required in production for fail-closed media upload scanning.")
+            if not self.media_storage_root.startswith("/"):
+                raise ValueError("MEDIA_STORAGE_ROOT must be an absolute path in production.")
             if not self.redis_url:
                 raise ValueError("REDIS_URL is required in production for distributed rate limiting.")
             if not self.require_email_verification:

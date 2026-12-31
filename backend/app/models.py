@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint,
+    BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint,
     Index, JSON, Numeric, String, Table, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -1010,6 +1010,15 @@ class MediaAsset(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     media_type: Mapped[str] = mapped_column(String(24), nullable=False)
     storage_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    upload_source: Mapped[str] = mapped_column(String(16), default="external", nullable=False)
+    storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    detected_mime_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    sha256_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    scan_status: Mapped[str] = mapped_column(String(20), default="not_applicable", nullable=False)
+    scan_engine: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     origin_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     creator_name: Mapped[str] = mapped_column(String(180), nullable=False)
     rights_holder: Mapped[str] = mapped_column(String(180), nullable=False)
