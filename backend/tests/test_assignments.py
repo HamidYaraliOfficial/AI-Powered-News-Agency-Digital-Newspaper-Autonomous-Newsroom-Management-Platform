@@ -81,11 +81,8 @@ def create_user(client, factory, roles, email, role_slug):
         user = db.scalar(select(User).where(User.email == email))
         assert user is not None
         user.role = role_slug
-        current_role = db.scalar(select(UserRole).where(UserRole.user_id == user.id))
-        if current_role is None:
-            db.add(UserRole(user_id=user.id, role_id=roles[role_slug]))
-        else:
-            current_role.role_id = roles[role_slug]
+        db.query(UserRole).filter(UserRole.user_id == user.id).delete(synchronize_session=False)
+        db.add(UserRole(user_id=user.id, role_id=roles[role_slug]))
         db.commit()
         user_id = user.id
     login = client.post(
