@@ -612,6 +612,9 @@ export function NewsroomDashboard() {
           <a className="auth-back" href="/">← بازگشت به روزنامه</a>
           <a className="account-security-link" href="/newsroom/ai">فضای کار عامل‌های هوشمند</a>
           <a className="account-security-link" href="/newsroom/assignments">وظایف و تخصیص‌های تحریریه</a>
+          {["section_editor", "editor_in_chief", "super_admin"].includes(user.role) && (
+            <a className="account-security-link" href="/admin/news-search">جست‌وجوی داخلی و آرشیو تحریریه</a>
+          )}
           <a className="account-security-link" href="/account/notifications">اعلان‌های من</a>
           {(user.role === "super_admin" || user.role === "editor_in_chief") && (
             <>
