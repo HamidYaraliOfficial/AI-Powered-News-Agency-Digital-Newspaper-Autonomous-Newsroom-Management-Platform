@@ -1,7 +1,7 @@
 from datetime import timedelta, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, desc, func, select
+from sqlalchemy import Integer, and_, cast, desc, extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -31,6 +31,8 @@ from app.schemas import (
     NewsUnpublishRequest,
     NewsCorrectionCreate,
     NewsRetractionRequest,
+    NewsSearchResponse,
+    NewsArchiveBucketResponse,
 )
 
 
@@ -42,6 +44,14 @@ PUBLISH_ROLES = ("editor_in_chief", "super_admin")
 FACT_CHECK_ROLES = ("fact_checker", "editor_in_chief", "super_admin")
 LEGAL_REVIEW_ROLES = ("legal_reviewer", "editor_in_chief", "super_admin")
 RISK_LEVELS = {"routine", "sensitive", "high"}
+PUBLIC_ARTICLE_STATES = (
+    "published",
+    "correction_draft",
+    "correction_submitted",
+    "correction_approved",
+    "correction_revision_required",
+    "correction_rejected",
+)
 
 
 def _draft_response(article: NewsArticle) -> NewsDraftResponse:
@@ -256,14 +266,7 @@ def list_published_news(
             ),
         )
         .where(
-            NewsArticle.status.in_((
-                "published",
-                "correction_draft",
-                "correction_submitted",
-                "correction_approved",
-                "correction_revision_required",
-                "correction_rejected",
-            )),
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
             NewsArticle.published_version_number.is_not(None),
         )
         .order_by(desc(NewsArticle.published_at))
@@ -294,6 +297,138 @@ def list_categories(db: Session = Depends(get_db)) -> list[NewsCategoryResponse]
             display_order=category.display_order,
         )
         for category in categories
+    ]
+
+
+
+
+
+@router.get("/search", response_model=NewsSearchResponse)
+def search_published_news(
+    q: str | None = Query(default=None, min_length=1, max_length=120),
+    category: str | None = Query(default=None, min_length=1, max_length=160),
+    year: int | None = Query(default=None, ge=1900, le=2200),
+    month: int | None = Query(default=None, ge=1, le=12),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> NewsSearchResponse:
+    if month is not None and year is None:
+        raise HTTPException(status_code=422, detail="A year is required when filtering by month")
+
+    conditions = [
+        NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+        NewsArticle.published_version_number.is_not(None),
+        NewsArticle.published_at.is_not(None),
+    ]
+
+    if q is not None:
+        query_text = q.strip()
+        if query_text:
+            pattern = f"%{query_text}%"
+            conditions.append(
+                or_(
+                    NewsVersion.title.ilike(pattern),
+                    NewsVersion.subtitle.ilike(pattern),
+                    NewsVersion.summary.ilike(pattern),
+                    NewsVersion.body.ilike(pattern),
+                )
+            )
+
+    if category is not None:
+        category_record = db.scalar(
+            select(NewsCategory).where(
+                NewsCategory.slug == category,
+                NewsCategory.is_active.is_(True),
+            )
+        )
+        if category_record is None:
+            raise HTTPException(status_code=404, detail="News category not found")
+        conditions.append(NewsArticle.category_id == category_record.id)
+
+    if year is not None:
+        if month is None:
+            start = datetime(year, 1, 1, tzinfo=timezone.utc)
+            end = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
+        else:
+            start = datetime(year, month, 1, tzinfo=timezone.utc)
+            end = datetime(year + 1, 1, 1, tzinfo=timezone.utc) if month == 12 else datetime(year, month + 1, 1, tzinfo=timezone.utc)
+        conditions.extend((
+            NewsArticle.published_at >= start,
+            NewsArticle.published_at < end,
+        ))
+
+    from_statement = (
+        select(NewsArticle, NewsVersion)
+        .join(
+            NewsVersion,
+            and_(
+                NewsVersion.article_id == NewsArticle.id,
+                NewsVersion.version_number == NewsArticle.published_version_number,
+            ),
+        )
+        .where(*conditions)
+    )
+    total = int(
+        db.scalar(
+            select(func.count(NewsArticle.id))
+            .select_from(NewsArticle)
+            .join(
+                NewsVersion,
+                and_(
+                    NewsVersion.article_id == NewsArticle.id,
+                    NewsVersion.version_number == NewsArticle.published_version_number,
+                ),
+            )
+            .where(*conditions)
+        ) or 0
+    )
+    rows = db.execute(
+        from_statement
+        .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return NewsSearchResponse(
+        items=[_public_response(article, version) for article, version in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+        page_count=(total + page_size - 1) // page_size,
+    )
+
+
+@router.get("/archive", response_model=list[NewsArchiveBucketResponse])
+def list_public_news_archive(
+    year: int | None = Query(default=None, ge=1900, le=2200),
+    db: Session = Depends(get_db),
+) -> list[NewsArchiveBucketResponse]:
+    year_expression = cast(extract("year", NewsArticle.published_at), Integer)
+    month_expression = cast(extract("month", NewsArticle.published_at), Integer)
+    statement = (
+        select(
+            year_expression.label("year"),
+            month_expression.label("month"),
+            func.count(NewsArticle.id).label("article_count"),
+        )
+        .where(
+            NewsArticle.status.in_(PUBLIC_ARTICLE_STATES),
+            NewsArticle.published_version_number.is_not(None),
+            NewsArticle.published_at.is_not(None),
+        )
+        .group_by(year_expression, month_expression)
+        .order_by(desc(year_expression), desc(month_expression))
+    )
+    if year is not None:
+        statement = statement.where(year_expression == year)
+    rows = db.execute(statement).all()
+    return [
+        NewsArchiveBucketResponse(
+            year=int(row.year),
+            month=int(row.month),
+            article_count=int(row.article_count),
+        )
+        for row in rows
     ]
 
 
