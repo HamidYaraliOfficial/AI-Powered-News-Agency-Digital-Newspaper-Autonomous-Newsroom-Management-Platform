@@ -6,7 +6,7 @@ The checked-in Compose stack is a deployable application foundation, not a compl
 
 For a single-host deployment:
 1. Set a unique production .env outside version control.
-2. Use APP_ENV=production, COOKIE_SECURE=true, an HTTPS PUBLIC_APP_URL, exact HTTPS CORS_ORIGINS, SMTP verification and four independent Fernet keys.
+2. Use APP_ENV=production, COOKIE_SECURE=true, an HTTPS PUBLIC_APP_URL, exact HTTPS CORS_ORIGINS, SMTP verification and five independent Fernet keys.
 3. Put a TLS reverse proxy on the host. Set API_BIND_ADDRESS=127.0.0.1 and WEB_BIND_ADDRESS=127.0.0.1 so the published API/web ports are not exposed on public interfaces. Configure the proxy to forward the public web host to 127.0.0.1:3000 and /api plus /health to 127.0.0.1:8000.
 4. Keep PostgreSQL and Redis on the internal Compose network; do not publish their ports publicly.
 5. Restrict SSH and administrative routes at the network layer. The app's role checks do not replace network segmentation.
@@ -25,7 +25,7 @@ Required production settings:
 - REDIS_URL for distributed rate limiting, worker heartbeats and production readiness.
 - REQUIRE_EMAIL_VERIFICATION=true, SMTP_HOST, SMTP_FROM_EMAIL, and valid SMTP credentials as needed.
 - HTTPS PUBLIC_APP_URL.
-- Separate, valid Fernet keys: TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY, AI_TASK_ENCRYPTION_KEY.
+- Separate, valid Fernet keys: TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY, AI_TASK_ENCRYPTION_KEY and NEWSLETTER_PII_ENCRYPTION_KEY.
 - Database credentials unique to the deployment; do not retain sample development credentials.
 - API_BIND_ADDRESS=127.0.0.1 and WEB_BIND_ADDRESS=127.0.0.1 when the TLS reverse proxy is on the same host.
 
@@ -66,7 +66,7 @@ BACKUP_DIR=/mnt/encrypted-backups/newsroom ./scripts/backup-postgres.sh
 
 Backups may contain personal data, tip records, source details, editorial notes, accounts, provider metadata, and AI task inputs/outputs. The dump is not encrypted by pg_dump; store it only on an encrypted filesystem or encrypted backup target, restrict access, retain it according to an approved policy, and keep an off-host copy. The backups/ directory and *.dump are git-ignored.
 
-A database backup alone is not sufficient for a full recovery. Securely escrow all four Fernet keys and the JWT signing secret in an access-controlled secret manager, with recovery procedures. Never place those secrets next to the dump in a public or unencrypted location.
+A database backup alone is not sufficient for a full recovery. Securely escrow all five Fernet keys and the JWT signing secret in an access-controlled secret manager, with recovery procedures. Never place those secrets next to the dump in a public or unencrypted location.
 
 Recommended schedule is an operator decision based on RPO/RTO. A daily full backup is a baseline, not a substitute for WAL archiving/PITR when the business requires a low recovery point objective. Verify the backup job's digest and alert on missed runs.
 
@@ -84,7 +84,7 @@ cat backups/newsroom-YYYYMMDDTHHMMSSZ.dump | \
     --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" -
 ~~~
 4. Apply only migrations newer than the restored schema, using the release's Alembic revision. Never downgrade a live database as a routine deployment mechanism.
-5. Restore the matching secret set. Without the matching Fernet keys, encrypted tips, MFA secrets, provider credentials and AI task data cannot be decrypted.
+5. Restore the matching secret set. Without the matching Fernet keys, encrypted tips, MFA secrets, provider credentials, AI task data and newsletter subscriber addresses cannot be decrypted.
 6. Start the API and workers in the isolated environment. Verify migration status, /health/ready, worker heartbeat, login, article public-read, editorial queues and AI disabled defaults.
 7. Record the restore duration, restored revision, dump digest and any data loss against the target RPO/RTO.
 
