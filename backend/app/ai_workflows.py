@@ -578,6 +578,25 @@ def deactivate_ai_workflow_definition(
 
 
 @router.post("/workflows/{workflow_slug}/runs", response_model=AIAgentWorkflowRunResponse, status_code=status.HTTP_201_CREATED)
+def _get_idempotent_workflow_run(
+    db: Session,
+    *,
+    user_id: str,
+    workflow_slug: str,
+    idempotency_key: str,
+    input_digest: str,
+) -> AIAgentWorkflowRun:
+    existing = db.scalar(
+        select(AIAgentWorkflowRun).where(
+            AIAgentWorkflowRun.requested_by_user_id == user_id,
+            AIAgentWorkflowRun.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is None or existing.workflow_slug != workflow_slug or existing.input_digest != input_digest:
+        raise HTTPException(status_code=409, detail="Idempotency key was concurrently used for a different workflow request")
+    return existing
+
+
 def create_ai_workflow_run(
     workflow_slug: str,
     payload: AIAgentWorkflowRunCreate,
@@ -639,7 +658,18 @@ def create_ai_workflow_run(
         started_at=now,
     )
     db.add(run)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        concurrent = _get_idempotent_workflow_run(
+            db,
+            user_id=user.id,
+            workflow_slug=workflow_slug,
+            idempotency_key=payload.idempotency_key,
+            input_digest=input_digest,
+        )
+        return _run_response(db, concurrent)
     for node in nodes:
         db.add(AIAgentWorkflowNodeRun(
             workflow_run_id=run.id,
@@ -672,14 +702,13 @@ def create_ai_workflow_run(
         db.commit()
     except IntegrityError:
         db.rollback()
-        concurrent = db.scalar(
-            select(AIAgentWorkflowRun).where(
-                AIAgentWorkflowRun.requested_by_user_id == user.id,
-                AIAgentWorkflowRun.idempotency_key == payload.idempotency_key,
-            )
+        concurrent = _get_idempotent_workflow_run(
+            db,
+            user_id=user.id,
+            workflow_slug=workflow_slug,
+            idempotency_key=payload.idempotency_key,
+            input_digest=input_digest,
         )
-        if concurrent is None or concurrent.workflow_slug != workflow_slug or concurrent.input_digest != input_digest:
-            raise HTTPException(status_code=409, detail="Idempotency key was concurrently used for a different workflow request")
         return _run_response(db, concurrent)
     db.refresh(run)
     return _run_response(db, run)
