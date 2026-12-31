@@ -371,6 +371,54 @@ def _reserve_attempt(
     if policy.monthly_budget_usd is not None and float(cost_month) + projected_cost > float(policy.monthly_budget_usd):
         raise HTTPException(status_code=429, detail="Monthly AI budget would be exceeded")
 
+    agent = db.get(AIAgentDefinition, task.agent_id)
+    if agent is None:
+        raise HTTPException(status_code=409, detail="Agent budget policy is unavailable")
+
+    if (
+        agent.daily_request_limit is not None
+        or agent.daily_token_limit is not None
+        or agent.monthly_budget_usd is not None
+    ):
+        agent_usage_filters = [
+            AIAgentTask.agent_id == agent.id,
+            AIUsageRecord.created_at >= today_start,
+        ]
+        agent_requests_today = db.scalar(
+            select(func.count(AIUsageRecord.id))
+            .join(AIAgentTask, AIUsageRecord.request_id == AIAgentTask.correlation_id)
+            .where(*agent_usage_filters)
+        ) or 0
+        agent_tokens_today = db.scalar(
+            select(func.coalesce(func.sum(AIUsageRecord.input_tokens + AIUsageRecord.output_tokens), 0))
+            .join(AIAgentTask, AIUsageRecord.request_id == AIAgentTask.correlation_id)
+            .where(*agent_usage_filters)
+        ) or 0
+        agent_cost_month = db.scalar(
+            select(func.coalesce(func.sum(AIUsageRecord.estimated_cost_usd), 0))
+            .join(AIAgentTask, AIUsageRecord.request_id == AIAgentTask.correlation_id)
+            .where(
+                AIAgentTask.agent_id == agent.id,
+                AIUsageRecord.created_at >= month_start,
+            )
+        ) or 0
+
+        if (
+            agent.daily_request_limit is not None
+            and agent_requests_today >= agent.daily_request_limit
+        ):
+            raise HTTPException(status_code=429, detail="Agent daily request limit reached")
+        if (
+            agent.daily_token_limit is not None
+            and int(agent_tokens_today) + projected_tokens > agent.daily_token_limit
+        ):
+            raise HTTPException(status_code=429, detail="Agent daily token budget would be exceeded")
+        if (
+            agent.monthly_budget_usd is not None
+            and float(agent_cost_month) + projected_cost > float(agent.monthly_budget_usd)
+        ):
+            raise HTTPException(status_code=429, detail="Agent monthly budget would be exceeded")
+
     usage = AIUsageRecord(
         request_id=task.correlation_id,
         actor_user_id=task.requested_by_user_id,
