@@ -209,7 +209,7 @@ export function AuthForm() {
             </button>
           </>
         )}
-      </form>>
+      </form>
       {message && <p className="auth-message" role="status">{message}</p>}
       <p className="auth-footnote">
         نشست تمدید با کوکی HttpOnly انجام می‌شود و access token در حافظهٔ صفحه نگهداری می‌شود.
