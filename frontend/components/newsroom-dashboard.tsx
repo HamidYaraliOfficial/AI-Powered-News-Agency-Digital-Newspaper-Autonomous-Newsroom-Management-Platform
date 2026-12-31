@@ -13,6 +13,12 @@ import {
   publishNews,
   refreshAccessToken,
   submitNews,
+  getNewsTipInbox,
+  getNewsTipPrivateDetail,
+  updateNewsTipStatus,
+  NewsTipQueueItem,
+  NewsTipPrivateDetail,
+  NewsTipStatusCode,
 } from "@/lib/api";
 
 const AUTHOR_ROLES = ["reporter", "section_editor", "editor_in_chief", "super_admin"];
@@ -47,6 +53,12 @@ export function NewsroomDashboard() {
   const [mine, setMine] = useState<NewsDraftItem[]>([]);
   const [pending, setPending] = useState<NewsDraftItem[]>([]);
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
+  const [tips, setTips] = useState<NewsTipQueueItem[]>([]);
+  const [privateTip, setPrivateTip] = useState<NewsTipPrivateDetail | null>(null);
+  const [editingTipId, setEditingTipId] = useState<string | null>(null);
+  const [tipStatusChoice, setTipStatusChoice] = useState<NewsTipStatusCode>("initial_review");
+  const [tipPublicNote, setTipPublicNote] = useState("");
+  const [tipInternalNote, setTipInternalNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -64,15 +76,18 @@ export function NewsroomDashboard() {
     const ownItems = await getMyDrafts();
     setMine(ownItems);
     if (EDITOR_ROLES.includes(currentUser.role)) {
-      const [submittedItems, approvedItems] = await Promise.all([
+      const [submittedItems, approvedItems, tipItems] = await Promise.all([
         getEditorialQueue("submitted"),
         getEditorialQueue("approved"),
+        getNewsTipInbox(),
       ]);
       setPending(submittedItems);
       setApproved(approvedItems);
+      setTips(tipItems);
     } else {
       setPending([]);
       setApproved([]);
+      setTips([]);
     }
   }
 
@@ -164,6 +179,49 @@ export function NewsroomDashboard() {
       await reload();
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "انتشار خبر انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+
+  function openTipEditor(tip: NewsTipQueueItem) {
+    setEditingTipId(tip.id);
+    setTipStatusChoice(tip.status === "received" ? "initial_review" : tip.status);
+    setTipPublicNote("");
+    setTipInternalNote("");
+  }
+
+  async function saveTipStatus(tipId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await updateNewsTipStatus(tipId, tipStatusChoice, tipPublicNote, tipInternalNote);
+      setMessage("وضعیت سوژه به‌روزرسانی شد.");
+      setEditingTipId(null);
+      setTipPublicNote("");
+      setTipInternalNote("");
+      await reload();
+      if (privateTip?.id === tipId) {
+        const refreshed = await getNewsTipPrivateDetail(tipId);
+        setPrivateTip(refreshed);
+      }
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "به‌روزرسانی سوژه انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function showPrivateTip(tipId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const detail = await getNewsTipPrivateDetail(tipId);
+      setPrivateTip(detail);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "دریافت جزئیات محرمانه انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -291,6 +349,79 @@ export function NewsroomDashboard() {
           )}
         </section>
       )}
+
+
+
+      {canReview && (
+        <section className="newsroom-panel">
+          <div className="newsroom-panel-heading">
+            <div><span className="eyebrow">Reader submissions</span><h2>صندوق سوژه‌های مخاطبان</h2></div>
+            <span className="newsroom-count">{tips.length} پرونده</span>
+          </div>
+          {tips.length === 0 ? <p className="news-empty">سوژهٔ جدیدی در صندوق نیست.</p> : (
+            <div className="newsroom-list">
+              {tips.map((tip) => (
+                <article className="newsroom-review-item" key={tip.id}>
+                  <div className="newsroom-tip-summary">
+                    <span className="newsroom-status status-submitted">{statusLabel(tip.status)}</span>
+                    <h3>{tip.title || "سوژهٔ محرمانه"}</h3>
+                    <p>{tip.confidentiality ? "هویت و شرح سوژه محرمانه است." : "اطلاعات عمومی سوژه"}</p>
+                    <small>{tip.category || "بدون دسته‌بندی"} · {new Date(tip.created_at).toLocaleDateString("fa-IR")}</small>
+                  </div>
+                  <div className="newsroom-actions">
+                    <button disabled={busy} onClick={() => openTipEditor(tip)}>تغییر وضعیت</button>
+                    {user.role === "super_admin" && (
+                      <button disabled={busy} onClick={() => showPrivateTip(tip.id)}>جزئیات محرمانه</button>
+                    )}
+                  </div>
+                  {editingTipId === tip.id && (
+                    <div className="newsroom-tip-editor">
+                      <label>وضعیت جدید
+                        <select value={tipStatusChoice} onChange={(event) => setTipStatusChoice(event.target.value as NewsTipStatusCode)}>
+                          <option value="initial_review">بررسی اولیه</option>
+                          <option value="assigned">ارجاع‌شده</option>
+                          <option value="under_investigation">در حال بررسی</option>
+                          <option value="more_information_required">نیازمند اطلاعات بیشتر</option>
+                          <option value="accepted">پذیرفته‌شده</option>
+                          <option value="rejected">ردشده</option>
+                          <option value="closed">بسته‌شده</option>
+                        </select>
+                      </label>
+                      <label>یادداشت قابل مشاهده برای ارسال‌کننده
+                        <textarea rows={2} maxLength={1000} value={tipPublicNote} onChange={(event) => setTipPublicNote(event.target.value)} />
+                      </label>
+                      <label>یادداشت داخلی تحریریه
+                        <textarea rows={2} maxLength={10000} value={tipInternalNote} onChange={(event) => setTipInternalNote(event.target.value)} />
+                      </label>
+                      <div className="newsroom-actions">
+                        <button disabled={busy} onClick={() => saveTipStatus(tip.id)}>ذخیره وضعیت</button>
+                        <button disabled={busy} onClick={() => setEditingTipId(null)}>انصراف</button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+          {privateTip && user.role === "super_admin" && (
+            <div className="newsroom-private-tip">
+              <div className="newsroom-panel-heading">
+                <div><span className="eyebrow">Restricted access · super admin</span><h3>جزئیات محرمانهٔ سوژه</h3></div>
+                <button onClick={() => setPrivateTip(null)}>بستن</button>
+              </div>
+              <dl>
+                <dt>عنوان</dt><dd>{privateTip.title}</dd>
+                <dt>نام ارسال‌کننده</dt><dd>{privateTip.reporter_name || "ارائه نشده"}</dd>
+                <dt>ایمیل تماس</dt><dd>{privateTip.contact_email || "ارائه نشده"}</dd>
+                <dt>مکان</dt><dd>{privateTip.event_location || "ارائه نشده"}</dd>
+                <dt>شرح</dt><dd className="private-tip-description">{privateTip.description}</dd>
+                <dt>یادداشت داخلی</dt><dd>{privateTip.internal_note || "یادداشتی ثبت نشده است."}</dd>
+              </dl>
+            </div>
+          )}
+        </section>
+      )}
+
 
       {canPublish && (
         <section className="newsroom-panel">
