@@ -38,12 +38,13 @@ The Production configuration requires `REQUIRE_EMAIL_VERIFICATION=true`, `SMTP_H
 1. The browser submits credentials to `POST /api/auth/login`.
 2. The backend normalizes the email, applies request throttling, loads the user and verifies the submitted password against the Argon2 hash.
 3. Invalid credentials, inactive users and active account lockouts use the same generic credential response: `401 Invalid email or password`.
-4. The account row is locked during password verification so concurrent API workers update the persistent failed-attempt counter serially.
-5. Five consecutive failures trigger a 5-minute lock. Each additional block of five failed attempts escalates the lock to 15 and then 60 minutes (maximum). The counter resets after a successful password check or after a 30-minute quiet period.
-6. Attempts made while an account is locked do not extend the active lock. Successful password reset also clears the lockout state and revokes existing sessions.
-7. Lockout/failure audit events correlate an HMAC account fingerprint and an HMAC client-IP fingerprint; raw email addresses, passwords and IP addresses are not written to the audit metadata.
-8. The request throttle is an independent layer. It may return `429 Too Many Requests` with `Retry-After` when the caller crosses the IP or account/client rate window; this is separate from the generic credential response.
-9. When `REQUIRE_EMAIL_VERIFICATION` is enabled, unverified users are denied.
+4. The backend performs one Argon2 verification for every credential attempt. If the email is unknown or the account is currently locked, it verifies against a random process-local dummy Argon2 hash rather than skipping the expensive hash operation or checking the real password while locked. The random dummy hash is generated at process startup and is never persisted or logged.
+5. The account row is locked during password verification so concurrent API workers update the persistent failed-attempt counter serially.
+6. Five consecutive failures trigger a 5-minute lock. Each additional block of five failed attempts escalates the lock to 15 and then 60 minutes (maximum). The counter resets after a successful password check or after a 30-minute quiet period.
+7. Attempts made while an account is locked do not extend the active lock. Successful password reset also clears the lockout state and revokes existing sessions.
+8. Lockout/failure audit events correlate an HMAC account fingerprint and an HMAC client-IP fingerprint; raw email addresses, passwords and IP addresses are not written to the audit metadata.
+9. The request throttle is an independent layer. It may return `429 Too Many Requests` with `Retry-After` when the caller crosses the IP or account/client rate window; this is separate from the generic credential response.
+10. When `REQUIRE_EMAIL_VERIFICATION` is enabled, unverified users are denied.
 5. For users without MFA, the backend creates a refresh-session record and an Access JWT.
 6. For users with MFA, the backend returns a short-lived signed MFA challenge instead. No authenticated refresh session or Access JWT is issued until the second factor succeeds.
 
