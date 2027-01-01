@@ -985,6 +985,9 @@ def reset_password(
 
     token_record.consumed_at = utc_now()
     user.password_hash = hash_password(payload.new_password)
+    user.login_failed_attempts = 0
+    user.login_locked_until = None
+    user.login_last_failed_at = None
     revoked_at = utc_now()
     db.execute(
         update(RefreshSession)
