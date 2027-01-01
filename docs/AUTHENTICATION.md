@@ -37,8 +37,13 @@ The Production configuration requires `REQUIRE_EMAIL_VERIFICATION=true`, `SMTP_H
 
 1. The browser submits credentials to `POST /api/auth/login`.
 2. The backend normalizes the email, applies request throttling, loads the user and verifies the submitted password against the Argon2 hash.
-3. Invalid credentials produce the same generic `401 Invalid email or password` response.
-4. Inactive users are rejected. When `REQUIRE_EMAIL_VERIFICATION` is enabled, unverified users are denied.
+3. Invalid credentials, inactive users and active account lockouts use the same generic credential response: `401 Invalid email or password`.
+4. The account row is locked during password verification so concurrent API workers update the persistent failed-attempt counter serially.
+5. Five consecutive failures trigger a 5-minute lock. Each additional block of five failed attempts escalates the lock to 15 and then 60 minutes (maximum). The counter resets after a successful password check or after a 30-minute quiet period.
+6. Attempts made while an account is locked do not extend the active lock. Successful password reset also clears the lockout state and revokes existing sessions.
+7. Lockout/failure audit events correlate an HMAC account fingerprint and an HMAC client-IP fingerprint; raw email addresses, passwords and IP addresses are not written to the audit metadata.
+8. The request throttle is an independent layer. It may return `429 Too Many Requests` with `Retry-After` when the caller crosses the IP or account/client rate window; this is separate from the generic credential response.
+9. When `REQUIRE_EMAIL_VERIFICATION` is enabled, unverified users are denied.
 5. For users without MFA, the backend creates a refresh-session record and an Access JWT.
 6. For users with MFA, the backend returns a short-lived signed MFA challenge instead. No authenticated refresh session or Access JWT is issued until the second factor succeeds.
 
@@ -118,6 +123,7 @@ The refresh cookie is configured with `HttpOnly`, the configured `SameSite` poli
 - Password-reset tokens expire after 30 minutes and are consumed once. The password-reset request is designed to avoid account-existence disclosure.
 - Login throttling includes an IP limit and an account-identity fingerprint combined with the client fingerprint; the login identity key is therefore not a global per-account lockout.
 - Production request throttling permits 20 login requests per IP and 5 requests per HMAC account/IP identity per 15 minutes. MFA login permits 10 requests per 15 minutes per client. Registration permits 10 attempts per hour per client.
+- Account lockout threshold and quiet-period reset are configurable through `AUTH_LOGIN_LOCKOUT_THRESHOLD` (default 5) and `AUTH_LOGIN_FAILURE_RESET_MINUTES` (default 30). Lock state is stored in the user row, not in Redis.
 - Separately, each active account has a database-persisted progressive lockout counter. Five consecutive password failures trigger a 5-minute lock; each additional block of five failures escalates to 15 and then 60 minutes. The failure counter resets after a successful password login or a 30-minute quiet period. Attempts against an already locked account do not extend the active lock.
 - Lockout, failed-login and blocked-login audit events store HMAC fingerprints for account and client correlation; raw email addresses, passwords and raw IP addresses are not included. Locked, unknown, inactive and invalid-password attempts return the same generic `401` response to avoid account enumeration.
 - Redis is mandatory in Production for distributed request throttling. If Redis is unavailable, rate-limited endpoints fail closed with `503`; local in-process counters are only a non-production fallback. The account lock state itself is persisted in PostgreSQL and is independent of Redis.
@@ -141,7 +147,7 @@ Never use the development values in `.env.example` for Production. Do not put se
 The current authentication foundation is substantial, but the following items remain open in the implementation ledger:
 
 - formal staff invitation and identity-lifecycle workflows;
-- broader abuse detection, bot controls and alert routing for repeated lockouts;
+- external alert routing, bot/challenge controls, production lockout-rate dashboards and incident-response thresholds;
 - complete fine-grained permission migration and object/section-level access tests for every domain endpoint;
 - complete security-sensitive audit coverage;
 - managed secret storage, encryption/signing key rotation and recovery procedures;
