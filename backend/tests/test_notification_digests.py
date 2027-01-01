@@ -327,3 +327,92 @@ def test_expired_digest_sending_lease_becomes_unknown_without_resending(monkeypa
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_opt_out_cancels_a_previously_queued_digest_before_smtp(monkeypatch):
+    client, engine, factory = setup_client()
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        lambda recipient, subject, body: sent.append((recipient, subject, body)),
+    )
+    try:
+        user_id = create_user(client, factory, "digest-opt-out-after-queue@example.com")
+        enable_digest(factory, user_id, True)
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        with factory() as db:
+            db.add(
+                NotificationDigestDelivery(
+                    user_id=user_id,
+                    period_key="2027-01-01",
+                    notification_count=1,
+                    status="pending",
+                    attempt_count=0,
+                    next_attempt_at=now - timedelta(minutes=1),
+                    lease_until=None,
+                    sent_at=None,
+                    last_error_code=None,
+                    created_at=now - timedelta(minutes=2),
+                    updated_at=now - timedelta(minutes=2),
+                )
+            )
+            preference = db.get(NotificationPreference, user_id)
+            assert preference is not None
+            preference.daily_digest_notifications = False
+            db.commit()
+
+        assert run_once(factory, now=now) == 1
+        assert sent == []
+        with factory() as db:
+            delivery = db.scalar(select(NotificationDigestDelivery))
+            assert delivery is not None
+            assert delivery.status == "cancelled"
+            assert delivery.last_error_code == "recipient_opted_out_or_ineligible"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_daily_digest_preference_is_exposed_and_default_off():
+    client, engine, factory = setup_client()
+    try:
+        password = "a-very-long-digest-preference-password"
+        registered = client.post(
+            "/api/auth/register",
+            json={"email": "digest-preference@example.com", "password": password},
+        )
+        assert registered.status_code == 201, registered.text
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "digest-preference@example.com", "password": password},
+        )
+        assert login.status_code == 200, login.text
+        headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+
+        defaults = client.get("/api/notifications/preferences", headers=headers)
+        assert defaults.status_code == 200, defaults.text
+        assert defaults.json()["daily_digest_notifications"] is False
+
+        enabled = client.put(
+            "/api/notifications/preferences",
+            headers=headers,
+            json={"daily_digest_notifications": True},
+        )
+        assert enabled.status_code == 200, enabled.text
+        assert enabled.json()["daily_digest_notifications"] is True
+
+        disabled = client.put(
+            "/api/notifications/preferences",
+            headers=headers,
+            json={"daily_digest_notifications": False},
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["daily_digest_notifications"] is False
+        # The digest toggle does not disable individual in-app notifications.
+        assert disabled.json()["assignment_notifications"] is True
+        assert disabled.json()["message_notifications"] is True
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
