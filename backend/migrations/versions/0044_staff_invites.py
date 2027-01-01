@@ -51,9 +51,18 @@ def upgrade() -> None:
         "staff_invitations",
         ["accepted_at", "revoked_at", "expires_at"],
     )
+    op.create_index(
+        "uq_staff_invites_one_open_per_email",
+        "staff_invitations",
+        ["email"],
+        unique=True,
+        postgresql_where=sa.text("accepted_at IS NULL AND revoked_at IS NULL"),
+        sqlite_where=sa.text("accepted_at IS NULL AND revoked_at IS NULL"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("uq_staff_invites_one_open_per_email", table_name="staff_invitations")
     op.drop_index("ix_staff_invitations_pending_expiry", table_name="staff_invitations")
     op.drop_index("ix_staff_invitations_email_created", table_name="staff_invitations")
     op.drop_index("ix_staff_invitations_email", table_name="staff_invitations")
