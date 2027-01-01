@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
@@ -119,6 +120,14 @@ def test_password_reset_is_generic_one_time_and_revokes_existing_sessions(monkey
         assert login.status_code == 200
         old_access_token = login.json()["access_token"]
 
+        with session_factory() as db:
+            user = db.scalar(select(User).where(User.email == "reset@example.com"))
+            assert user is not None
+            user.login_failed_attempts = 10
+            user.login_last_failed_at = datetime.now(timezone.utc)
+            user.login_locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+            db.commit()
+
         unknown = client.post(
             "/api/auth/password/forgot",
             json={"email": "unknown@example.com"},
@@ -168,6 +177,9 @@ def test_password_reset_is_generic_one_time_and_revokes_existing_sessions(monkey
         with session_factory() as db:
             user = db.scalar(select(User).where(User.email == "reset@example.com"))
             assert user is not None
+            assert user.login_failed_attempts == 0
+            assert user.login_locked_until is None
+            assert user.login_last_failed_at is None
             records = db.scalars(
                 select(AuthActionToken).where(AuthActionToken.purpose == "password_reset")
             ).all()
