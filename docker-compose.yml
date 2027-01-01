@@ -198,7 +198,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-notification-digest-worker:
+  notification-digest-worker:
     build: ./backend
     environment:
       APP_ENV: ${APP_ENV:-development}
