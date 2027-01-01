@@ -3,7 +3,7 @@ import { publicMediaUrl } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
 import { NewsComments } from "@/components/news-comments";
-import { getServerPublicNotice, getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
+import { getServerPublicNotice, getServerPublishedArticle, getServerRelatedNews, getSiteUrl } from "@/lib/public-server";
 
 export async function NewsReader({ slug }: { slug: string }) {
   const article = await getServerPublishedArticle(slug);
@@ -43,6 +43,7 @@ export async function NewsReader({ slug }: { slug: string }) {
     );
   }
 
+  const relatedStories = await getServerRelatedNews(slug, 6);
   const siteUrl = getSiteUrl();
   const canonicalUrl = siteUrl + "/news/" + encodeURIComponent(article.slug);
   const structuredData = {
@@ -145,6 +146,35 @@ export async function NewsReader({ slug }: { slug: string }) {
           </section>
         )}
       </article>
+      {relatedStories.length > 0 && (
+        <section className="related-stories-section" aria-labelledby="related-stories-title">
+          <div className="related-stories-heading">
+            <span className="eyebrow">ادامهٔ مطالعه</span>
+            <h2 id="related-stories-title">خبرهای مرتبط</h2>
+          </div>
+          <div className="related-stories-grid">
+            {relatedStories.map((story) => (
+              <article className="related-story-card" key={story.id}>
+                <a href={"/news/" + encodeURIComponent(story.slug)}>
+                  <span className="eyebrow">خبر منتشرشده · نسخهٔ {story.version_number}</span>
+                  <h3>{story.title}</h3>
+                  <p>{story.summary}</p>
+                </a>
+                {story.tags.length > 0 && (
+                  <nav className="related-story-tags" aria-label={"برچسب‌های " + story.title}>
+                    {story.tags.slice(0, 3).map((tag) => (
+                      <a key={tag.id} href={"/tag/" + encodeURIComponent(tag.slug)}>#{tag.name}</a>
+                    ))}
+                  </nav>
+                )}
+                <time dateTime={story.published_at}>
+                  {new Date(story.published_at).toLocaleDateString("fa-IR")}
+                </time>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <NewsComments slug={article.slug} />
       <footer className="news-reader-footer">
         <span>دیدبان · روزنامهٔ دیجیتال</span>
