@@ -1021,6 +1021,11 @@ def review_comment_appeal(
     )
     if comment is None:
         raise HTTPException(status_code=404, detail="Comment not found")
+    if comment.moderated_by_user_id == user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="The original moderator cannot review an appeal against their own decision",
+        )
 
     appeal.status = payload.status
     appeal.reviewer_user_id = user.id
