@@ -30,6 +30,18 @@ A known pre-submission failure uses exponential backoff (60 seconds, 120 seconds
 
 The ledger contains user ID, UTC day, item count, status, attempt count, lease/retry timestamps and a bounded error code. It does not store notification message bodies or recipient email addresses.
 
+## Delivery ledger retention
+
+The worker enforces a configurable retention window for terminal digest-ledger rows:
+
+- Setting: `NOTIFICATION_DIGEST_RETENTION_DAYS`; default `180` days, accepted range `30–3650`.
+- Rows in `sent`, `failed` or `cancelled` may be removed after their `updated_at` is older than the cutoff, but a failed row with a future retry timestamp is preserved.
+- `pending`, `sending` and `delivery_unknown` rows are never removed by this cleanup. In particular, ambiguous SMTP outcomes remain available until an operator resolves them.
+- Audit events are stored independently and are not deleted by the digest worker; a retained audit entry can continue to refer to the ID of an expired delivery record.
+- Cleanup runs in bounded batches from the digest worker. It does not delete the underlying in-app notifications or alter user notification read state.
+
+This policy applies only to the digest delivery ledger. It is not the global retention/deletion policy for accounts, comments, reader tips, uploaded media, newsletter subscribers or security audit data.
+
 ## Manual review for ambiguous SMTP outcomes
 
 An operator can review a `delivery_unknown` row from the super-admin Operations page at `/admin/operations`. The backend endpoint is:
@@ -75,5 +87,4 @@ Automated tests in `backend/tests/test_notification_digests.py` cover:
 - Browser-driven notification preference acceptance on supported browsers.
 - Staging SMTP integration, deliverability and bounce monitoring.
 - Browser-driven end-to-end acceptance of the super-admin manual review workflow and verification against real provider message/event logs in staging.
-- Retention and deletion policy for delivery ledger records.
 - User-facing timezone selection; the current digest calendar and send hour are UTC.
