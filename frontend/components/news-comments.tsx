@@ -26,6 +26,9 @@ export function NewsComments({ slug }: { slug: string }) {
   const [signedIn, setSignedIn] = useState(false);
   const [content, setContent] = useState("");
   const [parent, setParent] = useState<NewsCommentPublicItem | null>(null);
+  const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState<"spam" | "abuse" | "threat" | "privacy" | "misinformation" | "other">("other");
+  const [reportDetails, setReportDetails] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -103,16 +106,28 @@ export function NewsComments({ slug }: { slug: string }) {
     }
   }
 
-  async function report(comment: NewsCommentPublicItem) {
+  function beginReport(comment: NewsCommentPublicItem) {
     if (!signedIn) {
       setError("برای گزارش دیدگاه ابتدا وارد حساب کاربری شوید.");
       return;
     }
+    setReportingCommentId(comment.id);
+    setReportReason("other");
+    setReportDetails("");
+    setError("");
+    setMessage("");
+  }
+
+  async function submitReport(event: FormEvent<HTMLFormElement>, comment: NewsCommentPublicItem) {
+    event.preventDefault();
+    if (!signedIn) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await reportNewsComment(comment.id, "other", "این دیدگاه برای بررسی بیشتر به تحریریه گزارش شده است.");
+      await reportNewsComment(comment.id, reportReason, reportDetails.trim() || undefined);
+      setReportingCommentId(null);
+      setReportDetails("");
       setMessage("گزارش شما ثبت شد. گزارش‌ها توسط ناظر انسانی بررسی می‌شوند.");
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "ثبت گزارش انجام نشد.");
@@ -136,8 +151,31 @@ export function NewsComments({ slug }: { slug: string }) {
             setMessage("");
             setError("");
           }}>پاسخ</button>
-          <button type="button" disabled={busy || !signedIn} onClick={() => void report(comment)}>گزارش</button>
+          <button type="button" disabled={busy || !signedIn} onClick={() => beginReport(comment)}>گزارش</button>
         </div>
+        {reportingCommentId === comment.id && (
+          <form className="news-comment-report-form" onSubmit={(event) => void submitReport(event, comment)}>
+            <label>دلیل گزارش
+              <select value={reportReason} onChange={(event) => setReportReason(event.target.value as typeof reportReason)}>
+                <option value="spam">هرزنامه</option>
+                <option value="abuse">توهین و آزار</option>
+                <option value="threat">تهدید</option>
+                <option value="privacy">نقض حریم خصوصی</option>
+                <option value="misinformation">اطلاعات گمراه‌کننده</option>
+                <option value="other">سایر</option>
+              </select>
+            </label>
+            <label>شرح تکمیلی (اختیاری)
+              <textarea rows={2} maxLength={1000} value={reportDetails} onChange={(event) => setReportDetails(event.target.value)} />
+            </label>
+            <div className="news-comment-report-actions">
+              <button type="submit" disabled={busy || (reportDetails.trim().length > 0 && reportDetails.trim().length < 10)}>
+                {busy ? "در حال ارسال..." : "ارسال گزارش"}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setReportingCommentId(null)}>انصراف</button>
+            </div>
+          </form>
+        )}
         {comments.filter((item) => item.parent_id === comment.id).map((reply) => renderComment(reply, true))}
       </article>
     );
