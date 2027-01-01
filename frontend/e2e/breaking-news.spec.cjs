@@ -195,7 +195,7 @@ test("editor creates, reprioritizes, reviews history and deactivates a published
   expect(writes[1]).toEqual({ action: "update", payload: { priority: "important" } });
 
   await row.getByRole("button", { name: "تاریخچه" }).click();
-  await expect(page.getByRole("region", { name: "تاریخچه تغییرات خبر فوری" })).toBeVisible();
+  await expect(row.locator(".breaking-history[aria-label=\"تاریخچه تغییرات خبر فوری\"]")).toBeVisible();
   await expect(page.getByText("ثبت اولیه")).toBeVisible();
   await expect(page.getByText("ویرایش")).toBeVisible();
 
