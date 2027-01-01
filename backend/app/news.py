@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import Integer, and_, asc, case, cast, desc, extract, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.rbac_service import active_role_slugs
@@ -43,6 +43,7 @@ from app.schemas import (
     NewsCorrectionCreate,
     NewsRetractionRequest,
     NewsSearchResponse,
+    NewsSearchItemResponse,
     NewsAdminSearchResponse,
     NewsAdminSearchItemResponse,
     NewsArchiveBucketResponse,
@@ -570,6 +571,96 @@ def _search_item(article: NewsArticle, version: NewsVersion) -> NewsSearchItemRe
         published_at=article.published_at,
         version_number=version.version_number,
     )
+
+
+@router.get(
+    "/{slug}/related",
+    response_model=list[NewsSearchItemResponse],
+)
+def list_related_published_news(
+    slug: str,
+    limit: int = Query(default=6, ge=1, le=12),
+    db: Session = Depends(get_db),
+) -> list[NewsSearchItemResponse]:
+    """Return bounded, published-only editorially related stories.
+
+    Ranking is deterministic: shared tags first, then shared category and
+    content type. Only each article's current published version is eligible.
+    """
+    source_article = db.scalar(
+        select(NewsArticle).where(
+            NewsArticle.slug == slug,
+            *_public_search_conditions(),
+        )
+    )
+    if source_article is None:
+        raise HTTPException(status_code=404, detail="Published article not found")
+
+    source_version = db.scalar(
+        select(NewsVersion)
+        .where(
+            NewsVersion.article_id == source_article.id,
+            NewsVersion.version_number == source_article.published_version_number,
+        )
+        .options(selectinload(NewsVersion.tags))
+    )
+    if source_version is None:
+        raise HTTPException(status_code=404, detail="Published article version not found")
+
+    source_tag_ids = {tag.id for tag in source_version.tags}
+    signals = []
+    if source_tag_ids:
+        signals.append(NewsVersion.tags.any(NewsTag.id.in_(source_tag_ids)))
+    if source_article.category_id is not None:
+        signals.append(NewsArticle.category_id == source_article.category_id)
+    signals.append(NewsVersion.content_type == source_version.content_type)
+    if not signals:
+        return []
+
+    candidates = db.execute(
+        select(NewsArticle, NewsVersion)
+        .join(
+            NewsVersion,
+            and_(
+                NewsVersion.article_id == NewsArticle.id,
+                NewsVersion.version_number == NewsArticle.published_version_number,
+            ),
+        )
+        .where(
+            *_public_search_conditions(),
+            NewsArticle.id != source_article.id,
+            or_(*signals),
+        )
+        .options(selectinload(NewsVersion.tags))
+        .order_by(desc(NewsArticle.published_at), desc(NewsArticle.id))
+        .limit(60)
+    ).all()
+
+    ranked: list[tuple[int, datetime, str, NewsArticle, NewsVersion]] = []
+    for article, version in candidates:
+        candidate_tag_ids = {tag.id for tag in version.tags}
+        shared_tag_count = len(source_tag_ids.intersection(candidate_tag_ids))
+        same_category = (
+            source_article.category_id is not None
+            and article.category_id == source_article.category_id
+        )
+        same_content_type = version.content_type == source_version.content_type
+        score = (shared_tag_count * 10) + (4 if same_category else 0) + (1 if same_content_type else 0)
+        ranked.append(
+            (
+                score,
+                article.published_at,
+                article.id,
+                article,
+                version,
+            )
+        )
+
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return [
+        _search_item(article, version)
+        for _, _, _, article, version in ranked[:limit]
+    ]
 
 
 @router.get("/tags", response_model=list[NewsTagResponse])
