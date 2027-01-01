@@ -139,8 +139,10 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add an append-oriented audit event table, protected reader API and request-ID correlation.
 - [x] Add a super-admin audit feed to the newsroom workspace.
 - [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
-- [ ] Implement comment moderation, user reports, appeals and rate limits.
-- [x] Add database-backed private in-app notifications for assignment creation, status changes and cancellations, with per-user inbox isolation and read state.
+- [x] Implement human-moderated reader comments, unique-user reports, author appeals, moderation history, comment-only suspensions, and create/edit/report/appeal rate limits.
+- [x] Add private in-app notifications for comment moderation decisions, report-threshold hiding, appeal outcomes and comment-only suspension/lift, with an independent per-user preference and recipient isolation.
+- [ ] Complete browser-driven moderation/appeal acceptance, abuse/brigading resistance review, notification-retention policy and email/push delivery.
+- [x] Add database-backed private in-app notifications for assignments, feedback, staff messages, breaking news and comment moderation, with independent per-user preferences, recipient isolation and read state.
 - [ ] Add internal newsroom messaging, mentions, delivery preferences and digest notifications.
 
 ### Phase 7 — AI Model Gateway and governance
