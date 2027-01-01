@@ -656,6 +656,9 @@ export function NewsroomDashboard() {
               {activeRoles.includes("super_admin") && (
                 <a className="account-security-link" href="/admin/staff-invitations">دعوت و عضویت کارکنان تحریریه</a>
               )}
+              {activeRoles.includes("super_admin") && (
+                <a className="account-security-link" href="/admin/operations">پایش workerها و تحویل اعلان‌ها</a>
+              )}
               <a className="account-security-link" href="/admin/categories">مدیریت دسته‌بندی‌های خبری</a>
               <a className="account-security-link" href="/admin/homepage">مدیریت صفحهٔ اصلی روزنامه</a>
             </>
