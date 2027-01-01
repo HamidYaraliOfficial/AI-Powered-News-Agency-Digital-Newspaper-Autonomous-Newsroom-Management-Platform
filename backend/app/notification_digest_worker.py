@@ -341,7 +341,6 @@ def deliver_one_due(
                 db.commit()
                 return True
 
-            delivery.notification_count = len(notifications)
             try:
                 body = _digest_body(
                     recipient_email=recipient.email,
