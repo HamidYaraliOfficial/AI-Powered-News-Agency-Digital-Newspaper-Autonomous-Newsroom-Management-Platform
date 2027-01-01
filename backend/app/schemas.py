@@ -485,6 +485,32 @@ class NewsCommentReportListResponse(BaseModel):
     page_size: int
 
 
+class NewsCommentUserBlockCreateRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1200)
+    expires_at: datetime | None = None
+
+
+class NewsCommentUserBlockLiftRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1200)
+
+
+class NewsCommentUserBlockResponse(BaseModel):
+    id: str
+    user_id: str
+    user_email: EmailStr | None
+    blocked_by_user_id: str | None
+    reason: str
+    expires_at: datetime | None
+    lifted_at: datetime | None
+    lifted_by_user_id: str | None
+    lift_reason: str | None
+    created_at: datetime
+
+
+class NewsCommentUserBlockListResponse(BaseModel):
+    items: list[NewsCommentUserBlockResponse]
+
+
 class HomepageSectionInput(BaseModel):
     id: str | None = None
     section_key: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
