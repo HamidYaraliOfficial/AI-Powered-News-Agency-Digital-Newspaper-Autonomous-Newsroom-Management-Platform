@@ -10,10 +10,25 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - The operator can record `confirmed_sent` with a meaningful review reason; the UI retains a success confirmation after refreshing the dashboard.
 - The operator can record `confirmed_not_sent` with a meaningful review reason; the UI indicates that a bounded retry has been queued.
 - A reader can opt in and out of the daily digest from `/account/notifications`; the test verifies that in-app assignment/message preferences remain unchanged.
+- A new reader can register at `/login`, sees the email-verification requirement, requests a verification email again, and completes the verification-token screen.
+- A signed-in reader can add a published story to the private reading list from its article page, open `/account/saved`, and remove that bookmark.
+- The newsletter page requires an explicit consent checkbox before the signup request is sent.
+- The newsletter confirmation and unsubscribe pages submit their one-time tokens only after the reader presses the respective confirmation action; the action controls disappear after success.
+
 - An editor-in-chief can change the homepage theme, edit a section title/visibility and save the layout from `/admin/homepage`.
 - The homepage composer rejects an invalid section key without issuing a write request, and can add/persist a new custom section.
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
+
+## Reader identity, bookmarks and newsletter coverage
+
+`frontend/e2e/reader-newsletter-bookmarks.spec.cjs` covers:
+- Public reader registration followed by an unverified-login response, the resend-verification control, and the `/verify-email?token=...` flow.
+- Bookmark creation on a published article, private reading-list display, and removal from `/account/saved`.
+- Newsletter signup with a required explicit-consent checkbox.
+- Newsletter token confirmation and unsubscribe actions, including single-action UI state after a successful response.
+
+The browser suite uses deterministic API fixtures. It proves the browser workflow and request contract, but it does not prove that the configured SMTP provider delivered an email or that a real backend persisted a transaction. The backend integration suite separately covers token hashing, expiry, double opt-in, replay rejection, unsubscribe and account ownership.
 
 ## Homepage composer coverage
 
@@ -49,7 +64,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 ## Acceptance gaps still open
 
 - Live authenticated browser flows against a running API and PostgreSQL test database.
-- Live-backend authenticated browser coverage for notification preference changes, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
+- Live-backend authenticated browser coverage for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
 
