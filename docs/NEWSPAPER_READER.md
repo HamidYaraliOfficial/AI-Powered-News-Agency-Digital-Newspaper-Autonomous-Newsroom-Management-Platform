@@ -5,9 +5,10 @@
 - / is the editorial homepage and server-renders the latest published stories from the compact public feed. It shows an explicit empty state when no stories are available; it never substitutes draft/demo headlines.
 - /search provides full-text search, category filtering, year/month filtering and pagination.
 - /archive provides monthly archive navigation.
+- /tags lists tags currently attached to published article versions; /tag/{slug} provides an SEO-friendly topic landing page with published-only filtered results.
 - /news/{slug} renders only the version currently selected by the article's published_version_number.
 - /rss.xml provides RSS 2.0 for the latest published articles.
-- /sitemap.xml is assembled from public slugs, active categories and stable public pages.
+- /sitemap.xml is assembled from public slugs, active categories, published-version tags and stable public pages.
 - /robots.txt disallows administrative, authentication and private newsroom routes.
 
 ## Public API
@@ -55,6 +56,19 @@ Public list, search, archive and detail routes read the version referenced by pu
 
 Unpublished and retracted article bodies are excluded. Their old slugs can return a safe public notice at /api/news/public-notice/{slug}; the notice contains no internal reason or reviewer notes. Drafts, submitted items, scheduled-but-not-yet-published stories and rejected corrections do not appear in search or archive counts. A correction that has been published exposes a standard correction notice with a timestamp on the article page.
 
+## Public tags and topic discovery
+
+The tag directory is built from `GET /api/news/tags`. The API joins tags to article versions and returns a tag only when it is attached to the version currently selected by `NewsArticle.published_version_number` for a public article state with a publication timestamp. A tag used only by a draft, an unpublished article or a superseded version is not exposed by the public directory.
+
+- `/tags` renders the server-fetched public tag directory.
+- `/tag/{slug}` resolves a public tag, emits canonical/Open Graph/Twitter metadata and uses the existing public search browser with the tag filter preselected.
+- Article pages and public search results link each tag to its topic page.
+- The primary navigation links to `/tags`.
+- `sitemap.xml` includes the directory and all tag landing pages returned by the public tag API; `robots.txt` permits these public routes.
+- The search API returns the tags attached to each matched published version. Draft and historical versions are not used to construct public tag pages.
+
+The directory does not currently expose hit counts or a popularity ranking; tags are listed alphabetically by the API.
+
 ## UI behaviour
 
 The search/browser component loads active categories, archive buckets, tags and the public reporter directory, then fetches paginated published results from the public API. Readers choose a journalist by display name/job title; the client submits only the public profile slug and never asks for an internal employee UUID. Private or inactive profiles cannot be used as author filters. The category name is resolved from the active category list using category_id. Month filtering remains disabled until a year is selected because the API requires the pair.
@@ -65,8 +79,8 @@ Search and archive are public and do not require a login. Administrative and dra
 
 - Search uses case-insensitive SQL substring matching rather than a dedicated full-text index. Bounded typo suggestions are available for zero-result queries using a small vocabulary from recent published titles; they are suggestions only and never run an implicit corrected search. Language-aware stemming, transliteration, synonym expansion and multilingual morphology are not included.
 - The RSS feed currently exposes the latest 100 published items. Sitemap reads compact public metadata in batches of 1,000.
-- Related stories, tags, view counts, personalized feeds, bookmarks, comments, newsletters, subscriptions and paywalls are not implemented.
-- SEO structured data, sitemap, RSS, canonical URLs, media galleries, video/audio player and accessible long-form reading controls remain open roadmap items.
+- Related stories, view counts, personalized feeds, subscriptions and paywalls are not implemented. Private bookmarks, moderated reader comments, reader notifications and the public tag directory are implemented.
+- Advanced podcast/video playback, multilingual alternate links, social share images, popularity metrics and accessible long-form reading acceptance remain open. Canonical URLs, Open Graph metadata, NewsArticle JSON-LD, sitemap.xml, robots.txt and RSS 2.0 are implemented.
 - Archive buckets are based on published_at in the database timezone (UTC); localized presentation is handled by the browser.
 
 
