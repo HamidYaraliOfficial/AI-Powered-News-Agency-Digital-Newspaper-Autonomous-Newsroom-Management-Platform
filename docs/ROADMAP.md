@@ -143,7 +143,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add Redis-backed distributed rate limiting for tip intake and public tracking; fail closed on Redis outage in Production.
 - [x] Add an append-oriented audit event table, protected reader API and request-ID correlation.
 - [x] Add a super-admin audit feed to the newsroom workspace.
-- [ ] Add rate limiting, retention/deletion policy, attachment scanning and encryption-key rotation/re-encryption.
+- [x] Enforce a configurable 180-day retention window for terminal notification-digest delivery ledger rows while preserving unresolved/in-flight rows and independent audit history.
+- [ ] Add rate limiting, retention/deletion policy for reader tips/comments/media, attachment scanning and encryption-key rotation/re-encryption.
 - [x] Implement human-moderated reader comments, unique-user reports, author appeals, moderation history, comment-only suspensions, and create/edit/report/appeal rate limits.
 - [x] Add private in-app notifications for comment moderation decisions, report-threshold hiding, appeal outcomes and comment-only suspension/lift, with an independent per-user preference and recipient isolation.
 - [ ] Complete browser-driven moderation/appeal acceptance, abuse/brigading resistance review, notification-retention policy and email/push delivery.
