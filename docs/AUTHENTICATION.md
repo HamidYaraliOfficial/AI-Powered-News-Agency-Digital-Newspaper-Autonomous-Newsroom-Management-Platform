@@ -143,11 +143,50 @@ Set the following outside source control:
 
 Never use the development values in `.env.example` for Production. Do not put secrets in frontend environment variables, client bundles, logs, prompts or Git history.
 
-## 10. Remaining security work
+
+## 10. Staff invitations and newsroom identity lifecycle
+
+Public registration remains reader-only. Privileged newsroom roles are provisioned through a super-administrator workflow; the invitation endpoint does not accept `reader` or `super_admin`.
+
+### Invitation issuance
+
+- `POST /api/admin/staff-invitations` requires an active `super_admin` role.
+- The allowlisted roles are `reporter`, `section_editor`, `fact_checker`, `legal_reviewer` and `editor_in_chief`.
+- The request includes an email, role and expiry between 1 and 30 days (default 7).
+- If the email already belongs to an account, issuance returns HTTP 409. An existing user must sign in and have roles assigned through the RBAC manager; an invitation is never used to attach privileges to an existing identity.
+- A cryptographically random, single-use token is emailed. Only its SHA-256 digest is stored in `staff_invitations`; the raw token is not returned in JSON, written to the audit log or stored in the database.
+- A newer invitation for the same email revokes any older, active, unexpired invitation before creating the replacement.
+- `GET /api/admin/staff-invitations` lists the latest 100 invitations, and `POST /api/admin/staff-invitations/{id}/revoke` revokes a pending invitation with a required reason. All privileged lifecycle events are audited.
+
+### Delivery certainty
+
+The invitation record is committed before SMTP is called. The API reports one of four delivery states:
+- `sent`: SMTP accepted the message.
+- `failed`: the email service determined that submission did not occur.
+- `unknown`: a network/SMTP failure happened after submission may have begun, so delivery cannot be asserted either way.
+- `sending`: the process stopped before a delivery result was recorded.
+
+The system does not automatically retry an `unknown` delivery, to avoid sending duplicate invitations after an ambiguous SMTP timeout. An administrator can revoke the record and issue a new invitation after checking the mail provider. No SMTP account or provider credential is fabricated; production SMTP must be configured by the operator.
+
+### Acceptance
+
+- Public acceptance: `POST /api/auth/staff-invitations/accept`; browser page: `/staff-invite?token=...`.
+- The token is hashed and looked up under a database row lock. Expired, revoked, missing and already accepted tokens are rejected with a generic invalid-invitation response.
+- Acceptance creates a new active account with an Argon2 password hash, the invited role as its initial role, and a normalized `user_roles` assignment. The invitation is consumed in the same transaction.
+- The invited email is marked verified because acceptance requires possession of the email-delivered one-time link.
+- The endpoint does not issue an Access JWT, refresh cookie or authenticated session. The new staff member signs in through the normal login flow.
+- If an account for the email already exists by acceptance time, the endpoint returns HTTP 409 and requires an administrator to use the RBAC workflow instead.
+- Invitation creation/acceptance is rate-limited; invite tokens are single-use and expiry is timezone-aware.
+
+### Security boundary
+
+Only a super administrator can issue, list or revoke staff invitations. An invitation cannot assign `super_admin`, and an existing account cannot use an invitation to upgrade its privileges. These controls are enforced in the backend; the frontend visibility rules are not the authorization boundary.
+
+
+## 11. Remaining security work
 
 The current authentication foundation is substantial, but the following items remain open in the implementation ledger:
 
-- formal staff invitation and identity-lifecycle workflows;
 - external alert routing, bot/challenge controls, lockout-rate SLOs and incident-response thresholds;
 - complete fine-grained permission migration and object/section-level access tests for every domain endpoint;
 - complete security-sensitive audit coverage;
