@@ -42,6 +42,7 @@ from app.schemas import (
     NewsCommentUserBlockResponse,
 )
 from app.news import PUBLIC_ARTICLE_STATES
+from app.notification_service import add_user_notification
 
 
 router = APIRouter(prefix="/api", tags=["news comments"])
@@ -260,6 +261,53 @@ def _audit(
         actor_user_id=actor.id,
         metadata=metadata or {},
         request_id=getattr(request.state, "request_id", None),
+    )
+
+
+def _notify_user(
+    db: Session,
+    *,
+    recipient_user_id: str,
+    actor: User,
+    title: str,
+    message: str,
+    resource_type: str,
+    resource_id: str,
+) -> None:
+    recipient = db.get(User, recipient_user_id)
+    if recipient is None or not recipient.is_active or recipient.id == actor.id:
+        return
+    add_user_notification(
+        db,
+        recipient_user_id=recipient.id,
+        actor_user_id=actor.id,
+        notification_type="comment_moderation_update",
+        title=title,
+        message=message,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        action_url="/account/comments",
+    )
+
+
+def _notify_comment_author(
+    db: Session,
+    *,
+    comment: NewsComment,
+    actor: User,
+    title: str,
+    message: str,
+) -> None:
+    if comment.author_user_id is None:
+        return
+    _notify_user(
+        db,
+        recipient_user_id=comment.author_user_id,
+        actor=actor,
+        title=title,
+        message=message,
+        resource_type="news_comment",
+        resource_id=comment.id,
     )
 
 
@@ -525,6 +573,16 @@ def report_comment(
             from_status=previous_status,
             to_status="reported",
         )
+        _notify_comment_author(
+            db,
+            comment=comment,
+            actor=user,
+            title="دیدگاه برای بررسی موقتاً پنهان شد",
+            message=(
+                "پس از دریافت چند گزارش از کاربران مستقل، دیدگاه شما تا بررسی ناظر از نمایش عمومی خارج شد. "
+                "این وضعیت تصمیم نهایی دربارهٔ دیدگاه نیست. برای پیگیری به صفحهٔ دیدگاه‌های من مراجعه کنید."
+            ),
+        )
     _audit(
         db,
         request=request,
@@ -687,6 +745,16 @@ def block_user_from_commenting(
         },
         request_id=getattr(request.state, "request_id", None),
     )
+    expiry_note = "بدون تاریخ پایان" if expires_at is None else "تا " + expires_at.isoformat()
+    _notify_user(
+        db,
+        recipient_user_id=target.id,
+        actor=user,
+        title="محدودیت ثبت دیدگاه در حساب شما فعال شد",
+        message="ثبت دیدگاه در حساب شما تعلیق شد (" + expiry_note + "). دلیل ثبت‌شده: " + block.reason,
+        resource_type="news_comment_block",
+        resource_id=block.id,
+    )
     db.commit()
     db.refresh(block)
     return _user_block_response(db, block)
@@ -723,6 +791,15 @@ def lift_comment_user_block(
         actor_user_id=user.id,
         metadata={"block_id": block.id},
         request_id=getattr(request.state, "request_id", None),
+    )
+    _notify_user(
+        db,
+        recipient_user_id=block.user_id,
+        actor=user,
+        title="محدودیت ثبت دیدگاه رفع شد",
+        message="محدودیت ثبت دیدگاه از حساب شما برداشته شد. دلیل ثبت‌شده: " + block.lift_reason,
+        resource_type="news_comment_block",
+        resource_id=block.id,
     )
     db.commit()
     db.refresh(block)
@@ -775,6 +852,8 @@ def moderate_comment(
     )
     if comment is None:
         raise HTTPException(status_code=404, detail="Comment not found")
+    if comment.author_user_id == user.id:
+        raise HTTPException(status_code=403, detail="A moderator cannot decide on their own comment")
     reason = payload.reason.strip() if payload.reason else None
     if payload.status in {"rejected", "hidden", "spam"} and (reason is None or len(reason) < 10):
         raise HTTPException(status_code=422, detail="A meaningful moderation reason is required")
@@ -818,6 +897,31 @@ def moderate_comment(
         comment=comment,
         metadata={"from_status": previous_status, "to_status": payload.status},
     )
+    if previous_status != payload.status:
+        title_by_status = {
+            "approved": "دیدگاه شما تأیید و منتشر شد",
+            "rejected": "دیدگاه شما تأیید نشد",
+            "hidden": "دیدگاه شما پنهان شد",
+            "spam": "دیدگاه شما به‌عنوان هرزنامه علامت‌گذاری شد",
+        }
+        summary_by_status = {
+            "approved": "دیدگاه شما پس از بررسی تحریریه تأیید و در صفحهٔ خبر نمایش داده شد.",
+            "rejected": "دیدگاه شما پس از بررسی تحریریه تأیید نشد.",
+            "hidden": "دیدگاه شما پس از بررسی ناظر از نمایش عمومی خارج شد.",
+            "spam": "دیدگاه شما پس از بررسی ناظر به‌عنوان هرزنامه طبقه‌بندی شد.",
+        }
+        message = summary_by_status[payload.status]
+        if reason and payload.status != "approved":
+            message += " دلیل ثبت‌شده: " + reason
+        if payload.status in {"rejected", "hidden", "spam"}:
+            message += " در صورت مخالفت می‌توانید از صفحهٔ دیدگاه‌های من درخواست بازبینی ثبت کنید."
+        _notify_comment_author(
+            db,
+            comment=comment,
+            actor=user,
+            title=title_by_status[payload.status],
+            message=message,
+        )
     db.commit()
     db.refresh(comment)
     return _admin_response(db, comment)
@@ -908,6 +1012,8 @@ def review_comment_appeal(
         raise HTTPException(status_code=404, detail="Comment appeal not found")
     if appeal.status != "pending":
         raise HTTPException(status_code=409, detail="Comment appeal has already been reviewed")
+    if appeal.appellant_user_id == user.id:
+        raise HTTPException(status_code=403, detail="A moderator cannot review their own appeal")
     comment = db.scalar(
         select(NewsComment)
         .where(NewsComment.id == appeal.comment_id)
@@ -942,6 +1048,18 @@ def review_comment_appeal(
         action="comments.appeal_reviewed",
         comment=comment,
         metadata={"appeal_id": appeal.id, "decision": payload.status},
+    )
+    _notify_comment_author(
+        db,
+        comment=comment,
+        actor=user,
+        title="نتیجهٔ اعتراض به دیدگاه شما",
+        message=(
+            "اعتراض شما پذیرفته شد و دیدگاه برای بررسی دوباره به صف تحریریه بازگشت؛ "
+            "این به معنی انتشار خودکار نیست."
+            if payload.status == "accepted"
+            else "اعتراض شما پس از بررسی ناظر پذیرفته نشد. یادداشت ناظر: " + payload.reviewer_note.strip()
+        ),
     )
     db.commit()
     db.refresh(appeal)
