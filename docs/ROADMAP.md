@@ -254,7 +254,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [x] Separate role-protected newsroom search supports internal publication/review statuses without exposing drafts through public endpoints.
   - [x] Public archive and internal newsroom search UIs are connected to their respective APIs.
   - [ ] Complete CI verification for the final search commits and browser-level accessibility/usability acceptance.
-- [ ] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions.
+- [x] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions; include journalist self-service, editor-controlled visibility and published-only bylines.
 - [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
   - [x] Keep the public ticker linked only to active, in-window items backed by published article versions; preserve normal/important/urgent/critical presentation.
   - [x] Fix the PATCH handler registration so priority/window/note updates reach the intended endpoint.
@@ -357,7 +357,8 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Public reporter directory and profile API, including published-story count and latest published stories.
 - [x] Public article response uses a safe reporter summary instead of exposing an internal user identifier.
 - [x] Next.js public directory/profile pages and newsroom/admin profile management pages added.
-- [ ] CI verification and browser-level responsive/accessibility acceptance for the latest reporter-profile commit.
+- [x] Pass CI backend, SQLite/PostgreSQL migration, TypeScript, Next.js build and Chromium E2E for the public journalist directory/profile privacy boundary.
+- [ ] Complete live-backend authenticated browser verification, manual responsive/keyboard/screen-reader review and independent editorial profile approval acceptance.
 
 
 ### Requirement 36.8 — media rights and asset registry (implementation record)
