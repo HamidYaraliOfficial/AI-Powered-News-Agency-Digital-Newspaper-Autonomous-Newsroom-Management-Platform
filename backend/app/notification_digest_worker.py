@@ -10,7 +10,6 @@ import logging
 import time
 from datetime import datetime, time as datetime_time, timedelta, timezone
 from typing import Callable
-from urllib.parse import urljoin
 
 from sqlalchemy import and_, or_, select, func
 from sqlalchemy.exc import IntegrityError
@@ -151,9 +150,10 @@ def _digest_body(
                 f"{index}. {item.title}",
                 item.message[:MAX_MESSAGE_LENGTH],
                 "Received (UTC): " + _utc(item.created_at).isoformat(),
-                "Open: " + urljoin(
-                    settings.public_app_url.rstrip("/") + "/",
-                    item.action_url.lstrip("/"),
+                "Open: " + settings.public_app_url.rstrip("/") + (
+                    item.action_url
+                    if item.action_url.startswith("/") and not item.action_url.startswith("//")
+                    else "/account/notifications"
                 ),
                 "",
             ]
@@ -293,7 +293,7 @@ def deliver_one_due(
                 delivery.next_attempt_at = None
                 delivery.notification_count = 0
                 delivery.last_error_code = None
-                delivery.updated_at = utc_now()
+                delivery.updated_at = current
                 db.commit()
                 return True
 
@@ -322,10 +322,10 @@ def deliver_one_due(
             return True
 
         delivery.lease_until = None
-        delivery.updated_at = utc_now()
+        delivery.updated_at = current
         if success:
             delivery.status = "sent"
-            delivery.sent_at = utc_now()
+            delivery.sent_at = current
             delivery.last_error_code = None
             delivery.next_attempt_at = None
         elif outcome == "unknown":
@@ -340,7 +340,7 @@ def deliver_one_due(
             delivery.status = "failed"
             delivery.last_error_code = error_code or "delivery_failed"
             delivery.next_attempt_at = (
-                utc_now()
+                current
                 + timedelta(
                     seconds=min(
                         60 * (2 ** max(0, delivery.attempt_count - 1)),
