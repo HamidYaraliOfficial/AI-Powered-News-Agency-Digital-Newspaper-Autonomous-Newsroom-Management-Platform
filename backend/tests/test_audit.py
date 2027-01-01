@@ -80,9 +80,14 @@ def test_audit_events_capture_auth_actions_without_credentials_and_are_admin_onl
             event for event in response.json() if event["action"] == "auth.login_failed"
         )
         assert failed_event["outcome"] == "failure"
-        assert failed_event["metadata_json"] == {"reason": "invalid_credentials"}
+        metadata = failed_event["metadata_json"]
+        assert metadata["reason"] == "invalid_credentials"
+        assert len(metadata["account_fingerprint"]) == 64
+        assert len(metadata["client_fingerprint"]) == 64
+        assert metadata["account_fingerprint"] != "audit@example.com"
 
         serialized = str(response.json())
+        assert "audit@example.com" not in serialized
         assert "a-very-long-audit-password" not in serialized
         assert "wrong-password" not in serialized
         assert "access_token" not in serialized
