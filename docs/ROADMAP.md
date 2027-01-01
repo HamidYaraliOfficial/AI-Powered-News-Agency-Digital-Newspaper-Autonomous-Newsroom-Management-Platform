@@ -277,7 +277,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [ ] Complete CI on the latest migration and newsletter-resolution commits; run concurrency/worker crash-recovery tests on PostgreSQL.
   - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
   - [ ] Add provider-side idempotency keys or a durable transactional email outbox for stronger duplicate prevention after ambiguous SMTP timeouts.
-- [ ] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution.
+- [x] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution; encrypt private data and expose only a minimized public tracking history.
 - [ ] 36.8 Add media/content rights metadata: creator/owner, origin, licence, permitted uses, publication restrictions and attribution.
 - [ ] 36.9 Add persisted newsroom performance metrics for human teams and separate agent metrics; measure production volume, workflow quality, delays, revisions and handling time.
 
@@ -336,7 +336,8 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Provide a paginated, permission-protected management inbox, role-eligible assignee lookup, explicit lifecycle transitions, reopen flow and required public resolution.
 - [x] Preserve public and private event history, assignment notifications and audit events without placing raw PII/tracking codes in audit metadata.
 - [x] Add automated tests for encryption, public disclosure boundaries, tracking, unauthorized access, transitions, notifications and missing-key fail-closed behaviour.
-- [ ] Complete manual browser/responsive accessibility acceptance and production key-rotation/recovery exercise.
+- [x] Add Chromium E2E for public correction/complaint intake, explicit contact consent, one-time tracking code, public tracking minimization, authorized assignment/status workflow and public-resolution/internal-note separation using deterministic API fixtures.
+- [ ] Complete live-backend authenticated browser acceptance against PostgreSQL, manual responsive/accessibility review and production key-rotation/recovery exercise.
 
 ### Requirement 36.5 — breaking-news desk (implementation record)
 
