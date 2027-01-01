@@ -68,10 +68,11 @@ const INITIAL_FILTERS: Filters = {
   sort_order: "desc",
 };
 
-export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; initialCategorySlug?: string }) {
+export function NewsBrowser({ mode, initialCategorySlug, initialTagSlug }: { mode: BrowserMode; initialCategorySlug?: string; initialTagSlug?: string }) {
   const [filters, setFilters] = useState<Filters>(() => ({
     ...INITIAL_FILTERS,
     category: initialCategorySlug ?? "",
+    tag: initialTagSlug ?? "",
   }));
   const [categories, setCategories] = useState<NewsCategoryItem[]>([]);
   const [reporters, setReporters] = useState<ReporterPublicListItem[]>([]);
@@ -142,9 +143,9 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
       .finally(() => {
         if (active) setMetaLoading(false);
       });
-    runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "" });
+    runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "", tag: initialTagSlug ?? "" });
     return () => { active = false; };
-  }, [initialCategorySlug]);
+  }, [initialCategorySlug, initialTagSlug]);
 
   useEffect(() => {
     const query = filters.q.trim();
@@ -171,7 +172,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
   }
 
   function clearFilters() {
-    void runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "" });
+    void runSearch(1, { ...INITIAL_FILTERS, category: initialCategorySlug ?? "", tag: initialTagSlug ?? "" });
   }
 
   function selectArchiveBucket(bucket: NewsArchiveBucket) {
@@ -198,7 +199,7 @@ export function NewsBrowser({ mode, initialCategorySlug }: { mode: BrowserMode; 
       <header className="browser-header">
         <a className="auth-back" href="/">← بازگشت به روزنامه</a>
         <span className="eyebrow">{mode === "archive" ? "Newspaper archive" : "News discovery"}</span>
-        <h1>{initialCategorySlug ? (categories.find((category) => category.slug === initialCategorySlug)?.name ?? "دسته‌بندی خبرها") : mode === "archive" ? "آرشیو روزنامه" : "جست‌وجوی خبرها"}</h1>
+        <h1>{initialTagSlug ? (tags.find((tag) => tag.slug === initialTagSlug)?.name ?? "برچسب خبرها") : initialCategorySlug ? (categories.find((category) => category.slug === initialCategorySlug)?.name ?? "دسته‌بندی خبرها") : mode === "archive" ? "آرشیو روزنامه" : "جست‌وجوی خبرها"}</h1>
         <p>
           جست‌وجو بر اساس تیتر، متن، نویسنده، دسته‌بندی، برچسب، نوع محتوا و تاریخ انجام می‌شود.
           فقط نسخه‌های منتشرشده در دسترس عموم قرار می‌گیرند.
