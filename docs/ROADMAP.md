@@ -54,7 +54,12 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add MFA disable with password plus TOTP proof and revoke all sessions.
 - [x] Add account MFA settings and MFA challenge form to the frontend.
 - [x] Add Redis-backed distributed rate limiting for registration, login, verification, password reset and public tip flows.
-- [ ] Add account lockout policy and abuse monitoring.
+- [x] Add persistent progressive account lockout and privacy-preserving abuse audit for failed authentication.
+  - [x] Persist failed-attempt count, last-failure time and lock expiry in the user record with a database constraint and migration `0040_account_login_lockout`.
+  - [x] Apply 5/15/60-minute escalating lock windows after each block of five failures; reset after successful login or a 30-minute quiet period.
+  - [x] Preserve a generic authentication response and record HMAC account/client fingerprints without raw email, password or IP values.
+  - [x] Add integration tests for lockout, escalation, blocked correct-password attempts, audit minimization and successful recovery.
+  - [ ] Add external alert routing, bot/challenge controls and production lockout-rate dashboards.
 - [x] Add normalized role, permission, role-permission and user-role tables with migration backfill.
 - [x] Support multiple role assignments, primary-role compatibility, expiry and soft revocation.
 - [x] Add built-in role/permission catalog and database-backed role permission evaluation.
