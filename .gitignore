@@ -26,3 +26,8 @@ logs/
 backups/
 *.dump
 *.dump.partial
+
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/.cache/playwright/
