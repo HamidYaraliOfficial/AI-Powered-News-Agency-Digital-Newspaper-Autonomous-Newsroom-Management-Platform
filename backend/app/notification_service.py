@@ -22,6 +22,7 @@ def add_user_notification(
         "assignment_cancelled": "assignment_notifications",
         "feedback_assigned": "feedback_notifications",
         "staff_message_received": "message_notifications",
+        "staff_message_mention": "message_notifications",
         "breaking_news_created": "breaking_news_notifications",
         "breaking_news_updated": "breaking_news_notifications",
         "comment_moderation_update": "comment_notifications",
