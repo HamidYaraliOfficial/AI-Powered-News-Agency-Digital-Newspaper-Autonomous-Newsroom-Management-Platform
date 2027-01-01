@@ -16,6 +16,10 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - The newsletter confirmation and unsubscribe pages submit their one-time tokens only after the reader presses the respective confirmation action; the action controls disappear after success.
 - A super-admin can create a staff invitation with an allowlisted role and expiry, inspect its delivery state, and revoke the pending invitation with a reason.
 - The invitation-management browser test verifies that the raw invitation token is absent from the API response rendered in the admin panel.
+- A reader can submit a correction request, provide contact consent when an email is supplied, receive a one-time tracking code and query a public status/history response.
+- A reader cannot submit contact details without explicit consent; invalid tracking codes receive a generic not-found message.
+- An authorized editor can assign a correction/complaint case, move it through review and resolution, and record separate public messages, internal notes and a required public resolution.
+
 - A recipient can open `/staff-invite?token=...`, receives a client-side password-mismatch error before any API request, and then submits a matching password to accept the invitation and reach the normal login link.
 
 
@@ -23,6 +27,16 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - The homepage composer rejects an invalid section key without issuing a write request, and can add/persist a new custom section.
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
+
+## Reader corrections and complaints
+
+`frontend/e2e/reader-feedback.spec.cjs` covers:
+- Public correction intake with an optional article reference and a required explicit contact-consent checkbox when contact email is provided.
+- One-time tracking-code display and public tracking of status/history without returning contact email or confidential internal notes.
+- Generic rejection of invalid tracking codes.
+- Permissioned editor workflow: case inbox, owner assignment, transition to in-review, public response, encrypted/internal note field and resolution with a required public outcome.
+
+The browser API is fixture-backed. Backend tests separately cover token digest storage, dedicated-key encryption, fail-closed behaviour, owner permission checks, state transitions, audit history and public/private response separation. This suite is not a live PostgreSQL browser test or a manual accessibility review.
 
 ## Staff invitation browser coverage
 
@@ -78,7 +92,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 ## Acceptance gaps still open
 
 - Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance.
-- Live-backend authenticated browser coverage for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
+- Live-backend authenticated browser coverage against PostgreSQL for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, reader feedback, reporter profiles, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
 
