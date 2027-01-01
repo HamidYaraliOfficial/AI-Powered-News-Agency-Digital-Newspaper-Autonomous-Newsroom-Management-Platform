@@ -44,7 +44,7 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add Alembic migrations for the identity/session and initial CMS schemas.
 - [x] Run migration upgrade/downgrade checks and API tests in GitHub Actions.
 - [x] Implement expiring one-time email-verification tokens and SMTP delivery.
-- [ ] Implement secure staff invitations with single-use digest-only tokens, role allowlists, expiry, revocation, SMTP delivery certainty, and invitation acceptance.
+- [x] Implement secure staff invitations with single-use digest-only tokens, role allowlists, expiry, revocation, SMTP delivery certainty, invitation acceptance, admin controls and race-safe single-active-invitation enforcement.
   - [ ] Complete browser-driven invitation acceptance and production/staging SMTP delivery verification.
 - [x] Implement generic password-reset request responses and one-time reset tokens.
 - [x] Revoke all active sessions after a password reset.
@@ -88,7 +88,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Restrict public search/archive/detail to the published-version pointer; unapproved corrections never replace public text.
 - [x] Add private per-user saved-story bookmarks and reading-list UI with ownership isolation.
 - [x] Add public correction and withdrawal/retraction notices without exposing internal editorial/legal notes.
-- [ ] Add tags, related stories and a public reporting timeline.
+- [x] Add a public tag directory and SEO-friendly tag landing pages based only on tags attached to current published versions; expose tag links in article/search results and sitemap.
+- [ ] Add related stories and a public reporting timeline.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
 - [x] Add dynamic article metadata, canonical URLs and NewsArticle structured data.
 - [x] Add sitemap.xml, robots.txt and RSS 2.0 for published stories.
