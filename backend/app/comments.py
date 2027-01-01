@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import desc, func, or_, select, update
@@ -13,6 +13,7 @@ from app.models import (
     NewsCommentAppeal,
     NewsCommentEvent,
     NewsCommentReport,
+    NewsCommentUserBlock,
     NewsVersion,
     ReporterProfile,
     User,
@@ -35,6 +36,10 @@ from app.schemas import (
     NewsCommentReportAdminResponse,
     NewsCommentReportListResponse,
     NewsCommentReportRequest,
+    NewsCommentUserBlockCreateRequest,
+    NewsCommentUserBlockLiftRequest,
+    NewsCommentUserBlockListResponse,
+    NewsCommentUserBlockResponse,
 )
 from app.news import PUBLIC_ARTICLE_STATES
 
@@ -45,6 +50,46 @@ REPORT_PERMISSION = "comments.report"
 APPEAL_PERMISSION = "comments.appeal"
 MODERATE_PERMISSION = "comments.moderate"
 REPORT_THRESHOLD = 3
+
+
+def _normalize_utc(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _active_user_comment_block(db: Session, user_id: str) -> NewsCommentUserBlock | None:
+    now = utc_now()
+    blocks = db.scalars(
+        select(NewsCommentUserBlock)
+        .where(
+            NewsCommentUserBlock.user_id == user_id,
+            NewsCommentUserBlock.lifted_at.is_(None),
+        )
+        .order_by(desc(NewsCommentUserBlock.created_at))
+        .limit(20)
+    ).all()
+    for block in blocks:
+        expires_at = _normalize_utc(block.expires_at)
+        if expires_at is None or expires_at > now:
+            return block
+    return None
+
+
+def _user_block_response(db: Session, block: NewsCommentUserBlock) -> NewsCommentUserBlockResponse:
+    blocked_user = db.get(User, block.user_id)
+    return NewsCommentUserBlockResponse(
+        id=block.id,
+        user_id=block.user_id,
+        user_email=blocked_user.email if blocked_user and blocked_user.is_active else None,
+        blocked_by_user_id=block.blocked_by_user_id,
+        reason=block.reason,
+        expires_at=block.expires_at,
+        lifted_at=block.lifted_at,
+        lifted_by_user_id=block.lifted_by_user_id,
+        lift_reason=block.lift_reason,
+        created_at=block.created_at,
+    )
 
 
 def _public_article(db: Session, slug: str) -> NewsArticle:
@@ -127,6 +172,7 @@ def _admin_response(db: Session, comment: NewsComment) -> NewsCommentAdminRespon
         id=comment.id,
         article_slug=article.slug,
         article_title=article.title,
+        author_user_id=comment.author_user_id,
         author_email=author.email if author and author.is_active else None,
         parent_id=comment.parent_id,
         content=comment.content,
@@ -273,6 +319,12 @@ def create_comment(
         window_seconds=900,
     )
     article = _public_article(db, slug)
+    active_block = _active_user_comment_block(db, user.id)
+    if active_block is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="Comment posting is suspended: " + active_block.reason,
+        )
     content = payload.content.strip()
     if len(content) < 3:
         raise HTTPException(status_code=422, detail="Comment must contain at least three characters")
@@ -536,6 +588,133 @@ def appeal_comment_moderation(
     db.commit()
     db.refresh(appeal)
     return _appeal_response(db, appeal)
+
+
+@router.get(
+    "/comments/manage/users/{user_id}/blocks",
+    response_model=NewsCommentUserBlockListResponse,
+)
+def list_user_comment_blocks(
+    user_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MODERATE_PERMISSION)),
+) -> NewsCommentUserBlockListResponse:
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    blocks = db.scalars(
+        select(NewsCommentUserBlock)
+        .where(NewsCommentUserBlock.user_id == user_id)
+        .order_by(desc(NewsCommentUserBlock.created_at))
+        .limit(50)
+    ).all()
+    return NewsCommentUserBlockListResponse(
+        items=[_user_block_response(db, block) for block in blocks]
+    )
+
+
+@router.post(
+    "/comments/manage/users/{user_id}/blocks",
+    response_model=NewsCommentUserBlockResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def block_user_from_commenting(
+    user_id: str,
+    payload: NewsCommentUserBlockCreateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MODERATE_PERMISSION)),
+) -> NewsCommentUserBlockResponse:
+    enforce_rate_limit(
+        request,
+        "comments:block:" + user.id,
+        limit=30,
+        window_seconds=3600,
+    )
+    target = db.scalar(
+        select(User).where(User.id == user_id).with_for_update()
+    )
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == user.id:
+        raise HTTPException(status_code=422, detail="A moderator cannot suspend their own comment access")
+    if not target.is_active:
+        raise HTTPException(status_code=409, detail="Inactive accounts cannot submit comments")
+
+    now = utc_now()
+    expires_at = payload.expires_at
+    if expires_at is not None:
+        if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            raise HTTPException(status_code=422, detail="Block expiry must include a timezone")
+        expires_at = _normalize_utc(expires_at)
+        if expires_at <= now:
+            raise HTTPException(status_code=422, detail="Block expiry must be in the future")
+
+    existing = _active_user_comment_block(db, target.id)
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="User already has an active comment suspension")
+
+    block = NewsCommentUserBlock(
+        user_id=target.id,
+        blocked_by_user_id=user.id,
+        reason=payload.reason.strip(),
+        expires_at=expires_at,
+        created_at=now,
+    )
+    db.add(block)
+    db.flush()
+    add_audit_event(
+        db,
+        action="comments.user_blocked",
+        resource_type="user",
+        resource_id=target.id,
+        actor_user_id=user.id,
+        metadata={
+            "block_id": block.id,
+            "expires_at": expires_at.isoformat() if expires_at else None,
+        },
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(block)
+    return _user_block_response(db, block)
+
+
+@router.post(
+    "/comments/manage/blocks/{block_id}/lift",
+    response_model=NewsCommentUserBlockResponse,
+)
+def lift_comment_user_block(
+    block_id: str,
+    payload: NewsCommentUserBlockLiftRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MODERATE_PERMISSION)),
+) -> NewsCommentUserBlockResponse:
+    block = db.scalar(
+        select(NewsCommentUserBlock)
+        .where(NewsCommentUserBlock.id == block_id)
+        .with_for_update()
+    )
+    if block is None:
+        raise HTTPException(status_code=404, detail="Comment suspension not found")
+    if block.lifted_at is not None:
+        raise HTTPException(status_code=409, detail="Comment suspension has already been lifted")
+    block.lifted_at = utc_now()
+    block.lifted_by_user_id = user.id
+    block.lift_reason = payload.reason.strip()
+    add_audit_event(
+        db,
+        action="comments.user_block_lifted",
+        resource_type="user",
+        resource_id=block.user_id,
+        actor_user_id=user.id,
+        metadata={"block_id": block.id},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    db.commit()
+    db.refresh(block)
+    return _user_block_response(db, block)
 
 
 @router.get("/comments/manage", response_model=NewsCommentAdminListResponse)
