@@ -51,4 +51,7 @@ The public homepage uses the saved layout when the API is available. If the home
 
 ## Verification
 
+- Chromium browser coverage in `frontend/e2e/homepage-composer.spec.cjs` exercises theme selection, section title/visibility edits, layout save, invalid section-key rejection before PUT, and creation/persistence of a custom section. These tests use deterministic API mocks; live-backend role/session and end-to-end public rendering checks remain separate.
+
+
 Automated coverage in `backend/tests/test_homepage.py` checks authorization, layout persistence, ordering, scheduling, category filtering, curated article selection, rejection of unpublished stories and the empty-breaking-selection rule. CI also runs migration upgrade/downgrade checks against SQLite and PostgreSQL and Frontend type-check/build. Chromium acceptance in `frontend/e2e/homepage-composer.spec.cjs` covers global theme changes, section title/visibility edits, saving the layout, invalid section-key rejection before PUT, and adding a custom section. These browser tests use deterministic API mocks; live-backend role/session and end-to-end public rendering checks remain separate acceptance work.
