@@ -21,6 +21,7 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - An authorized editor can assign a correction/complaint case, move it through review and resolution, and record separate public messages, internal notes and a required public resolution.
 
 - A recipient can open `/staff-invite?token=...`, receives a client-side password-mismatch error before any API request, and then submits a matching password to accept the invitation and reach the normal login link.
+- The public journalist directory and an approved journalist profile page render a safe display name, role, expertise, biography and only published stories; browser assertions reject staff email, internal user ID and draft-only data.
 
 
 - An editor-in-chief can change the homepage theme, edit a section title/visibility and save the layout from `/admin/homepage`.
@@ -37,6 +38,15 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - Permissioned editor workflow: case inbox, owner assignment, transition to in-review, public response, encrypted/internal note field and resolution with a required public outcome.
 
 The browser API is fixture-backed. Backend tests separately cover token digest storage, dedicated-key encryption, fail-closed behaviour, owner permission checks, state transitions, audit history and public/private response separation. This suite is not a live PostgreSQL browser test or a manual accessibility review.
+
+## Reporter profile browser coverage
+
+`frontend/e2e/reporter-profiles.spec.cjs` covers:
+- Public `/journalists` directory rendering of approved public profile fields and the link to the profile slug.
+- Public `/journalists/{slug}` rendering of profile biography, expertise and the latest published story.
+- Privacy assertions that the directory/profile pages do not expose account email, internal user ID, password hashes or draft-only story fields.
+
+The test uses the Next.js public API fixture. Backend tests separately verify that profiles default to private, only active journalist-role accounts appear, only editor-in-chief/super-admin can change visibility, public article data is sourced from the current published version, and private account fields are omitted. Live PostgreSQL browser verification and manual responsive/accessibility checks remain release gates.
 
 ## Staff invitation browser coverage
 
@@ -91,7 +101,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 
 ## Acceptance gaps still open
 
-- Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance.
+- Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance and reporter-profile approval.
 - Live-backend authenticated browser coverage against PostgreSQL for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, reader feedback, reporter profiles, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
