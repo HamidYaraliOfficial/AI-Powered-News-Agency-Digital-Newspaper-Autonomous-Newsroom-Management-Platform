@@ -1170,7 +1170,7 @@ class UserNotification(Base):
     __tablename__ = "user_notifications"
     __table_args__ = (
         CheckConstraint(
-            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received', 'breaking_news_created', 'breaking_news_updated', 'comment_moderation_update')",
+            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received', 'staff_message_mention', 'breaking_news_created', 'breaking_news_updated', 'comment_moderation_update')",
             name="ck_user_notification_type",
         ),
         Index("ix_user_notifications_recipient_read_created", "recipient_user_id", "read_at", "created_at"),
@@ -1503,6 +1503,28 @@ class StaffMessage(Base):
     sender_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class StaffMessageMention(Base):
+    __tablename__ = "staff_message_mentions"
+    __table_args__ = (
+        UniqueConstraint("message_id", "mentioned_user_id", name="uq_staff_message_mention_recipient"),
+        Index("ix_staff_message_mentions_recipient_created", "mentioned_user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("staff_messages.id", ondelete="CASCADE"), nullable=False
+    )
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("staff_message_threads.id", ondelete="CASCADE"), nullable=False
+    )
+    mentioned_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 
 
 class NewsletterCampaign(Base):
