@@ -2780,6 +2780,7 @@ export type NewsCommentAdmin = {
   id: string;
   article_slug: string;
   article_title: string;
+  author_user_id: string | null;
   author_email: string | null;
   parent_id: string | null;
   content: string;
@@ -2960,6 +2961,55 @@ export async function reviewNewsCommentAppeal(
     {
       method: "PATCH",
       body: JSON.stringify({ status, reviewer_note: reviewerNote }),
+    },
+  );
+}
+
+
+export type NewsCommentUserBlockDto = {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  blocked_by_user_id: string | null;
+  reason: string;
+  expires_at: string | null;
+  lifted_at: string | null;
+  lifted_by_user_id: string | null;
+  lift_reason: string | null;
+  created_at: string;
+};
+
+export async function getNewsCommentUserBlocks(
+  userId: string,
+): Promise<{ items: NewsCommentUserBlockDto[] }> {
+  return request<{ items: NewsCommentUserBlockDto[] }>(
+    "/api/comments/manage/users/" + encodeURIComponent(userId) + "/blocks",
+  );
+}
+
+export async function blockUserFromCommenting(
+  userId: string,
+  reason: string,
+  expiresAt?: string | null,
+): Promise<NewsCommentUserBlockDto> {
+  return request<NewsCommentUserBlockDto>(
+    "/api/comments/manage/users/" + encodeURIComponent(userId) + "/blocks",
+    {
+      method: "POST",
+      body: JSON.stringify({ reason, expires_at: expiresAt ?? null }),
+    },
+  );
+}
+
+export async function liftNewsCommentUserBlock(
+  blockId: string,
+  reason: string,
+): Promise<NewsCommentUserBlockDto> {
+  return request<NewsCommentUserBlockDto>(
+    "/api/comments/manage/blocks/" + encodeURIComponent(blockId) + "/lift",
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
     },
   );
 }
