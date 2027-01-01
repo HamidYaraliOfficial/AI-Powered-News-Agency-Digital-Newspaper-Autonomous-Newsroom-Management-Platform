@@ -1130,7 +1130,7 @@ class UserNotification(Base):
     __tablename__ = "user_notifications"
     __table_args__ = (
         CheckConstraint(
-            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received', 'breaking_news_created', 'breaking_news_updated')",
+            "notification_type IN ('assignment_created', 'assignment_status_changed', 'assignment_cancelled', 'feedback_assigned', 'staff_message_received', 'breaking_news_created', 'breaking_news_updated', 'comment_moderation_update')",
             name="ck_user_notification_type",
         ),
         Index("ix_user_notifications_recipient_read_created", "recipient_user_id", "read_at", "created_at"),
@@ -1415,6 +1415,7 @@ class NotificationPreference(Base):
     feedback_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     message_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     breaking_news_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    comment_notifications: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
 
