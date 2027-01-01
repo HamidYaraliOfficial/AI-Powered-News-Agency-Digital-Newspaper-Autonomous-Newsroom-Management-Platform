@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.audit_service import add_audit_event
@@ -149,17 +150,20 @@ def create_staff_invitation(
     ).all()
     for previous in previous_invitations:
         previous_expiry = _as_utc(previous.expires_at)
-        if previous_expiry is not None and previous_expiry > now:
-            previous.revoked_at = now
-            previous.revoke_reason = "Superseded by a newer invitation."
-            _audit(
-                db,
-                request=request,
-                actor_user_id=user.id,
-                action="staff_invitation.superseded",
-                invitation=previous,
-                metadata={"new_role_slug": role_slug},
-            )
+        previous.revoked_at = now
+        previous.revoke_reason = (
+            "Expired invitation superseded by a newer invitation."
+            if previous_expiry is not None and previous_expiry <= now
+            else "Superseded by a newer invitation."
+        )
+        _audit(
+            db,
+            request=request,
+            actor_user_id=user.id,
+            action="staff_invitation.superseded",
+            invitation=previous,
+            metadata={"new_role_slug": role_slug},
+        )
 
     raw_token = secrets.token_urlsafe(32)
     invitation = StaffInvitation(
@@ -172,7 +176,14 @@ def create_staff_invitation(
         delivery_status="sending",
     )
     db.add(invitation)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An active invitation for this email was created concurrently. Refresh the invitation list before retrying.",
+        ) from exc
     _audit(
         db,
         request=request,
