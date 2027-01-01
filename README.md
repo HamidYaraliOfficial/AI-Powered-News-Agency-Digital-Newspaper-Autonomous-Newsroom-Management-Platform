@@ -191,6 +191,8 @@ A newly created profile is private. Only an active account with a journalist rol
 - Binary upload, malware scanning, content hashing and production object-storage integration remain operational follow-ups.
 
 
+
+Binary upload accepts JPEG/PNG/WebP/MP4/MP3/WAV/PDF through private quarantine, signature validation and fail-closed ClamAV scanning. Images are re-encoded without EXIF; PDFs are downloaded as attachments only after independent rights clearance and publication. See `docs/MEDIA_RIGHTS.md` for supported formats and deployment limitations.
 ## Autonomous AI Emergency Kill Switch
 
 - `POST /api/ai/admin/emergency-stop` latches the global stop, cancels queued tasks and marks running tasks for cooperative stop.
