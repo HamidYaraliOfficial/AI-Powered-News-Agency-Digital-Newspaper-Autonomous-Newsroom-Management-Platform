@@ -198,6 +198,30 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+notification-digest-worker:
+    build: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-development-secret-change-this-before-production-1234}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-newsroom}:${POSTGRES_PASSWORD:-local-development-only}@db:5432/${POSTGRES_DB:-newsroom}
+      JWT_ISSUER: newsroom-api
+      JWT_AUDIENCE: newsroom-client
+      NOTIFICATION_DIGEST_WORKER_POLL_SECONDS: ${NOTIFICATION_DIGEST_WORKER_POLL_SECONDS:-60}
+      NOTIFICATION_DIGEST_HOUR_UTC: ${NOTIFICATION_DIGEST_HOUR_UTC:-8}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      REDIS_URL: redis://redis:6379/0
+    command: ["python", "-m", "app.notification_digest_worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 
 
 volumes:
