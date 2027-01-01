@@ -74,6 +74,18 @@ def test_staff_conversations_are_member_scoped_and_create_private_notifications(
         assert created.json()["thread_type"] == "direct"
         assert created.json()["member_count"] == 2
 
+        members = client.get(
+            f"/api/staff-messages/threads/{thread_id}/members",
+            headers=sender,
+        )
+        assert members.status_code == 200, members.text
+        assert [item["id"] for item in members.json()] == [recipient_id]
+        hidden_members = client.get(
+            f"/api/staff-messages/threads/{thread_id}/members",
+            headers=outsider,
+        )
+        assert hidden_members.status_code == 404
+
         sent = client.post(
             f"/api/staff-messages/threads/{thread_id}/messages",
             headers=sender,
