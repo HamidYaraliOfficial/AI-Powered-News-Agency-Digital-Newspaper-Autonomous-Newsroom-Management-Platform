@@ -136,12 +136,18 @@ def _digest_body(
     *,
     recipient_email: str,
     period_key: str,
+    total_unread_count: int,
     notifications: list[UserNotification],
 ) -> str:
     lines = [
         "Your daily newsroom notification digest",
         "Date (UTC): " + period_key,
-        "Unread notifications: " + str(len(notifications)),
+        "Unread notifications: " + str(total_unread_count),
+        (
+            "Showing the " + str(len(notifications)) + " most recent items."
+            if total_unread_count > len(notifications)
+            else ""
+        ),
         "",
     ]
     for index, item in enumerate(notifications, start=1):
@@ -222,6 +228,41 @@ def deliver_one_due(
         if _expire_one_lease(db, current):
             return True
 
+        # Cancel work that is no longer eligible before attempting a claim.
+        # This covers users who opt out or become inactive after enqueue.
+        ineligible = db.scalar(
+            select(NotificationDigestDelivery)
+            .outerjoin(User, User.id == NotificationDigestDelivery.user_id)
+            .outerjoin(
+                NotificationPreference,
+                NotificationPreference.user_id == NotificationDigestDelivery.user_id,
+            )
+            .where(
+                or_(due_pending, due_retry),
+                or_(
+                    User.id.is_(None),
+                    User.is_active.is_(False),
+                    User.email_verified.is_(False),
+                    NotificationPreference.user_id.is_(None),
+                    NotificationPreference.daily_digest_notifications.is_(False),
+                ),
+            )
+            .order_by(
+                NotificationDigestDelivery.created_at.asc(),
+                NotificationDigestDelivery.id.asc(),
+            )
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        if ineligible is not None:
+            ineligible.status = "cancelled"
+            ineligible.lease_until = None
+            ineligible.next_attempt_at = None
+            ineligible.last_error_code = "recipient_opted_out_or_ineligible"
+            ineligible.updated_at = current
+            db.commit()
+            return True
+
         delivery = db.scalar(
             select(NotificationDigestDelivery)
             .join(User, User.id == NotificationDigestDelivery.user_id)
@@ -262,15 +303,18 @@ def deliver_one_due(
         if delivery is None:
             return True
         recipient = db.get(User, delivery.user_id)
+        preference = db.get(NotificationPreference, delivery.user_id)
         period_start, period_end = _period_bounds(delivery.period_key)
 
         if (
             recipient is None
             or not recipient.is_active
             or not recipient.email_verified
+            or preference is None
+            or not preference.daily_digest_notifications
         ):
-            outcome = "terminal"
-            error_code = "recipient_not_eligible"
+            outcome = "cancelled"
+            error_code = "recipient_opted_out_or_ineligible"
         else:
             notifications = db.scalars(
                 select(UserNotification)
@@ -302,6 +346,7 @@ def deliver_one_due(
                 body = _digest_body(
                     recipient_email=recipient.email,
                     period_key=delivery.period_key,
+                    total_unread_count=delivery.notification_count,
                     notifications=notifications,
                 )
                 send_email(
@@ -331,6 +376,10 @@ def deliver_one_due(
         elif outcome == "unknown":
             delivery.status = "delivery_unknown"
             delivery.last_error_code = error_code or "smtp_delivery_outcome_unknown"
+            delivery.next_attempt_at = None
+        elif outcome == "cancelled":
+            delivery.status = "cancelled"
+            delivery.last_error_code = error_code or "recipient_opted_out_or_ineligible"
             delivery.next_attempt_at = None
         elif outcome == "terminal":
             delivery.status = "failed"
