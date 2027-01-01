@@ -1566,6 +1566,7 @@ class NotificationPreferencesResponse(BaseModel):
     feedback_notifications: bool
     message_notifications: bool
     breaking_news_notifications: bool
+    comment_notifications: bool
     updated_at: datetime
 
 
@@ -1574,6 +1575,7 @@ class NotificationPreferencesUpdateRequest(BaseModel):
     feedback_notifications: bool | None = None
     message_notifications: bool | None = None
     breaking_news_notifications: bool | None = None
+    comment_notifications: bool | None = None
 
 
 class NewsletterCampaignCreateRequest(BaseModel):
