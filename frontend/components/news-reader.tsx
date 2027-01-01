@@ -50,6 +50,7 @@ export async function NewsReader({ slug }: { slug: string }) {
     "@type": "NewsArticle",
     headline: article.title,
     description: article.summary,
+    keywords: article.tags?.map((tag) => tag.name),
     datePublished: article.published_at,
     dateModified: article.public_notice_at ?? article.published_at,
     author: article.reporter
