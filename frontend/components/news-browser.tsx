@@ -375,7 +375,11 @@ export function NewsBrowser({ mode, initialCategorySlug, initialTagSlug }: { mod
                       </a>
                       {item.tags.length > 0 && (
                         <div className="browser-news-tags">
-                          {item.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}
+                          {item.tags.map((tag) => (
+                            <a key={tag.id} href={"/tag/" + encodeURIComponent(tag.slug)}>
+                              #{tag.name}
+                            </a>
+                          ))}
                         </div>
                       )}
                       <div className="browser-news-meta">
