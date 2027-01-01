@@ -335,6 +335,9 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
     now = utc_now()
     locked_until = _as_utc(user.login_locked_until) if user is not None else None
     if user is not None and user.is_active and locked_until is not None and locked_until > now:
+        # Keep locked-account response timing close to unknown-account timing;
+        # do not verify against the real password hash while a lock is active.
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
         add_audit_event(
             db,
             action="auth.login_blocked_lockout",
