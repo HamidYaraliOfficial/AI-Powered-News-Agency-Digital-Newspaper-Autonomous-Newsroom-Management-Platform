@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { publicMediaUrl } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
+import { NewsComments } from "@/components/news-comments";
 import { getServerPublicNotice, getServerPublishedArticle, getSiteUrl } from "@/lib/public-server";
 
 export async function NewsReader({ slug }: { slug: string }) {
@@ -134,6 +135,7 @@ export async function NewsReader({ slug }: { slug: string }) {
           </section>
         )}
       </article>
+      <NewsComments slug={article.slug} />
       <footer className="news-reader-footer">
         <span>دیدبان · روزنامهٔ دیجیتال</span>
         <a href="/">بازگشت به صفحهٔ اصلی</a>
