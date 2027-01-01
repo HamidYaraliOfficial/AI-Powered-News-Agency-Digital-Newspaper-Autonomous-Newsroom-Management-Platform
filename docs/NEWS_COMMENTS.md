@@ -20,6 +20,7 @@ The current implementation is deliberately conservative:
 Migrations:
 - `0041_news_comments`: comments, unique per-user reports, single appeal per user/comment, append-oriented comment events and RBAC permission grants.
 - `0042_news_comment_user_blocks`: auditable comment-only user posting suspensions.
+- `0043_comment_moderation_notifications`: private moderation notification type and per-user comment notification preference.
 
 | Table | Responsibility |
 |---|---|
@@ -95,6 +96,27 @@ A user can have only one active comment-only suspension at a time. The backend l
 
 The moderator desk displays the selected queue, open reports and pending appeals. It can open a reported comment directly even if that comment has not reached the automatic report threshold or remains in another moderation status. It also exposes a comment-only suspension control and its lift history.
 
+## Private moderation notifications
+
+Migration `0043_comment_notifs` adds:
+- `user_notifications.notification_type = comment_moderation_update`.
+- `notification_preferences.comment_notifications`, defaulting to enabled and independent of assignment, feedback, staff-message and breaking-news preferences.
+
+The system creates an in-app notification for the comment author when:
+- A comment reaches the unique-user report threshold and is temporarily hidden for review.
+- A moderator changes the comment state (approved, rejected, hidden or spam).
+- An appeal is accepted or rejected.
+- A moderator creates or lifts a comment-only posting suspension.
+
+Notifications are added in the same database transaction as the moderation change. The existing notification service checks the recipient's `comment_notifications` preference before inserting. A disabled preference produces no new comment-moderation notification; it does not affect other notification types.
+
+Each notification is recipient-scoped by the existing inbox API and links to `/account/comments`. The notification payload does not include raw report details or moderation internals beyond the decision message intended for the author. Moderators cannot decide on their own comments or review their own appeals; the author is also never notified of their own action.
+
+Frontend:
+- `frontend/components/notification-preferences.tsx` includes the independent comment-notification toggle.
+- `frontend/components/notifications-inbox.tsx` gives comment notifications a specific action label.
+- `frontend/lib/api.ts` models the new preference and notification type.
+
 ## Verification
 
 Automated tests: `backend/tests/test_comments.py`.
@@ -117,5 +139,5 @@ CI runs backend integration tests, SQLite and PostgreSQL migration upgrade/downg
 - Independent moderation-policy review and abuse testing are not complete.
 - The report threshold is a temporary visibility safeguard, not a truth/abuse classifier; brigading resistance, account reputation and appeals SLAs need product-policy decisions.
 - The current system does not implement a global account ban, IP ban, automated spam classifier or automatic AI moderation.
-- User notification delivery for moderation decisions and appeal outcomes is not yet implemented.
+- Private in-app notifications for moderation decisions, report-threshold hiding, appeal outcomes and comment-only suspension/lift are implemented with a separate user preference and recipient isolation. Email/push delivery, browser acceptance and notification-retention policy remain open.
 - The recommendation-only AI triage workflow is implemented; browser acceptance, provider data-processing review and prompt-injection red-team tests remain release gates.
