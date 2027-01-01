@@ -6,10 +6,14 @@ import {
   NewsCommentAdmin,
   NewsCommentAppeal,
   NewsCommentReportAdmin,
+  NewsCommentUserBlockDto,
   getManagedNewsComment,
   getManagedNewsComments,
   getNewsCommentAppeals,
   getNewsCommentReports,
+  getNewsCommentUserBlocks,
+  blockUserFromCommenting,
+  liftNewsCommentUserBlock,
   moderateNewsComment,
   refreshAccessToken,
   reviewNewsCommentAppeal,
@@ -47,6 +51,10 @@ export function CommentModerationManager() {
   const [appeals, setAppeals] = useState<NewsCommentAppeal[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<NewsCommentAdmin | null>(null);
+  const [userBlocks, setUserBlocks] = useState<NewsCommentUserBlockDto[]>([]);
+  const [blockReason, setBlockReason] = useState("");
+  const [blockExpiry, setBlockExpiry] = useState("");
+  const [liftReason, setLiftReason] = useState("");
   const [decision, setDecision] = useState<Decision>("approved");
   const [reason, setReason] = useState("");
   const [appealNote, setAppealNote] = useState("");
@@ -59,6 +67,22 @@ export function CommentModerationManager() {
     () => selectedDetail ?? comments.find((item) => item.id === selectedId) ?? null,
     [comments, selectedId, selectedDetail],
   );
+
+  useEffect(() => {
+    let active = true;
+    if (!selected?.author_user_id) {
+      setUserBlocks([]);
+      return () => { active = false; };
+    }
+    getNewsCommentUserBlocks(selected.author_user_id)
+      .then((result) => {
+        if (active) setUserBlocks(result.items);
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof ApiError ? reason.message : "دریافت تاریخچهٔ تعلیق‌ها انجام نشد.");
+      });
+    return () => { active = false; };
+  }, [selected?.author_user_id]);
 
   async function load() {
     await refreshAccessToken();
@@ -125,6 +149,55 @@ export function CommentModerationManager() {
       setSelectedDetail(null);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "ثبت تصمیم نظارتی انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function suspendSelectedAuthor() {
+    if (!selected?.author_user_id) return;
+    if (blockReason.trim().length < 10) {
+      setError("برای تعلیق ارسال دیدگاه، دلیل مستند حداقل ۱۰ نویسه‌ای لازم است.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await blockUserFromCommenting(
+        selected.author_user_id,
+        blockReason.trim(),
+        blockExpiry ? new Date(blockExpiry).toISOString() : null,
+      );
+      const result = await getNewsCommentUserBlocks(selected.author_user_id);
+      setUserBlocks(result.items);
+      setBlockReason("");
+      setBlockExpiry("");
+      setNotice("ارسال دیدگاه برای این حساب تعلیق شد؛ دسترسی خواندن خبر و سایر قابلیت‌های حساب تغییر نکرد.");
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "تعلیق ارسال دیدگاه انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function liftUserBlock(blockId: string) {
+    if (!selected?.author_user_id) return;
+    if (liftReason.trim().length < 10) {
+      setError("برای رفع تعلیق، دلیل مستند حداقل ۱۰ نویسه‌ای لازم است.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await liftNewsCommentUserBlock(blockId, liftReason.trim());
+      const result = await getNewsCommentUserBlocks(selected.author_user_id);
+      setUserBlocks(result.items);
+      setLiftReason("");
+      setNotice("تعلیق ارسال دیدگاه رفع شد و سابقهٔ آن حفظ شد.");
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "رفع تعلیق انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -220,6 +293,54 @@ export function CommentModerationManager() {
             <p>{selected.content}</p>
             {selected.moderation_reason && <small>دلیل قبلی: {selected.moderation_reason}</small>}
           </div>
+          {selected.author_user_id && (
+            <section className="comment-user-block-panel">
+              <div>
+                <span className="eyebrow">Scoped account restriction</span>
+                <h3>مدیریت محدودیت ارسال دیدگاه</h3>
+                <p>این محدودیت فقط ثبت دیدگاه را متوقف می‌کند و حساب خواننده یا دسترسی او به روزنامه را غیرفعال نمی‌کند.</p>
+              </div>
+              <form className="comment-user-block-form" onSubmit={(event) => {
+                event.preventDefault();
+                void suspendSelectedAuthor();
+              }}>
+                <label>دلیل تعلیق
+                  <textarea rows={2} maxLength={1200} value={blockReason} onChange={(event) => setBlockReason(event.target.value)} />
+                </label>
+                <label>زمان پایان (اختیاری؛ خالی = تعلیق بدون انقضای خودکار)
+                  <input type="datetime-local" value={blockExpiry} onChange={(event) => setBlockExpiry(event.target.value)} />
+                </label>
+                <button type="submit" disabled={busy || blockReason.trim().length < 10}>تعلیق ارسال دیدگاه</button>
+              </form>
+              <div className="comment-user-block-history">
+                <strong>تاریخچهٔ تعلیق‌ها</strong>
+                {userBlocks.length === 0 ? (
+                  <small>برای این کاربر سابقهٔ تعلیق وجود ندارد.</small>
+                ) : userBlocks.map((block) => {
+                  const expired = block.expires_at !== null && new Date(block.expires_at).getTime() <= Date.now();
+                  const active = block.lifted_at === null && !expired;
+                  return (
+                    <article key={block.id}>
+                      <div>
+                        <span className={"comment-moderation-status " + (active ? "status-rejected" : "status-approved")}>
+                          {active ? "فعال" : block.lifted_at ? "رفع‌شده" : "منقضی"}
+                        </span>
+                        <small>{block.reason}</small>
+                        <small>شروع: {formatDate(block.created_at)} · پایان: {block.expires_at ? formatDate(block.expires_at) : "بدون انقضا"}</small>
+                        {block.lifted_at && block.lift_reason && <small>دلیل رفع: {block.lift_reason}</small>}
+                      </div>
+                      {active && (
+                        <div className="comment-user-block-lift">
+                          <input aria-label="دلیل رفع تعلیق" placeholder="دلیل رفع تعلیق" value={liftReason} onChange={(event) => setLiftReason(event.target.value)} />
+                          <button type="button" disabled={busy || liftReason.trim().length < 10} onClick={() => void liftUserBlock(block.id)}>رفع تعلیق</button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <div className="comment-moderation-decision">
             <label>اقدام
               <select value={decision} onChange={(event) => setDecision(event.target.value as Decision)}>
