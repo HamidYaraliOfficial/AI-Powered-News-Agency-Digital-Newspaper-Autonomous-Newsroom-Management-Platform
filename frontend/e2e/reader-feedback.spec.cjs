@@ -207,7 +207,7 @@ test("authorized editor assigns a feedback case and resolves it with public/inte
       await route.fulfill({ status: 200, json: { items: [current], total: 1, limit: 100, offset: 0 } });
       return;
     }
-    if (url.pathname === "/api/reader-feedback/staff?query=" && method === "GET") {
+    if (url.pathname === "/api/reader-feedback/staff" && method === "GET") {
       await route.fulfill({
         status: 200,
         json: [{
