@@ -1824,6 +1824,7 @@ export type NotificationPreferences = {
   message_notifications: boolean;
   breaking_news_notifications: boolean;
   comment_notifications: boolean;
+  daily_digest_notifications: boolean;
   updated_at: string;
 };
 
