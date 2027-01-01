@@ -403,7 +403,7 @@ def test_moderator_can_suspend_only_comment_posting_and_lift_the_block():
         suspension_notice = client.get("/api/notifications", headers=headers(reader_token))
         assert suspension_notice.status_code == 200
         assert len(suspension_notice.json()["items"]) == 1
-        assert "تعلیق" in suspension_notice.json()["items"][0]["title"]
+        assert "محدودیت" in suspension_notice.json()["items"][0]["title"]
 
         blocked_comment = client.post(
             "/api/news/comment-suspension-story/comments",
