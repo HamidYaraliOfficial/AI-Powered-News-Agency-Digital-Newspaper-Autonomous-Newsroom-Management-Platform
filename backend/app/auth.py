@@ -308,6 +308,12 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         normalized_email.encode("utf-8"),
         sha256,
     ).hexdigest()
+    client_host = request.client.host if request.client else "unknown"
+    client_fingerprint = hmac_new(
+        settings.jwt_secret_key.encode("utf-8"),
+        client_host.encode("utf-8"),
+        sha256,
+    ).hexdigest()
     enforce_rate_limit(
         request,
         "auth:login:identity:" + identity_fingerprint,
@@ -334,6 +340,7 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
             metadata={
                 "reason": "account_temporarily_locked",
                 "account_fingerprint": identity_fingerprint,
+                "client_fingerprint": client_fingerprint,
                 "remaining_seconds": max(1, int((locked_until - now).total_seconds())),
             },
             request_id=getattr(request.state, "request_id", None),
@@ -371,6 +378,7 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
             metadata={
                 "reason": "invalid_credentials",
                 "account_fingerprint": identity_fingerprint,
+                "client_fingerprint": client_fingerprint,
                 "failed_attempt_count": failed_attempts,
                 "lockout_minutes": lockout_minutes,
             },
