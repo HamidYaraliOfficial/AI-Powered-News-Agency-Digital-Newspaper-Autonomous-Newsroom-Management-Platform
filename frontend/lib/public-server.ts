@@ -3,6 +3,7 @@ import type {
   NewsCategoryItem,
   NewsTag,
   NewsSearchItem,
+  NewsPublicTimeline,
   NewsPublicItem,
   ReporterPublicListItem,
   ReporterPublicProfile,
@@ -40,6 +41,19 @@ export async function getServerRelatedNews(
     );
   } catch {
     return [];
+  }
+}
+
+
+export async function getServerPublicTimeline(
+  slug: string,
+): Promise<NewsPublicTimeline | null> {
+  try {
+    return await publicGet<NewsPublicTimeline>(
+      "/api/news/" + encodeURIComponent(slug) + "/timeline",
+    );
+  } catch {
+    return null;
   }
 }
 
