@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.auth import router as auth_router
+from app.staff_invitations import router as staff_invitations_router
 from app.assignments import router as assignments_router
 from app.audit import router as audit_router
 from app.ai_gateway import router as ai_gateway_router
@@ -47,6 +48,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(staff_invitations_router)
 app.include_router(audit_router)
 app.include_router(ai_gateway_router)
 app.include_router(ai_tasks_router)
