@@ -211,6 +211,16 @@ export function AuthForm() {
         )}
       </form>
       {message && <p className="auth-message" role="status">{message}</p>}
+      {needsVerification && (
+        <button
+          className="auth-secondary-action"
+          type="button"
+          onClick={resendVerificationEmail}
+          disabled={busy || !email.trim()}
+        >
+          {busy ? "در حال ارسال..." : "ارسال مجدد ایمیل تأیید"}
+        </button>
+      )}
       <p className="auth-footnote">
         نشست تمدید با کوکی HttpOnly انجام می‌شود و access token در حافظهٔ صفحه نگهداری می‌شود.
       </p>
