@@ -622,6 +622,47 @@ export async function getAuditEvents(limit = 50): Promise<AuditEvent[]> {
   return request<AuditEvent[]>("/api/audit/events?limit=" + encodeURIComponent(String(limit)));
 }
 
+
+export type AuthAbuseFingerprintMetric = {
+  fingerprint_prefix: string;
+  event_count: number;
+  failed_attempts: number;
+  lockout_events: number;
+  blocked_attempts: number;
+};
+
+export type AuthLockedAccountItem = {
+  user_id: string;
+  masked_email: string;
+  failed_attempts: number;
+  locked_until: string;
+  last_failed_at: string | null;
+};
+
+export type AuthSecurityDashboard = {
+  generated_at: string;
+  period_start: string;
+  period_hours: number;
+  failed_logins: number;
+  lockout_events: number;
+  blocked_attempts: number;
+  active_locked_accounts: number;
+  locked_accounts: AuthLockedAccountItem[];
+  top_account_fingerprints: AuthAbuseFingerprintMetric[];
+  top_client_fingerprints: AuthAbuseFingerprintMetric[];
+  sampled_event_count: number;
+  event_sample_truncated: boolean;
+};
+
+export async function getAuthSecurityDashboard(
+  periodHours = 24,
+): Promise<AuthSecurityDashboard> {
+  await refreshAccessToken();
+  return request<AuthSecurityDashboard>(
+    "/api/audit/auth-security?period_hours=" + encodeURIComponent(String(periodHours)),
+  );
+}
+
 export type AuthSession = {
   id: string;
   created_at: string;
