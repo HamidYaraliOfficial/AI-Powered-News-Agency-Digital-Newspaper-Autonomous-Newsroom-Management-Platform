@@ -2743,3 +2743,217 @@ export async function comparePerformanceSnapshots(
 
 
 
+
+
+export type NewsCommentPublicItem = {
+  id: string;
+  parent_id: string | null;
+  content: string;
+  author_label: string;
+  created_at: string;
+  updated_at: string;
+  edited_at: string | null;
+};
+
+export type NewsCommentPublicList = {
+  items: NewsCommentPublicItem[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type NewsCommentMine = {
+  id: string;
+  article_slug: string;
+  article_title: string;
+  parent_id: string | null;
+  content: string;
+  status: "pending" | "approved" | "rejected" | "hidden" | "reported" | "spam";
+  report_count: number;
+  moderation_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  edited_at: string | null;
+};
+
+export type NewsCommentAdmin = {
+  id: string;
+  article_slug: string;
+  article_title: string;
+  author_email: string | null;
+  parent_id: string | null;
+  content: string;
+  status: "pending" | "approved" | "rejected" | "hidden" | "reported" | "spam";
+  report_count: number;
+  moderation_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  moderated_at: string | null;
+};
+
+export type NewsCommentReportAdmin = {
+  id: string;
+  comment_id: string;
+  article_slug: string;
+  article_title: string;
+  reporter_email: string | null;
+  reason: "spam" | "abuse" | "threat" | "privacy" | "misinformation" | "other";
+  details: string | null;
+  status: "open" | "dismissed" | "actioned";
+  created_at: string;
+};
+
+export type NewsCommentAppeal = {
+  id: string;
+  comment_id: string;
+  article_slug: string;
+  article_title: string;
+  appellant_email: string | null;
+  reason: string;
+  status: "pending" | "accepted" | "rejected";
+  reviewer_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+export async function getPublicNewsComments(
+  slug: string,
+  page = 1,
+  pageSize = 20,
+): Promise<NewsCommentPublicList> {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return request<NewsCommentPublicList>(
+    "/api/news/" + encodeURIComponent(slug) + "/comments?" + params.toString(),
+  );
+}
+
+export async function createNewsComment(
+  slug: string,
+  content: string,
+  parentId?: string | null,
+): Promise<NewsCommentMine> {
+  return request<NewsCommentMine>(
+    "/api/news/" + encodeURIComponent(slug) + "/comments",
+    {
+      method: "POST",
+      body: JSON.stringify({ content, parent_id: parentId ?? null }),
+    },
+  );
+}
+
+export async function editNewsComment(
+  commentId: string,
+  content: string,
+): Promise<NewsCommentMine> {
+  return request<NewsCommentMine>(
+    "/api/comments/" + encodeURIComponent(commentId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ content }),
+    },
+  );
+}
+
+export async function reportNewsComment(
+  commentId: string,
+  reason: NewsCommentReportAdmin["reason"],
+  details?: string,
+): Promise<{ message: string; status: string }> {
+  return request<{ message: string; status: string }>(
+    "/api/comments/" + encodeURIComponent(commentId) + "/reports",
+    {
+      method: "POST",
+      body: JSON.stringify({ reason, details: details || null }),
+    },
+  );
+}
+
+export async function appealNewsComment(
+  commentId: string,
+  reason: string,
+): Promise<NewsCommentAppeal> {
+  return request<NewsCommentAppeal>(
+    "/api/comments/" + encodeURIComponent(commentId) + "/appeals",
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    },
+  );
+}
+
+export async function getMyNewsComments(
+  page = 1,
+  pageSize = 20,
+): Promise<{ items: NewsCommentMine[]; total: number; page: number; page_size: number }> {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  return request(
+    "/api/comments/mine?" + params.toString(),
+  );
+}
+
+export async function getManagedNewsComments(
+  statusFilter = "pending",
+  page = 1,
+  pageSize = 30,
+): Promise<{ items: NewsCommentAdmin[]; total: number; page: number; page_size: number }> {
+  const params = new URLSearchParams({
+    status: statusFilter,
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return request(
+    "/api/comments/manage?" + params.toString(),
+  );
+}
+
+export async function moderateNewsComment(
+  commentId: string,
+  status: "approved" | "rejected" | "hidden" | "spam",
+  reason?: string,
+): Promise<NewsCommentAdmin> {
+  return request<NewsCommentAdmin>(
+    "/api/comments/manage/" + encodeURIComponent(commentId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason: reason ?? null }),
+    },
+  );
+}
+
+export async function getNewsCommentReports(
+  statusFilter = "open",
+  page = 1,
+  pageSize = 30,
+): Promise<{ items: NewsCommentReportAdmin[]; total: number; page: number; page_size: number }> {
+  const params = new URLSearchParams({
+    status: statusFilter,
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return request("/api/comments/manage/reports?" + params.toString());
+}
+
+export async function getNewsCommentAppeals(
+  statusFilter = "pending",
+  limit = 50,
+): Promise<NewsCommentAppeal[]> {
+  const params = new URLSearchParams({ status: statusFilter, limit: String(limit) });
+  return request("/api/comments/manage/appeals?" + params.toString());
+}
+
+export async function reviewNewsCommentAppeal(
+  appealId: string,
+  status: "accepted" | "rejected",
+  reviewerNote: string,
+): Promise<NewsCommentAppeal> {
+  return request<NewsCommentAppeal>(
+    "/api/comments/manage/appeals/" + encodeURIComponent(appealId),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status, reviewer_note: reviewerNote }),
+    },
+  );
+}
