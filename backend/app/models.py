@@ -1016,6 +1016,41 @@ class NewsCommentEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class NewsCommentUserBlock(Base):
+    __tablename__ = "news_comment_user_blocks"
+    __table_args__ = (
+        CheckConstraint(
+            "lifted_at IS NULL OR lift_reason IS NOT NULL",
+            name="ck_news_comment_user_blocks_lift_reason",
+        ),
+        Index(
+            "ix_news_comment_user_blocks_user_created",
+            "user_id",
+            "created_at",
+        ),
+        Index(
+            "ix_news_comment_user_blocks_active_expiry",
+            "user_id",
+            "lifted_at",
+            "expires_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    blocked_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reason: Mapped[str] = mapped_column(String(1200), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lifted_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    lift_reason: Mapped[str | None] = mapped_column(String(1200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class NewsLifecycleEvent(Base):
     __tablename__ = "news_lifecycle_events"
     __table_args__ = (
