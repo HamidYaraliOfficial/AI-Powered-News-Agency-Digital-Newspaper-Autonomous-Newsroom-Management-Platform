@@ -89,3 +89,19 @@ def test_production_readiness_checks_redis_health(monkeypatch):
         monkeypatch.setattr(settings, "app_env", original_env)
         monkeypatch.setattr(settings, "redis_url", original_redis)
         engine.dispose()
+
+
+def test_notification_digest_worker_is_included_in_operational_heartbeats(monkeypatch):
+    client = FakeRedis()
+    monkeypatch.setattr("app.worker_status.get_redis_client", lambda: client)
+
+    assert set_worker_heartbeat("notification-digest-worker", "idle") is True
+    result = get_worker_heartbeats()
+    rows = {item["worker"]: item for item in result["workers"]}
+
+    assert "notification-digest-worker" in rows
+    assert rows["notification-digest-worker"]["status"] == "idle"
+    payload = json.loads(client.get("newsroom:worker:notification-digest-worker"))
+    assert payload["worker"] == "notification-digest-worker"
+    assert payload["state"] == "idle"
+    assert client.ttl == 90
