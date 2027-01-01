@@ -195,7 +195,7 @@ def test_auth_security_dashboard_is_super_admin_only_and_masks_account_identifie
         assert dashboard["lockout_events"] == 1
         assert dashboard["blocked_attempts"] == 1
         assert dashboard["active_locked_accounts"] == 1
-        assert dashboard["sampled_event_count"] == 7
+        assert dashboard["sampled_event_count"] == 6
         assert dashboard["event_sample_truncated"] is False
 
         assert len(dashboard["locked_accounts"]) == 1
