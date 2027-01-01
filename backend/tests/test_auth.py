@@ -1,11 +1,13 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import Base
+from app.models import AuditEvent, Base, User
 
 
 def build_client():
@@ -201,6 +203,111 @@ def test_initial_super_admin_creation_is_cli_only_and_hashes_password():
                     "first.admin@example.com",
                     "another-very-long-password",
                 )
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_progressive_account_lockout_persists_across_attempts_and_recovers(monkeypatch):
+    from app import auth
+    from app.config import settings
+
+    client, engine = build_client()
+    now = datetime.now(timezone.utc)
+    clock = {"value": now}
+    monkeypatch.setattr(auth, "utc_now", lambda: clock["value"])
+    monkeypatch.setattr(settings, "app_env", "test")
+    monkeypatch.setattr(settings, "require_email_verification", False)
+    monkeypatch.setattr(settings, "smtp_host", None)
+
+    email = "lockout-reader@example.com"
+    password = "a-long-lockout-test-password"
+    try:
+        registered = client.post(
+            "/api/auth/register",
+            json={"email": email, "password": password},
+        )
+        assert registered.status_code == 201, registered.text
+
+        for _ in range(5):
+            failed = client.post(
+                "/api/auth/login",
+                json={"email": email, "password": "incorrect-password"},
+            )
+            assert failed.status_code == 401
+            assert failed.json()["detail"] == "Invalid email or password"
+
+        with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+            user = db.scalar(select(User).where(User.email == email))
+            assert user is not None
+            assert user.login_failed_attempts == 5
+            first_lock = user.login_locked_until
+            assert first_lock is not None
+            if first_lock.tzinfo is None:
+                first_lock = first_lock.replace(tzinfo=timezone.utc)
+            assert first_lock == now + timedelta(minutes=5)
+
+            lock_events = db.scalars(
+                select(AuditEvent).where(AuditEvent.action == "auth.login_locked")
+            ).all()
+            assert len(lock_events) == 1
+            assert lock_events[0].metadata_json["failed_attempt_count"] == 5
+            assert lock_events[0].metadata_json["lockout_minutes"] == 5
+            assert email not in str(lock_events[0].metadata_json)
+
+        blocked_correct_password = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert blocked_correct_password.status_code == 401
+        assert blocked_correct_password.json()["detail"] == "Invalid email or password"
+
+        # Once the first lock expires, repeated failures advance to the next tier.
+        clock["value"] = now + timedelta(minutes=6)
+        for _ in range(5):
+            failed = client.post(
+                "/api/auth/login",
+                json={"email": email, "password": "incorrect-password"},
+            )
+            assert failed.status_code == 401
+
+        with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+            user = db.scalar(select(User).where(User.email == email))
+            assert user is not None
+            assert user.login_failed_attempts == 10
+            second_lock = user.login_locked_until
+            assert second_lock is not None
+            if second_lock.tzinfo is None:
+                second_lock = second_lock.replace(tzinfo=timezone.utc)
+            assert second_lock == now + timedelta(minutes=21)
+
+            lock_events = db.scalars(
+                select(AuditEvent).where(AuditEvent.action == "auth.login_locked")
+            ).all()
+            assert [event.metadata_json["lockout_minutes"] for event in lock_events] == [5, 15]
+
+        still_locked = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert still_locked.status_code == 401
+
+        clock["value"] = now + timedelta(minutes=22)
+        recovered = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert recovered.status_code == 200, recovered.text
+        assert recovered.json()["access_token"]
+
+        with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+            user = db.scalar(select(User).where(User.email == email))
+            assert user is not None
+            assert user.login_failed_attempts == 0
+            assert user.login_locked_until is None
+            assert user.login_last_failed_at is None
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
