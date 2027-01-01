@@ -704,6 +704,37 @@ export type NotificationDigestOperationsResponse = {
   }>;
 };
 
+export type NotificationDigestManualReviewResolution =
+  | "confirmed_sent"
+  | "confirmed_not_sent";
+
+export type NotificationDigestManualReviewResult = {
+  id: string;
+  period_key: string;
+  status: "sent" | "failed";
+  manual_resolution: NotificationDigestManualReviewResolution;
+  reviewed_at: string;
+  next_attempt_at: string | null;
+  sent_at: string | null;
+};
+
+export async function reviewNotificationDigestDelivery(
+  deliveryId: string,
+  resolution: NotificationDigestManualReviewResolution,
+  reason: string,
+): Promise<NotificationDigestManualReviewResult> {
+  await refreshAccessToken();
+  return request<NotificationDigestManualReviewResult>(
+    "/api/admin/operations/notification-digests/" +
+      encodeURIComponent(deliveryId) +
+      "/review",
+    {
+      method: "PATCH",
+      body: JSON.stringify({ resolution, reason }),
+    },
+  );
+}
+
 export async function getWorkerHeartbeats(): Promise<WorkerHeartbeatResponse> {
   await refreshAccessToken();
   return request<WorkerHeartbeatResponse>("/api/admin/operations/workers");
