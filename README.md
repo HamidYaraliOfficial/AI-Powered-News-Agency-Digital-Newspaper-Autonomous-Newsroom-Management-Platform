@@ -183,6 +183,18 @@ A newly created profile is private. Only an active account with a journalist rol
 - Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.
 
 
+## Reader comments, reports and appeals
+
+- Public reader comments: `GET/POST /api/news/{slug}/comments`; public results include only approved comments on currently published stories.
+- Reader self-service: `GET /api/comments/mine`, `PATCH /api/comments/{id}`, `POST /api/comments/{id}/appeals`; page: `/account/comments`.
+- Report a comment: `POST /api/comments/{id}/reports`; a unique-user threshold temporarily hides the comment for moderator review.
+- Moderator desk: `/admin/comments`; queue/detail, report and appeal APIs are under `/api/comments/manage`.
+- Comment-only account suspension: `POST /api/comments/manage/users/{user_id}/blocks`; lift with `POST /api/comments/manage/blocks/{block_id}/lift`. This does not disable the user's general account or reading access.
+- New comments and edited approved comments require human moderation. No AI agent is allowed to auto-approve, reject, hide or suspend a reader.
+- Permissions: `comments.create`, `comments.report`, `comments.appeal`, `comments.moderate`. Backend permissions are authoritative.
+- See [docs/NEWS_COMMENTS.md](docs/NEWS_COMMENTS.md) for states, data model, API contracts, rate limits and known limitations.
+
+
 ## Media rights and asset registry
 
 - Administration: `/admin/media-rights`.
