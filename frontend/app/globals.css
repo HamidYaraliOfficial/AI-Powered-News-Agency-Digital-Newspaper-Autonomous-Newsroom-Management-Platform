@@ -1538,3 +1538,119 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 640px) {
   .comment-ai-triage button { width: 100%; }
 }
+
+
+/* Staff invitation issue, ledger and acceptance flows */
+.staff-invitations-manager { display: grid; gap: 18px; }
+.staff-invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr) minmax(130px, .7fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.staff-invite-form label,
+.staff-invite-accept-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.staff-invite-form input,
+.staff-invite-form select,
+.staff-invite-accept-form input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.staff-invite-list { display: grid; gap: 11px; }
+.staff-invite-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.staff-invite-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.staff-invite-card-heading > div { display: grid; gap: 4px; }
+.staff-invite-card-heading strong { font: 500 15px var(--font-serif); }
+.staff-invite-card-heading small,
+.staff-invite-dates,
+.staff-invite-card p { color: var(--muted); font-size: 9px; line-height: 1.8; }
+.staff-invite-dates { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.staff-invite-delivery {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.staff-invite-delivery.status-sent { color: #246548; border-color: #9bc5aa; background: #f1f8f2; }
+.staff-invite-delivery.status-failed { color: #923d35; border-color: #d7aaa3; background: #fff5f3; }
+.staff-invite-delivery.status-unknown { color: #8a5a17; border-color: #d5bd90; background: #fff9eb; }
+.staff-invite-revoke { display: grid; gap: 8px; }
+.staff-invite-revoke > button,
+.staff-invite-revoke form button {
+  justify-self: start;
+  padding: 7px 12px;
+  border: 1px solid #b66b61;
+  background: #fff;
+  color: #923d35;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+}
+.staff-invite-revoke form { display: grid; gap: 8px; }
+.staff-invite-revoke label { display: grid; gap: 6px; font-size: 10px; }
+.staff-invite-revoke textarea {
+  width: min(100%, 560px);
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.staff-invite-revoke form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-invite-revoke form button[type="submit"] { background: #923d35; color: #fff; }
+.staff-invitation-page { min-height: 100vh; display: grid; place-items: center; padding: 28px 16px; }
+.staff-invitation-panel { width: min(100%, 520px); display: grid; gap: 14px; }
+.staff-invitation-panel h1 { margin: 0; font: 500 28px var(--font-serif); }
+.staff-invitation-panel > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.9; }
+.staff-invite-security-note {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #f7f8f8;
+  font-size: 10px;
+  line-height: 1.8;
+}
+.staff-invite-security-note span { color: var(--muted); }
+.staff-invite-accept-form { display: grid; gap: 9px; }
+.staff-invite-error { color: #923d35; }
+.staff-invite-login-link { display: block; text-align: center; text-decoration: none; }
+.staff-invite-success-detail {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #f6f8f6;
+  font-size: 12px;
+}
+.staff-invite-success-detail span { color: var(--muted); }
+@media (max-width: 760px) {
+  .staff-invite-form { grid-template-columns: 1fr; }
+  .staff-invite-form button { width: 100%; }
+  .staff-invite-dates { display: grid; gap: 4px; }
+  .staff-invite-card-heading { flex-direction: column; }
+}
