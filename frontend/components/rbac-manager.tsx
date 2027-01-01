@@ -153,7 +153,10 @@ export function RBACManager() {
   return (
     <main className="ai-control-shell">
       <header className="ai-control-header">
-        <a className="auth-back" href="/admin/ai">← بازگشت به AI Control Center</a>
+        <div className="admin-quick-links">
+          <a className="auth-back" href="/admin/ai">← بازگشت به AI Control Center</a>
+          <a className="newsroom-primary-link" href="/admin/security">پایش امنیت حساب‌ها</a>
+        </div>
         <span className="eyebrow">Role-Based Access Control</span>
         <h1>مدیریت نقش‌ها و مجوزها</h1>
         <p>انتساب چندنقشی، تعیین نقش اصلی و تاریخ انقضا. تغییرات نقش در audit ثبت می‌شوند.</p>
