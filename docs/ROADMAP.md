@@ -59,7 +59,8 @@ This is the live execution plan for the repository. The original, full Persian r
   - [x] Apply 5/15/60-minute escalating lock windows after each block of five failures; reset after successful login or a 30-minute quiet period.
   - [x] Preserve a generic authentication response and record HMAC account/client fingerprints without raw email, password or IP values.
   - [x] Add integration tests for lockout, escalation, blocked correct-password attempts, audit minimization and successful recovery.
-  - [ ] Add external alert routing, bot/challenge controls and production lockout-rate dashboards.
+  - [x] Add a super-admin authentication abuse dashboard at `/admin/security` with active lockouts, bounded time-window totals and top HMAC account/client prefixes; account identifiers and IP addresses are masked.
+  - [ ] Add external alert routing, bot/challenge controls, lockout-rate SLOs and incident-response automation.
 - [x] Add normalized role, permission, role-permission and user-role tables with migration backfill.
 - [x] Support multiple role assignments, primary-role compatibility, expiry and soft revocation.
 - [x] Add built-in role/permission catalog and database-backed role permission evaluation.
