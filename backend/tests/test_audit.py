@@ -126,3 +126,109 @@ def test_audit_filters_limit_and_does_not_expose_to_readers():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_auth_security_dashboard_is_super_admin_only_and_masks_account_identifiers():
+    client, engine, session_factory = setup_client()
+    try:
+        target_email = "target-account@example.com"
+        target_password = "a-long-target-account-password"
+        admin_email = "security-dashboard-admin@example.com"
+        admin_password = "a-long-security-dashboard-password"
+        reader_email = "security-dashboard-reader@example.com"
+        reader_password = "a-long-security-reader-password"
+
+        target_registered = client.post(
+            "/api/auth/register",
+            json={"email": target_email, "password": target_password},
+        )
+        admin_registered = client.post(
+            "/api/auth/register",
+            json={"email": admin_email, "password": admin_password},
+        )
+        reader_registered = client.post(
+            "/api/auth/register",
+            json={"email": reader_email, "password": reader_password},
+        )
+        assert target_registered.status_code == admin_registered.status_code == reader_registered.status_code == 201
+
+        for _ in range(5):
+            failed = client.post(
+                "/api/auth/login",
+                json={"email": target_email, "password": "wrong-target-password"},
+            )
+            assert failed.status_code == 401
+
+        blocked = client.post(
+            "/api/auth/login",
+            json={"email": target_email, "password": target_password},
+        )
+        assert blocked.status_code == 401
+
+        with session_factory() as db:
+            admin = db.scalar(select(User).where(User.email == admin_email))
+            assert admin is not None
+            admin.role = "super_admin"
+            db.commit()
+
+        admin_login = client.post(
+            "/api/auth/login",
+            json={"email": admin_email, "password": admin_password},
+        )
+        reader_login = client.post(
+            "/api/auth/login",
+            json={"email": reader_email, "password": reader_password},
+        )
+        assert admin_login.status_code == reader_login.status_code == 200
+        admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+        reader_headers = {"Authorization": f"Bearer {reader_login.json()['access_token']}"}
+
+        forbidden = client.get("/api/audit/auth-security", headers=reader_headers)
+        assert forbidden.status_code == 403
+
+        response = client.get("/api/audit/auth-security?period_hours=24", headers=admin_headers)
+        assert response.status_code == 200, response.text
+        dashboard = response.json()
+        assert dashboard["period_hours"] == 24
+        assert dashboard["failed_logins"] == 5
+        assert dashboard["lockout_events"] == 1
+        assert dashboard["blocked_attempts"] == 1
+        assert dashboard["active_locked_accounts"] == 1
+        assert dashboard["sampled_event_count"] == 7
+        assert dashboard["event_sample_truncated"] is False
+
+        assert len(dashboard["locked_accounts"]) == 1
+        locked = dashboard["locked_accounts"][0]
+        assert locked["masked_email"].startswith("t")
+        assert "@" in locked["masked_email"]
+        assert locked["masked_email"] != target_email
+        assert locked["failed_attempts"] == 5
+        assert locked["locked_until"]
+
+        assert len(dashboard["top_account_fingerprints"]) == 1
+        account_metric = dashboard["top_account_fingerprints"][0]
+        assert len(account_metric["fingerprint_prefix"]) == 16
+        assert account_metric["event_count"] == 6
+        assert account_metric["failed_attempts"] == 5
+        assert account_metric["lockout_events"] == 1
+        assert account_metric["blocked_attempts"] == 1
+
+        assert len(dashboard["top_client_fingerprints"]) == 1
+        client_metric = dashboard["top_client_fingerprints"][0]
+        assert len(client_metric["fingerprint_prefix"]) == 16
+        assert client_metric["event_count"] == 6
+
+        serialized = response.text
+        assert target_email not in serialized
+        assert admin_email not in serialized
+        assert reader_email not in serialized
+        assert "testclient" not in serialized
+        assert "127.0.0.1" not in serialized
+
+        invalid_window = client.get("/api/audit/auth-security?period_hours=0", headers=admin_headers)
+        assert invalid_window.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
