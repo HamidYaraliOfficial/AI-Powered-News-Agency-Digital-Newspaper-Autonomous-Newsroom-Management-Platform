@@ -14,11 +14,25 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - A signed-in reader can add a published story to the private reading list from its article page, open `/account/saved`, and remove that bookmark.
 - The newsletter page requires an explicit consent checkbox before the signup request is sent.
 - The newsletter confirmation and unsubscribe pages submit their one-time tokens only after the reader presses the respective confirmation action; the action controls disappear after success.
+- A super-admin can create a staff invitation with an allowlisted role and expiry, inspect its delivery state, and revoke the pending invitation with a reason.
+- The invitation-management browser test verifies that the raw invitation token is absent from the API response rendered in the admin panel.
+- A recipient can open `/staff-invite?token=...`, receives a client-side password-mismatch error before any API request, and then submits a matching password to accept the invitation and reach the normal login link.
+
 
 - An editor-in-chief can change the homepage theme, edit a section title/visibility and save the layout from `/admin/homepage`.
 - The homepage composer rejects an invalid section key without issuing a write request, and can add/persist a new custom section.
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
+
+## Staff invitation browser coverage
+
+`frontend/e2e/staff-invitations.spec.cjs` covers:
+- A super-admin opening `/admin/staff-invitations`, selecting an allowed newsroom role and expiry, creating an invitation and seeing the sent state.
+- Revocation of the pending invitation with an auditable reason.
+- Assurance that the raw one-time invitation token is not present in the admin response/page.
+- Public acceptance at `/staff-invite?token=...`, client-side password confirmation validation, successful acceptance request and explicit hand-off to `/login` rather than automatic session creation.
+
+The browser API is mocked. The backend integration suite separately verifies token digest storage, role allowlists, expiry, revocation, replay rejection, SMTP delivery certainty, database constraints and PostgreSQL concurrency. Actual email delivery and the end-to-end journey from the received SMTP link remain staging acceptance items.
 
 ## Reader identity, bookmarks and newsletter coverage
 
@@ -63,7 +77,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 
 ## Acceptance gaps still open
 
-- Live authenticated browser flows against a running API and PostgreSQL test database.
+- Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance.
 - Live-backend authenticated browser coverage for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
