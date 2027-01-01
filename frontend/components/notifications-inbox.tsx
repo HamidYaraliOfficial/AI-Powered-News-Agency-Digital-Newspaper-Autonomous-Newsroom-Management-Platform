@@ -152,7 +152,9 @@ export function NotificationsInbox() {
                         ? "مشاهدهٔ دیدگاه‌های من"
                         : item.resource_type === "news_comment_block"
                           ? "مشاهدهٔ وضعیت حساب دیدگاه"
-                          : "مشاهده"}
+                          : item.resource_type === "staff_message_thread"
+                            ? "بازکردن گفت‌وگوی تحریریه"
+                            : "مشاهده"}
                   </a>
                   {!item.is_read && (
                     <button type="button" disabled={busy} onClick={() => void markRead(item)}>
