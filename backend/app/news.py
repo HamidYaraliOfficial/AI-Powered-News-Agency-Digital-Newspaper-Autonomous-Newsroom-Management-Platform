@@ -27,6 +27,8 @@ from app.schemas import (
     NewsCategoryAdminResponse,
     NewsCategoryStaffCandidate,
     NewsPublicResponse,
+    NewsPublicTimelineEventResponse,
+    NewsPublicTimelineResponse,
     NewsSourceCreate,
     NewsSourceReviewRequest,
     NewsSourceLifecycleUpdate,
@@ -2406,6 +2408,79 @@ def get_public_article_notice(
         notice_at=notice_at,
         public_version_number=article.published_version_number,
     )
+
+
+@router.get(
+    "/{slug}/timeline",
+    response_model=NewsPublicTimelineResponse,
+)
+def get_public_news_timeline(
+    slug: str,
+    db: Session = Depends(get_db),
+) -> NewsPublicTimelineResponse:
+    """Expose only the publication lifecycle milestones intended for readers.
+
+    Internal notes, actor identities, reviewer decisions and details_json are
+    deliberately omitted from the public response.
+    """
+    article = db.scalar(
+        select(NewsArticle).where(NewsArticle.slug == slug)
+    )
+    if article is None:
+        raise HTTPException(status_code=404, detail="Public reporting timeline not found")
+
+    public_event_types = (
+        "published",
+        "correction_published",
+        "unpublished",
+        "retracted",
+    )
+    events = db.scalars(
+        select(NewsLifecycleEvent)
+        .where(
+            NewsLifecycleEvent.article_id == article.id,
+            NewsLifecycleEvent.event_type.in_(public_event_types),
+        )
+        .order_by(desc(NewsLifecycleEvent.created_at), desc(NewsLifecycleEvent.id))
+        .limit(50)
+    ).all()
+    if not events:
+        raise HTTPException(status_code=404, detail="Public reporting timeline not found")
+
+    events.reverse()
+    publication_count = 0
+    items: list[NewsPublicTimelineEventResponse] = []
+    public_copy = {
+        "correction_published": (
+            "انتشار اصلاحیه",
+            "نسخهٔ اصلاح‌شده پس از طی فرایند بررسی تحریریه در دسترس عموم قرار گرفت.",
+        ),
+        "unpublished": (
+            "خارج‌شدن از انتشار",
+            "این خبر از دسترس عمومی خارج شد.",
+        ),
+        "retracted": (
+            "ابطال خبر",
+            "تحریریه این خبر را به‌صورت رسمی پس گرفته است.",
+        ),
+    }
+    for event in events:
+        if event.event_type == "published":
+            publication_count += 1
+            label = "انتشار اولیه" if publication_count == 1 else "انتشار مجدد"
+            message = "این خبر پس از طی فرایند تحریریه برای عموم منتشر شد."
+        else:
+            label, message = public_copy[event.event_type]
+        items.append(
+            NewsPublicTimelineEventResponse(
+                event_type=event.event_type,
+                label=label,
+                message=message,
+                occurred_at=event.created_at,
+            )
+        )
+
+    return NewsPublicTimelineResponse(slug=article.slug, items=items)
 
 
 @router.get("/{slug}", response_model=NewsPublicResponse)
