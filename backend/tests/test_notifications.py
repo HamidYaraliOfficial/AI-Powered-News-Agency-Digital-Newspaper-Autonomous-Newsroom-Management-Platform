@@ -6,6 +6,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import get_db
 from app.main import app
 from app.models import Base, User, UserNotification
+from app.notification_service import add_user_notification
 
 
 def setup_client():
@@ -132,6 +133,84 @@ def test_mark_all_reads_only_current_users_unread_notifications():
             ).all()
             assert len(persisted) == 2
             assert all(item.read_at is not None for item in persisted)
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_comment_moderation_notifications_respect_independent_user_preference():
+    client, engine, factory = setup_client()
+    try:
+        owner, owner_id = create_user(client, factory, "comment-alert-owner@example.com")
+        actor, actor_id = create_user(client, factory, "comment-alert-moderator@example.com")
+
+        defaults = client.get("/api/notifications/preferences", headers=owner)
+        assert defaults.status_code == 200, defaults.text
+        assert defaults.json()["comment_notifications"] is True
+
+        disabled = client.put(
+            "/api/notifications/preferences",
+            headers=owner,
+            json={"comment_notifications": False},
+        )
+        assert disabled.status_code == 200, disabled.text
+        assert disabled.json()["comment_notifications"] is False
+        # The comment preference is independent of every other notification category.
+        assert disabled.json()["assignment_notifications"] is True
+
+        with factory() as db:
+            add_user_notification(
+                db,
+                recipient_user_id=owner_id,
+                actor_user_id=actor_id,
+                notification_type="comment_moderation_update",
+                title="Comment moderation update",
+                message="The comment was reviewed.",
+                resource_type="news_comment",
+                resource_id="00000000-0000-0000-0000-000000000101",
+                action_url="/account/comments",
+            )
+            db.commit()
+
+        muted_inbox = client.get("/api/notifications", headers=owner)
+        assert muted_inbox.status_code == 200
+        assert muted_inbox.json()["items"] == []
+
+        enabled = client.put(
+            "/api/notifications/preferences",
+            headers=owner,
+            json={"comment_notifications": True},
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["comment_notifications"] is True
+
+        with factory() as db:
+            add_user_notification(
+                db,
+                recipient_user_id=owner_id,
+                actor_user_id=actor_id,
+                notification_type="comment_moderation_update",
+                title="Comment moderation update",
+                message="The appeal was accepted and the comment returned to review.",
+                resource_type="news_comment",
+                resource_id="00000000-0000-0000-0000-000000000102",
+                action_url="/account/comments",
+            )
+            db.commit()
+
+        inbox = client.get("/api/notifications", headers=owner)
+        assert inbox.status_code == 200, inbox.text
+        assert len(inbox.json()["items"]) == 1
+        notification = inbox.json()["items"][0]
+        assert notification["notification_type"] == "comment_moderation_update"
+        assert notification["resource_type"] == "news_comment"
+        assert notification["action_url"] == "/account/comments"
+        assert notification["actor_email"] == "comment-alert-moderator@example.com"
+
+        other_inbox = client.get("/api/notifications", headers=actor)
+        assert other_inbox.status_code == 200
+        assert other_inbox.json()["items"] == []
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
