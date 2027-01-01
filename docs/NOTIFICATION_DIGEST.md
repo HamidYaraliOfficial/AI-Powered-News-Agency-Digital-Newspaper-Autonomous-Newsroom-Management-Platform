@@ -72,6 +72,9 @@ If SMTP is not configured, sends fail before submission and enter the bounded re
 
 ## Verification
 
+- Chromium browser tests cover the super-admin manual review UI and reader daily-digest opt-in/out with mocked API responses; see `docs/BROWSER_ACCEPTANCE.md`.
+
+
 Automated tests in `backend/tests/test_notification_digests.py` cover:
 - opt-in default off and independence from other notification categories;
 - previous-UTC-day filtering and bounded, idempotent delivery;
