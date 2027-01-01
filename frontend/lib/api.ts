@@ -1079,7 +1079,7 @@ export type AIAgentTaskDto = {
 
 export type AIAgentTaskCreatePayload = {
   agent_slug: string;
-  task_type: "draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo";
+  task_type: "draft" | "copy_edit" | "summarize" | "headline_suggestions" | "claim_extraction" | "seo" | "comment_moderation";
   content: string;
   instruction?: string | null;
 };
