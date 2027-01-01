@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getServerNewsCategories, getServerSitemapEntries, getSiteUrl } from "@/lib/public-server";
+import { getServerNewsCategories, getServerNewsTags, getServerSitemapEntries, getSiteUrl } from "@/lib/public-server";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getSiteUrl();
@@ -7,12 +7,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: base, changeFrequency: "hourly", priority: 1 },
     { url: base + "/search", changeFrequency: "daily", priority: 0.8 },
     { url: base + "/archive", changeFrequency: "daily", priority: 0.6 },
+    { url: base + "/tags", changeFrequency: "daily", priority: 0.6 },
   ];
 
   try {
-    const [articles, categories] = await Promise.all([
+    const [articles, categories, tags] = await Promise.all([
       getServerSitemapEntries(50000),
       getServerNewsCategories(),
+      getServerNewsTags(),
     ]);
     for (const article of articles) {
       routes.push({
@@ -27,6 +29,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: base + "/category/" + encodeURIComponent(category.slug),
         changeFrequency: "daily",
         priority: 0.6,
+      });
+    }
+    for (const tag of tags) {
+      routes.push({
+        url: base + "/tag/" + encodeURIComponent(tag.slug),
+        changeFrequency: "daily",
+        priority: 0.5,
       });
     }
   } catch {
