@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 66%**
+**پیشرفت کل پروژه: 67%**
 
-`[█████████████░░░░░░░] 212/319 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 213/320 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -197,6 +197,15 @@ A newly created profile is private. Only an active account with a journalist rol
 - A tracking code is shown only once and stored as a SHA-256 digest. The case title, description, optional contact email and internal notes use a dedicated Fernet key. Public tracking exposes only status, public messages and resolution. A separate `feedback.manage` permission gates the inbox.
 - Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.
 
+
+## Daily notification email digest
+
+- Opt-in only: `daily_digest_notifications` defaults to disabled and is managed at `/account/notifications`.
+- The worker sends a digest of unread in-app notifications from the previous UTC calendar day after `NOTIFICATION_DIGEST_HOUR_UTC` (default 08:00 UTC).
+- Worker service: `notification-digest-worker`; module: `python -m app.notification_digest_worker`.
+- Migration: `0046_notification_digest`; unique user/day delivery ledger, five-minute leases, bounded retries for confirmed pre-submission failures and `delivery_unknown` quarantine for ambiguous SMTP outcomes or expired leases.
+- Only active users with verified email and explicit opt-in are eligible. Opt-out is checked again immediately before SMTP.
+- See `docs/NOTIFICATION_DIGEST.md` for schedule, SMTP certainty, idempotency, ledger states and release acceptance.
 
 ## Internal newsroom messaging
 
