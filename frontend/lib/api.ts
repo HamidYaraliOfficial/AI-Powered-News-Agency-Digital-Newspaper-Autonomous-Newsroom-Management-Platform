@@ -2019,7 +2019,7 @@ export type UserNotification = {
   id: string;
   actor_user_id: string | null;
   actor_email: string | null;
-  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned" | "staff_message_received" | "breaking_news_created" | "breaking_news_updated" | "comment_moderation_update";
+  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned" | "staff_message_received" | "staff_message_mention" | "breaking_news_created" | "breaking_news_updated" | "comment_moderation_update";
   title: string;
   message: string;
   resource_type: string;
