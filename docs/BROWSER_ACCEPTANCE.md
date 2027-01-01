@@ -39,6 +39,17 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 
 The browser API is fixture-backed. Backend tests separately cover token digest storage, dedicated-key encryption, fail-closed behaviour, owner permission checks, state transitions, audit history and public/private response separation. This suite is not a live PostgreSQL browser test or a manual accessibility review.
 
+## Breaking-news desk browser coverage
+
+`frontend/e2e/breaking-news.spec.cjs` covers:
+- A newsroom editor searches only published stories and selects a published article for a breaking alert.
+- The editor chooses one of four priorities, sets a start/end window and enters an internal editorial note.
+- The desk creates the item, updates its priority, opens the event history (creation and update snapshots) and deactivates the public ticker item.
+- The public homepage renders the scheduled critical alert with the correct priority and article link.
+- The public ticker response does not contain internal notes, actor identities or event-history fields.
+
+The E2E uses deterministic API fixtures. Backend integration tests separately cover public-version eligibility, start/end expiry, priority ordering, authorization, in-app leadership notifications and preference suppression. External email/SMS/push delivery is not part of this implementation.
+
 ## Reporter profile browser coverage
 
 `frontend/e2e/reporter-profiles.spec.cjs` covers:
@@ -101,7 +112,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 
 ## Acceptance gaps still open
 
-- Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance and reporter-profile approval.
+- Live authenticated browser flows against a running API and PostgreSQL test database, including staff invitation issuance/acceptance, reporter-profile approval and breaking-news management.
 - Live-backend authenticated browser coverage against PostgreSQL for notification preferences, reader signup/bookmarks, newsletter confirmation/unsubscribe, reader feedback, reporter profiles, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
