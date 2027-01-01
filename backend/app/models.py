@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, Integer, JSON, Numeric, String, Table, Text, UniqueConstraint,
+    Index, Integer, JSON, Numeric, String, Table, Text, UniqueConstraint, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -159,6 +159,13 @@ class StaffInvitation(Base):
         ),
         Index("ix_staff_invitations_email_created", "email", "created_at"),
         Index("ix_staff_invitations_pending_expiry", "accepted_at", "revoked_at", "expires_at"),
+        Index(
+            "uq_staff_invites_one_open_per_email",
+            "email",
+            unique=True,
+            postgresql_where=text("accepted_at IS NULL AND revoked_at IS NULL"),
+            sqlite_where=text("accepted_at IS NULL AND revoked_at IS NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
