@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 67%**
 
-`[█████████████░░░░░░░] 213/320 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 214/321 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -197,6 +197,13 @@ A newly created profile is private. Only an active account with a journalist rol
 - A tracking code is shown only once and stored as a SHA-256 digest. The case title, description, optional contact email and internal notes use a dedicated Fernet key. Public tracking exposes only status, public messages and resolution. A separate `feedback.manage` permission gates the inbox.
 - Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.
 
+
+## Digest delivery operations
+
+- Super-admin workspace: `/admin/operations`; API: `GET /api/admin/operations/notification-digests`.
+- Ambiguous outcomes can be reviewed once through `PATCH /api/admin/operations/notification-digests/{delivery_id}/review`.
+- The operator must inspect provider-side evidence and choose either `confirmed_sent` (close without retry) or `confirmed_not_sent` (schedule one bounded retry if attempts remain).
+- The decision is recorded against the reviewer and in the append-oriented audit log. No bulk resend exists; see `docs/NOTIFICATION_DIGEST.md`.
 
 ## Daily notification email digest
 
