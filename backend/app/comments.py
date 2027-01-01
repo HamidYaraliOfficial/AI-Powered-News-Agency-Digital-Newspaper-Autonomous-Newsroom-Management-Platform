@@ -682,6 +682,21 @@ def list_comment_appeals(
     return [_appeal_response(db, appeal) for appeal in appeals]
 
 
+@router.get(
+    "/comments/manage/{comment_id}",
+    response_model=NewsCommentAdminResponse,
+)
+def get_managed_comment(
+    comment_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(MODERATE_PERMISSION)),
+) -> NewsCommentAdminResponse:
+    comment = db.get(NewsComment, comment_id)
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    return _admin_response(db, comment)
+
+
 @router.patch(
     "/comments/manage/appeals/{appeal_id}",
     response_model=NewsCommentAppealResponse,
