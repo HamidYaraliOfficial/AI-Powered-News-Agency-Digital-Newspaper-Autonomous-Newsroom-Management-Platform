@@ -28,6 +28,7 @@ export function CategoryNavigation() {
         </a>
       ))}
       <a className="account-link" href="/search">جست‌وجو</a>
+      <a className="account-link" href="/tags">برچسب‌ها</a>
       <a className="account-link" href="/archive">آرشیو</a>
       <a className="account-link" href="/rss.xml">RSS</a>
       <a className="account-link" href="/newsletter">خبرنامه</a>
