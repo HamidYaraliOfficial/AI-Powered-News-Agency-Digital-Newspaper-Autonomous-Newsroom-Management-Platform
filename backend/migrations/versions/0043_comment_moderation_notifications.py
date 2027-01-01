@@ -4,7 +4,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0043_comment_moderation_notifications"
+revision = "0043_comment_notifs"
 down_revision = "0042_news_comment_user_blocks"
 branch_labels = None
 depends_on = None
