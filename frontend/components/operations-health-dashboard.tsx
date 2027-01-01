@@ -7,6 +7,8 @@ import {
   WorkerHeartbeatResponse,
   getMyRoles,
   getNotificationDigestOperations,
+  reviewNotificationDigestDelivery,
+  type NotificationDigestManualReviewResolution,
   getWorkerHeartbeats,
   refreshAccessToken,
 } from "@/lib/api";
@@ -43,6 +45,9 @@ export function OperationsHealthDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   const digestStatusCards = useMemo(() => {
     if (!digests) return [];
@@ -101,6 +106,50 @@ export function OperationsHealthDashboard() {
   function refresh() {
     setRefreshing(true);
     setRefreshKey((current) => current + 1);
+  }
+
+  async function submitDigestReview(
+    deliveryId: string,
+    resolution: NotificationDigestManualReviewResolution,
+  ) {
+    const reason = (reviewNotes[deliveryId] ?? "").trim();
+    if (reason.length < 20) {
+      setReviewFeedback((current) => ({
+        ...current,
+        [deliveryId]: "دلیل بازبینی باید حداقل ۲۰ نویسه داشته باشد.",
+      }));
+      return;
+    }
+
+    setReviewingId(deliveryId);
+    setReviewFeedback((current) => ({ ...current, [deliveryId]: "" }));
+    try {
+      const result = await reviewNotificationDigestDelivery(
+        deliveryId,
+        resolution,
+        reason,
+      );
+      setReviewFeedback((current) => ({
+        ...current,
+        [deliveryId]:
+          result.status === "sent"
+            ? "تحویل با بررسی انسانی به‌عنوان ارسال‌شده ثبت شد."
+            : "ارسال‌نشدن تأیید شد؛ retry محدود در صف قرار گرفت.",
+      }));
+      setReviewNotes((current) => ({ ...current, [deliveryId]: "" }));
+      setRefreshing(true);
+      setRefreshKey((current) => current + 1);
+    } catch (reason) {
+      setReviewFeedback((current) => ({
+        ...current,
+        [deliveryId]:
+          reason instanceof ApiError
+            ? reason.message
+            : "ثبت تصمیم بازبینی انجام نشد.",
+      }));
+    } finally {
+      setReviewingId(null);
+    }
   }
 
   return (
@@ -205,12 +254,58 @@ export function OperationsHealthDashboard() {
                       <span>{number(item.notification_count)} اعلان · {number(item.attempt_count)} تلاش</span>
                       <small>کد خطا: {item.last_error_code ?? "ثبت نشده"}</small>
                     </div>
+                    <div className="operations-review-controls">
+                      <label htmlFor={"digest-review-" + item.id}>
+                        مستندات بررسی SMTP و دلیل تصمیم را ثبت کنید
+                      </label>
+                      <textarea
+                        id={"digest-review-" + item.id}
+                        value={reviewNotes[item.id] ?? ""}
+                        onChange={(event) => setReviewNotes((current) => ({
+                          ...current,
+                          [item.id]: event.target.value,
+                        }))}
+                        minLength={20}
+                        maxLength={1200}
+                        rows={3}
+                        placeholder="برای مثال: در پنل ارائه‌دهنده با Message-ID جست‌وجو شد و پذیرش/عدم پذیرش پیام تأیید شد..."
+                        disabled={reviewingId === item.id}
+                      />
+                      <div className="operations-review-actions">
+                        <button
+                          type="button"
+                          className="operations-review-confirm-sent"
+                          disabled={reviewingId !== null || (reviewNotes[item.id] ?? "").trim().length < 20}
+                          onClick={() => void submitDigestReview(item.id, "confirmed_sent")}
+                        >
+                          {reviewingId === item.id ? "در حال ثبت..." : "ارسال قبلی تأیید شد"}
+                        </button>
+                        <button
+                          type="button"
+                          className="operations-review-confirm-not-sent"
+                          disabled={reviewingId !== null || (reviewNotes[item.id] ?? "").trim().length < 20 || item.attempt_count >= 5}
+                          onClick={() => void submitDigestReview(item.id, "confirmed_not_sent")}
+                        >
+                          ارسال‌نشدن قطعی است؛ retry محدود
+                        </button>
+                      </div>
+                      {item.attempt_count >= 5 && (
+                        <small className="operations-review-warning">
+                          سقف تلاش‌ها تکمیل شده است؛ retry از این صفحه مجاز نیست.
+                        </small>
+                      )}
+                      {reviewFeedback[item.id] && (
+                        <p className="operations-review-feedback" role="status">
+                          {reviewFeedback[item.id]}
+                        </p>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>
             )}
             <p className="operations-footnote">
-              این داشبورد عمدی هیچ دکمهٔ resend ندارد. نتیجهٔ SMTP مبهم ممکن است پس از پذیرش ایمیل توسط سرور رخ داده باشد؛ ارسال مجدد کورکورانه می‌تواند ایمیل تکراری تولید کند.
+              بازبینی فقط با استناد به گزارش ارائه‌دهندهٔ ایمیل انجام شود. «ارسال قبلی تأیید شد» تحویل را نهایی می‌کند؛ «ارسال‌نشدن قطعی است» تنها در صورت اثبات عدم پذیرش پیام توسط SMTP، یک retry محدود و حسابرسی‌شده را فعال می‌کند. هیچ retry کورکورانه‌ای مجاز نیست.
             </p>
             <a className="account-security-link operations-runbook-link" href="https://github.com/HamidYaraliOfficial/AI-Powered-News-Agency-Digital-Newspaper-Autonomous-Newsroom-Management-Platform/blob/main/docs/NOTIFICATION_DIGEST.md">
               راهنمای چرخهٔ تحویل digest
