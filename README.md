@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 67%**
+**پیشرفت کل پروژه: 0%**
 
-`[█████████████░░░░░░░] 214/321 معیار پذیرش نقشهٔ راه`
+`[░░░░░░░░░░░░░░░░░░░░] 0/322 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -204,6 +204,7 @@ A newly created profile is private. Only an active account with a journalist rol
 - Ambiguous outcomes can be reviewed once through `PATCH /api/admin/operations/notification-digests/{delivery_id}/review`.
 - The operator must inspect provider-side evidence and choose either `confirmed_sent` (close without retry) or `confirmed_not_sent` (schedule one bounded retry if attempts remain).
 - The decision is recorded against the reviewer and in the append-oriented audit log. No bulk resend exists; see `docs/NOTIFICATION_DIGEST.md`.
+- Retention: terminal digest ledger rows are deleted after 180 days by default; pending, sending and delivery-unknown rows are protected, and audit history remains separate. Configure `NOTIFICATION_DIGEST_RETENTION_DAYS`.
 
 ## Daily notification email digest
 
