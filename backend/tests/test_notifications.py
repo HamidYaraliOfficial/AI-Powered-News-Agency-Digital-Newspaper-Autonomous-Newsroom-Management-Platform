@@ -177,6 +177,25 @@ def test_comment_moderation_notifications_respect_independent_user_preference():
         assert muted_inbox.status_code == 200
         assert muted_inbox.json()["items"] == []
 
+        # Disabling comment alerts must not suppress a different notification class.
+        with factory() as db:
+            add_user_notification(
+                db,
+                recipient_user_id=owner_id,
+                actor_user_id=actor_id,
+                notification_type="assignment_created",
+                title="Assignment created",
+                message="A newsroom assignment was created.",
+                resource_type="news_assignment",
+                resource_id="00000000-0000-0000-0000-000000000103",
+                action_url="/newsroom/assignments",
+            )
+            db.commit()
+        other_category_inbox = client.get("/api/notifications", headers=owner)
+        assert other_category_inbox.status_code == 200
+        assert len(other_category_inbox.json()["items"]) == 1
+        assert other_category_inbox.json()["items"][0]["notification_type"] == "assignment_created"
+
         enabled = client.put(
             "/api/notifications/preferences",
             headers=owner,
@@ -201,8 +220,12 @@ def test_comment_moderation_notifications_respect_independent_user_preference():
 
         inbox = client.get("/api/notifications", headers=owner)
         assert inbox.status_code == 200, inbox.text
-        assert len(inbox.json()["items"]) == 1
-        notification = inbox.json()["items"][0]
+        assert len(inbox.json()["items"]) == 2
+        notification = next(
+            item for item in inbox.json()["items"]
+            if item["notification_type"] == "comment_moderation_update"
+        )
+        assert any(item["notification_type"] == "assignment_created" for item in inbox.json()["items"])
         assert notification["notification_type"] == "comment_moderation_update"
         assert notification["resource_type"] == "news_comment"
         assert notification["action_url"] == "/account/comments"
