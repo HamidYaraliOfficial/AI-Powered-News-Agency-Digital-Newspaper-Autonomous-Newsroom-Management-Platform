@@ -11,7 +11,7 @@ import time
 from datetime import datetime, time as datetime_time, timedelta, timezone
 from typing import Callable
 
-from sqlalchemy import and_, or_, select, func
+from sqlalchemy import and_, delete, or_, select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -410,6 +410,55 @@ def deliver_one_due(
     return True
 
 
+def purge_expired_terminal_deliveries(
+    session_factory: Callable = SessionLocal,
+    *,
+    now: datetime | None = None,
+    retention_days: int | None = None,
+    batch_size: int = 500,
+) -> int:
+    """Delete old terminal ledger rows but preserve ambiguous/in-flight work.
+
+    Audit events are stored independently and are never deleted here.
+    """
+    current = _utc(now or utc_now())
+    days = retention_days if retention_days is not None else settings.notification_digest_retention_days
+    days = max(30, min(int(days), 3650))
+    cutoff = current - timedelta(days=days)
+
+    with session_factory() as db:
+        expired_ids = db.scalars(
+            select(NotificationDigestDelivery.id)
+            .where(
+                NotificationDigestDelivery.status.in_(("sent", "failed", "cancelled")),
+                NotificationDigestDelivery.updated_at < cutoff,
+                or_(
+                    NotificationDigestDelivery.next_attempt_at.is_(None),
+                    NotificationDigestDelivery.next_attempt_at <= current,
+                ),
+            )
+            .order_by(
+                NotificationDigestDelivery.updated_at.asc(),
+                NotificationDigestDelivery.id.asc(),
+            )
+            .limit(max(1, min(int(batch_size), 2000)))
+        ).all()
+        if not expired_ids:
+            return 0
+
+        result = db.execute(
+            delete(NotificationDigestDelivery).where(
+                NotificationDigestDelivery.id.in_(expired_ids)
+            )
+        )
+        deleted = int(result.rowcount or 0)
+        db.commit()
+
+    if deleted:
+        logger.info("purged %s terminal notification digest ledger rows", deleted)
+    return deleted
+
+
 def run_once(
     session_factory: Callable = SessionLocal,
     *,
@@ -417,6 +466,7 @@ def run_once(
     batch_size: int = 50,
 ) -> int:
     current = _utc(now or utc_now())
+    purge_expired_terminal_deliveries(session_factory, now=current)
     enqueue_daily_digests(session_factory, now=current)
     processed = 0
     for _ in range(max(1, min(batch_size, 200))):
