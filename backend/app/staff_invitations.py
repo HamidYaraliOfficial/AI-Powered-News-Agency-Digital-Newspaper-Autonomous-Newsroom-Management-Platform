@@ -165,6 +165,11 @@ def create_staff_invitation(
             metadata={"new_role_slug": role_slug},
         )
 
+    # Apply revocations before inserting the replacement so the conditional
+    # unique index observes the old invitation as closed within this transaction.
+    if previous_invitations:
+        db.flush()
+
     raw_token = secrets.token_urlsafe(32)
     invitation = StaffInvitation(
         email=normalized_email,
