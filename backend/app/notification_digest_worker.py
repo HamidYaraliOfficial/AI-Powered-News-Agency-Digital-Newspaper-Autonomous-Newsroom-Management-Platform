@@ -435,11 +435,14 @@ def main() -> None:
     set_worker_heartbeat("notification-digest-worker", "starting")
     while True:
         try:
-            run_once()
-            set_worker_heartbeat("notification-digest-worker", "running")
+            processed = run_once()
+            set_worker_heartbeat(
+                "notification-digest-worker",
+                "busy" if processed else "idle",
+            )
         except Exception:
             logger.exception("notification digest worker iteration failed")
-            set_worker_heartbeat("notification-digest-worker", "degraded")
+            set_worker_heartbeat("notification-digest-worker", "error")
         time.sleep(settings.notification_digest_worker_poll_seconds)
 
 
