@@ -148,7 +148,7 @@ Never use the development values in `.env.example` for Production. Do not put se
 The current authentication foundation is substantial, but the following items remain open in the implementation ledger:
 
 - formal staff invitation and identity-lifecycle workflows;
-- external alert routing, bot/challenge controls, production lockout-rate dashboards and incident-response thresholds;
+- external alert routing, bot/challenge controls, lockout-rate SLOs and incident-response thresholds;
 - complete fine-grained permission migration and object/section-level access tests for every domain endpoint;
 - complete security-sensitive audit coverage;
 - managed secret storage, encryption/signing key rotation and recovery procedures;
