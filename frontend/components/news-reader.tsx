@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { publicMediaUrl, type NewsPublicTimeline } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
+import { NewsMediaGallery } from "@/components/news-media-gallery";
 import { NewsComments } from "@/components/news-comments";
 import { getServerPublicNotice, getServerPublicTimeline, getServerPublishedArticle, getServerRelatedNews, getSiteUrl } from "@/lib/public-server";
 
@@ -75,6 +76,17 @@ export async function NewsReader({ slug }: { slug: string }) {
   }
 
   const relatedStories = await getServerRelatedNews(slug, 6);
+  const visualMedia = article.media_assets.filter((media) =>
+    media.media_type === "image" ||
+    media.media_type === "illustration" ||
+    media.media_type === "infographic"
+  );
+  const playbackMedia = article.media_assets.filter((media) =>
+    media.media_type === "video" ||
+    media.media_type === "audio" ||
+    media.media_type === "document" ||
+    media.media_type === "other"
+  );
   const siteUrl = getSiteUrl();
   const canonicalUrl = siteUrl + "/news/" + encodeURIComponent(article.slug);
   const structuredData = {
@@ -154,18 +166,37 @@ export async function NewsReader({ slug }: { slug: string }) {
         <p className="news-reader-summary">{article.summary}</p>
         <SaveNewsButton slug={article.slug} />
         <div className="news-reader-body">{article.body}</div>
-        {article.media_assets?.length > 0 && (
-          <section className="news-reader-media" aria-label="رسانه‌های خبر">
-            {article.media_assets.map((media) => (
-              <figure key={media.id}>
-                {media.media_type === "image" || media.media_type === "illustration" || media.media_type === "infographic" ? (
-                  <img src={publicMediaUrl(media.media_url)} alt={media.alt_text ?? media.title} loading="lazy" />
-                ) : media.media_type === "video" ? (
-                  <video controls preload="metadata" src={publicMediaUrl(media.media_url)}>{media.title}</video>
+        {visualMedia.length > 0 && (
+          <NewsMediaGallery assets={visualMedia} />
+        )}
+        {playbackMedia.length > 0 && (
+          <section className="news-reader-media-playback" aria-label="ویدئو، صوت و اسناد خبر">
+            {playbackMedia.map((media) => (
+              <figure key={media.id} className="news-reader-media-item">
+                {media.media_type === "video" ? (
+                  <video
+                    controls
+                    preload="metadata"
+                    src={publicMediaUrl(media.media_url)}
+                    aria-label={"پخش ویدئو: " + media.title}
+                  >
+                    مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.{" "}
+                    <a href={publicMediaUrl(media.media_url)}>دریافت فایل ویدئو: {media.title}</a>
+                  </video>
                 ) : media.media_type === "audio" ? (
-                  <audio controls preload="metadata" src={publicMediaUrl(media.media_url)}>{media.title}</audio>
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={publicMediaUrl(media.media_url)}
+                    aria-label={"پخش صوت: " + media.title}
+                  >
+                    مرورگر شما از پخش صوت پشتیبانی نمی‌کند.{" "}
+                    <a href={publicMediaUrl(media.media_url)}>دریافت فایل صوتی: {media.title}</a>
+                  </audio>
                 ) : (
-                  <a href={publicMediaUrl(media.media_url)} rel="noopener noreferrer" target="_blank">{media.title}</a>
+                  <a href={publicMediaUrl(media.media_url)} rel="noopener noreferrer" target="_blank">
+                    {media.title}
+                  </a>
                 )}
                 {(media.caption || media.attribution) && (
                   <figcaption>
