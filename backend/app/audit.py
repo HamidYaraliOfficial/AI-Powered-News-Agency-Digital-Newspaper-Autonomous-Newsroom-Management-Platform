@@ -103,18 +103,18 @@ def get_auth_security_dashboard(
 
     for event in events:
         metadata = event.metadata_json or {}
-        if event.action == "auth.login_failed":
+        if event.action in {"auth.login_failed", "auth.login_locked"}:
             failed_logins += 1
-        elif event.action == "auth.login_locked":
+        if event.action == "auth.login_locked":
             lockout_events += 1
         elif event.action == "auth.login_blocked_lockout":
             blocked_attempts += 1
 
-        event_kind = {
-            "auth.login_failed": "failed_attempts",
-            "auth.login_locked": "lockout_events",
-            "auth.login_blocked_lockout": "blocked_attempts",
-        }.get(event.action)
+        event_kinds = {
+            "auth.login_failed": ("failed_attempts",),
+            "auth.login_locked": ("failed_attempts", "lockout_events"),
+            "auth.login_blocked_lockout": ("blocked_attempts",),
+        }.get(event.action, ())
         account_fingerprint = metadata.get("account_fingerprint")
         client_fingerprint = metadata.get("client_fingerprint")
         for fingerprint, collection in (
@@ -125,7 +125,7 @@ def get_auth_security_dashboard(
                 continue
             metric = collection[fingerprint]
             metric["event_count"] += 1
-            if event_kind:
+            for event_kind in event_kinds:
                 metric[event_kind] += 1
 
     def top_fingerprints(values: dict[str, dict[str, int]]) -> list[AuthAbuseFingerprintMetric]:
