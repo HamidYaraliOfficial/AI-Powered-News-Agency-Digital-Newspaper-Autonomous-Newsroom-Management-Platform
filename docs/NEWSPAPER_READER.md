@@ -69,6 +69,18 @@ The tag directory is built from `GET /api/news/tags`. The API joins tags to arti
 
 The directory does not currently expose hit counts or a popularity ranking; tags are listed alphabetically by the API.
 
+## Public reporting timeline
+
+`GET /api/news/{slug}/timeline` provides a reader-facing sequence of selected publication lifecycle milestones:
+- `published`: initial public release or a later republication.
+- `correction_published`: a reviewed correction version became the current public version.
+- `unpublished`: the story was removed from public access.
+- `retracted`: the newsroom formally withdrew the story.
+
+The API returns only a fixed public event label, a generic public message and the event timestamp. It intentionally does not serialize the event's internal `note`, `details_json`, actor IDs, reviewer identities or internal evidence. The endpoint is independent of the current article visibility so a withdrawn/retracted story can retain a public accountability timeline. It returns 404 when no public lifecycle events exist.
+
+The reader renders the timeline on both a published article page and a public correction/withdrawal/retraction notice page. The timeline is not a full editorial audit log and does not expose draft creation, review decisions, source evidence, legal notes or scheduled publishing details.
+
 ## Related published stories
 
 `GET /api/news/{slug}/related?limit=6` returns up to 12 related stories for a currently public article. The endpoint:
