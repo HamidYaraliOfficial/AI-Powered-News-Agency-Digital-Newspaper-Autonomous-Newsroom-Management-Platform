@@ -361,6 +361,130 @@ class NewsPublicResponse(BaseModel):
     public_notice_at: datetime | None = None
 
 
+CommentReportReason = Literal["spam", "abuse", "threat", "privacy", "misinformation", "other"]
+CommentModerationStatus = Literal["approved", "rejected", "hidden", "spam"]
+
+
+class NewsCommentCreateRequest(BaseModel):
+    content: str = Field(min_length=3, max_length=3000)
+    parent_id: str | None = Field(default=None, max_length=36)
+
+
+class NewsCommentEditRequest(BaseModel):
+    content: str = Field(min_length=3, max_length=3000)
+
+
+class NewsCommentReportRequest(BaseModel):
+    reason: CommentReportReason
+    details: str | None = Field(default=None, min_length=10, max_length=1000)
+
+
+class NewsCommentAppealCreateRequest(BaseModel):
+    reason: str = Field(min_length=20, max_length=1200)
+
+
+class NewsCommentPublicResponse(BaseModel):
+    id: str
+    parent_id: str | None
+    content: str
+    author_label: str
+    created_at: datetime
+    updated_at: datetime
+    edited_at: datetime | None
+
+
+class NewsCommentPublicListResponse(BaseModel):
+    items: list[NewsCommentPublicResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class NewsCommentMineResponse(BaseModel):
+    id: str
+    article_slug: str
+    article_title: str
+    parent_id: str | None
+    content: str
+    status: Literal["pending", "approved", "rejected", "hidden", "reported", "spam"]
+    report_count: int
+    moderation_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+    edited_at: datetime | None
+
+
+class NewsCommentMineListResponse(BaseModel):
+    items: list[NewsCommentMineResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class NewsCommentModerationRequest(BaseModel):
+    status: CommentModerationStatus
+    reason: str | None = Field(default=None, max_length=1200)
+
+
+class NewsCommentAdminResponse(BaseModel):
+    id: str
+    article_slug: str
+    article_title: str
+    author_email: EmailStr | None
+    parent_id: str | None
+    content: str
+    status: Literal["pending", "approved", "rejected", "hidden", "reported", "spam"]
+    report_count: int
+    moderation_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+    moderated_at: datetime | None
+
+
+class NewsCommentAdminListResponse(BaseModel):
+    items: list[NewsCommentAdminResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class NewsCommentAppealResponse(BaseModel):
+    id: str
+    comment_id: str
+    article_slug: str
+    article_title: str
+    appellant_email: EmailStr | None
+    reason: str
+    status: Literal["pending", "accepted", "rejected"]
+    reviewer_note: str | None
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class NewsCommentAppealModerationRequest(BaseModel):
+    status: Literal["accepted", "rejected"]
+    reviewer_note: str = Field(min_length=10, max_length=1200)
+
+
+class NewsCommentReportAdminResponse(BaseModel):
+    id: str
+    comment_id: str
+    article_slug: str
+    article_title: str
+    reporter_email: EmailStr | None
+    reason: CommentReportReason
+    details: str | None
+    status: Literal["open", "dismissed", "actioned"]
+    created_at: datetime
+
+
+class NewsCommentReportListResponse(BaseModel):
+    items: list[NewsCommentReportAdminResponse]
+    total: int
+    page: int
+    page_size: int
+
+
 class HomepageSectionInput(BaseModel):
     id: str | None = None
     section_key: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
