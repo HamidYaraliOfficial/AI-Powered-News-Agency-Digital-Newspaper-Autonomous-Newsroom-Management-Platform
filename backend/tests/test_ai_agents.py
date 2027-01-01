@@ -1509,3 +1509,38 @@ def test_agent_specific_model_is_pinned_and_per_agent_budgets_are_enforced(monke
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_comment_moderator_is_visible_only_to_human_moderators(monkeypatch):
+    client, engine, factory = setup_client()
+    monkeypatch.setattr(settings, "ai_task_encryption_key", TEST_FERNET_KEY)
+    try:
+        section_editor = create_user(
+            client, factory,
+            "comment-agent-editor@example.com", "a-very-long-comment-agent-editor-password", "section_editor"
+        )
+        reporter = create_user(
+            client, factory,
+            "comment-agent-reporter@example.com", "a-very-long-comment-agent-reporter-password", "reporter"
+        )
+
+        editor_agents = client.get("/api/ai/agents", headers=section_editor)
+        assert editor_agents.status_code == 200, editor_agents.text
+        comment_agent = next(
+            item for item in editor_agents.json()
+            if item["slug"] == "comment-moderator"
+        )
+        assert comment_agent["supported_tasks"] == ["comment_moderation"]
+        assert comment_agent["allowed_roles"] == [
+            "section_editor", "editor_in_chief", "super_admin"
+        ]
+        assert comment_agent["allowed_tools"] == []
+        assert "system_prompt" not in comment_agent
+
+        reporter_agents = client.get("/api/ai/agents", headers=reporter)
+        assert reporter_agents.status_code == 200, reporter_agents.text
+        assert all(item["slug"] != "comment-moderator" for item in reporter_agents.json())
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
