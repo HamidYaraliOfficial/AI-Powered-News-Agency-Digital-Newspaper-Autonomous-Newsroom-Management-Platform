@@ -406,6 +406,12 @@ def edit_own_comment(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(CREATE_PERMISSION)),
 ) -> NewsCommentMineResponse:
+    enforce_rate_limit(
+        request,
+        "comments:edit:" + user.id,
+        limit=10,
+        window_seconds=900,
+    )
     comment = db.scalar(
         select(NewsComment)
         .where(NewsComment.id == comment_id)
@@ -543,6 +549,12 @@ def appeal_comment_moderation(
     db: Session = Depends(get_db),
     user: User = Depends(require_permissions(APPEAL_PERMISSION)),
 ) -> NewsCommentAppealResponse:
+    enforce_rate_limit(
+        request,
+        "comments:appeal:" + user.id,
+        limit=5,
+        window_seconds=3600,
+    )
     comment = db.scalar(
         select(NewsComment)
         .where(NewsComment.id == comment_id)
