@@ -20,6 +20,16 @@ const reporter = {
     published_at: "2027-01-01T07:00:00Z",
   }],
 };
+const publicBreakingItem = {
+  id: "00000000-0000-4000-8000-000000000701",
+  slug: reporter.latest_articles[0].slug,
+  title: "هشدار عمومی دربارهٔ زیرساخت حیاتی",
+  summary: "خلاصهٔ عمومی هشدار برای نمایش در ticker.",
+  priority: "critical",
+  starts_at: "2027-01-01T07:00:00Z",
+  ends_at: "2099-01-01T07:00:00Z",
+  published_at: "2027-01-01T07:00:00Z",
+};
 const reporterDirectory = [{
   slug: reporter.slug,
   display_name: reporter.display_name,
@@ -154,6 +164,10 @@ const server = http.createServer((request, response) => {
   }
   if (request.method === "GET" && url.pathname === "/api/reporters/" + reporterSlug) {
     sendJson(response, 200, reporter);
+    return;
+  }
+  if (request.method === "GET" && url.pathname === "/api/breaking-news") {
+    sendJson(response, 200, [publicBreakingItem]);
     return;
   }
   if (request.method === "GET" && url.pathname === "/api/news/" + slug + "/timeline") {
