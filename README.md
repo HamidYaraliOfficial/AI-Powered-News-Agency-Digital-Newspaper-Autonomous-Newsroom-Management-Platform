@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 67%**
+**پیشرفت کل پروژه: 68%**
 
-`[█████████████░░░░░░░] 219/325 معیار پذیرش نقشهٔ راه`
+`[██████████████░░░░░░] 221/326 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -90,6 +90,13 @@ npm run dev
 - Chromium E2E covers super-admin invite creation/revocation, delivery-state rendering, raw-token non-disclosure and recipient password confirmation/acceptance.
 - The recipient is handed to the normal login flow after acceptance; no browser session is minted by the invite-accept endpoint.
 - API mock E2E does not replace live-backend/SMTP staging acceptance. See `docs/BROWSER_ACCEPTANCE.md`.
+
+### Reader correction and complaint lifecycle
+
+- Public `/feedback` intake and private `/admin/feedback` management are covered by Chromium E2E for consent, one-time tracking, public status/history, assignment, review, resolution and private-note separation.
+- Backend integration tests cover encryption, token-digest storage, rate limits, permission checks, allowed status transitions and response data minimization.
+- Live PostgreSQL browser acceptance, manual accessibility review and production encryption-key recovery remain open.
+- See `docs/READER_FEEDBACK.md` and `docs/BROWSER_ACCEPTANCE.md`.
 
 ### Reader journeys and audience services
 
