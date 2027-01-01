@@ -67,6 +67,10 @@ _session_bearer = HTTPBearer(auto_error=True)
 
 LOGIN_LOCKOUT_DURATION_MINUTES = (5, 15, 60)
 
+# A random, process-local Argon2 hash equalizes the password-verification path
+# for unknown email addresses. The secret plaintext is never persisted or logged.
+_DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+
 
 def _as_utc(value):
     if value is not None and value.tzinfo is None:
@@ -348,7 +352,8 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
-    password_valid = user is not None and verify_password(payload.password, user.password_hash)
+    candidate_password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    password_valid = verify_password(payload.password, candidate_password_hash)
     if user is None or not user.is_active or not password_valid:
         failed_attempts = None
         lockout_minutes = None
