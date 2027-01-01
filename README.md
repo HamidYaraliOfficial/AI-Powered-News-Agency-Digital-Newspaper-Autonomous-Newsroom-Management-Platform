@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 68%**
 
-`[██████████████░░░░░░] 221/326 معیار پذیرش نقشهٔ راه`
+`[██████████████░░░░░░] 223/327 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -97,6 +97,14 @@ npm run dev
 - Backend integration tests cover encryption, token-digest storage, rate limits, permission checks, allowed status transitions and response data minimization.
 - Live PostgreSQL browser acceptance, manual accessibility review and production encryption-key recovery remain open.
 - See `docs/READER_FEEDBACK.md` and `docs/BROWSER_ACCEPTANCE.md`.
+
+### Public reporter identity and bylines
+
+- Public `/journalists` directory and `/journalists/{slug}` profiles render only approved profile data and current published bylines.
+- Chromium E2E verifies public profile fields and rejects account email, internal user ID and draft-only data.
+- Journalist self-service cannot publish its own edits; editor-in-chief/super-admin controls public visibility.
+- Live PostgreSQL browser verification and manual responsive/accessibility acceptance remain open.
+- See `docs/REPORTER_PROFILES.md` and `docs/BROWSER_ACCEPTANCE.md`.
 
 ### Reader journeys and audience services
 
