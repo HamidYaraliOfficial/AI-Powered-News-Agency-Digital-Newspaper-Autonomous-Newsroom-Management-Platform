@@ -1,0 +1,329 @@
+from datetime import datetime, timedelta, timezone
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import get_db
+from app.email_service import EmailDeliveryError
+from app.main import app
+from app.models import (
+    Base,
+    NotificationDigestDelivery,
+    NotificationPreference,
+    User,
+    UserNotification,
+)
+from app.notification_digest_worker import run_once
+
+
+def setup_client():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    factory = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    return TestClient(app), engine, factory
+
+
+def create_user(client, factory, email: str) -> str:
+    password = "a-very-long-daily-digest-test-password"
+    created = client.post(
+        "/api/auth/register",
+        json={"email": email, "password": password},
+    )
+    assert created.status_code == 201, created.text
+    with factory() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.email_verified = True
+        db.add(NotificationPreference(user_id=user.id))
+        db.commit()
+        return user.id
+
+
+def add_notification(
+    factory,
+    *,
+    recipient_id: str,
+    title: str,
+    message: str,
+    created_at: datetime,
+) -> str:
+    with factory() as db:
+        item = UserNotification(
+            recipient_user_id=recipient_id,
+            actor_user_id=None,
+            notification_type="assignment_created",
+            title=title,
+            message=message,
+            resource_type="news_assignment",
+            resource_id="00000000-0000-0000-0000-000000000001",
+            action_url="/newsroom/assignments",
+            created_at=created_at,
+        )
+        db.add(item)
+        db.commit()
+        db.refresh(item)
+        return item.id
+
+
+def enable_digest(factory, user_id: str, enabled: bool = True) -> None:
+    with factory() as db:
+        preference = db.get(NotificationPreference, user_id)
+        assert preference is not None
+        preference.daily_digest_notifications = enabled
+        db.commit()
+
+
+def test_daily_digest_is_opt_in_idempotent_and_contains_only_previous_utc_day_unread_alerts(monkeypatch):
+    client, engine, factory = setup_client()
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        lambda recipient, subject, body: sent.append((recipient, subject, body)),
+    )
+    try:
+        owner_id = create_user(client, factory, "daily-digest-owner@example.com")
+        opted_out_id = create_user(client, factory, "daily-digest-opted-out@example.com")
+        enable_digest(factory, owner_id, True)
+        enable_digest(factory, opted_out_id, False)
+
+        add_notification(
+            factory,
+            recipient_id=owner_id,
+            title="Yesterday assignment",
+            message="A story was assigned to your section.",
+            created_at=datetime(2027, 1, 1, 8, 0, tzinfo=timezone.utc),
+        )
+        add_notification(
+            factory,
+            recipient_id=owner_id,
+            title="Yesterday mention",
+            message="A colleague mentioned you in a newsroom conversation.",
+            created_at=datetime(2027, 1, 1, 22, 30, tzinfo=timezone.utc),
+        )
+        add_notification(
+            factory,
+            recipient_id=owner_id,
+            title="Today assignment",
+            message="This alert belongs to the next UTC day.",
+            created_at=datetime(2027, 1, 2, 0, 5, tzinfo=timezone.utc),
+        )
+        add_notification(
+            factory,
+            recipient_id=opted_out_id,
+            title="Opted-out alert",
+            message="This must not be emailed.",
+            created_at=datetime(2027, 1, 1, 13, 0, tzinfo=timezone.utc),
+        )
+
+        now = datetime(2027, 1, 2, 8, 5, tzinfo=timezone.utc)
+        processed = run_once(factory, now=now)
+        assert processed == 1
+        assert len(sent) == 1
+        recipient, subject, body = sent[0]
+        assert recipient == "daily-digest-owner@example.com"
+        assert subject == "Your daily newsroom notification digest"
+        assert "Yesterday assignment" in body
+        assert "Yesterday mention" in body
+        assert "Today assignment" not in body
+        assert "Opted-out alert" not in body
+        assert "2027-01-01" in body
+
+        with factory() as db:
+            rows = db.scalars(select(NotificationDigestDelivery)).all()
+            assert len(rows) == 1
+            assert rows[0].user_id == owner_id
+            assert rows[0].period_key == "2027-01-01"
+            assert rows[0].notification_count == 2
+            assert rows[0].status == "sent"
+            assert rows[0].attempt_count == 1
+
+        # A second worker pass in the same period cannot enqueue or send again.
+        assert run_once(factory, now=now + timedelta(minutes=5)) == 0
+        assert len(sent) == 1
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_daily_digest_does_not_run_before_configured_utc_hour_or_without_opt_in(monkeypatch):
+    client, engine, factory = setup_client()
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        lambda recipient, subject, body: sent.append((recipient, subject, body)),
+    )
+    try:
+        user_id = create_user(client, factory, "digest-disabled@example.com")
+        add_notification(
+            factory,
+            recipient_id=user_id,
+            title="Unread item",
+            message="This remains in the in-app inbox.",
+            created_at=datetime(2027, 1, 1, 10, 0, tzinfo=timezone.utc),
+        )
+        before_schedule = datetime(2027, 1, 2, 7, 59, tzinfo=timezone.utc)
+        assert run_once(factory, now=before_schedule) == 0
+        assert sent == []
+
+        at_schedule = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        assert run_once(factory, now=at_schedule) == 0
+        assert sent == []
+        with factory() as db:
+            assert db.scalar(select(func.count(NotificationDigestDelivery.id))) == 0
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_ambiguous_digest_smtp_result_is_quarantined_without_blind_retry(monkeypatch):
+    client, engine, factory = setup_client()
+    attempts = 0
+
+    def uncertain_delivery(*args):
+        nonlocal attempts
+        attempts += 1
+        raise EmailDeliveryError("SMTP outcome is unknown", outcome="unknown")
+
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        uncertain_delivery,
+    )
+    try:
+        user_id = create_user(client, factory, "digest-unknown@example.com")
+        enable_digest(factory, user_id, True)
+        add_notification(
+            factory,
+            recipient_id=user_id,
+            title="Pending alert",
+            message="This email must not be resent after ambiguous SMTP acceptance.",
+            created_at=datetime(2027, 1, 1, 11, 0, tzinfo=timezone.utc),
+        )
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        assert run_once(factory, now=now) == 1
+        with factory() as db:
+            delivery = db.scalar(select(NotificationDigestDelivery))
+            assert delivery is not None
+            assert delivery.status == "delivery_unknown"
+            assert delivery.next_attempt_at is None
+            assert delivery.lease_until is None
+
+        assert run_once(factory, now=now + timedelta(hours=1)) == 0
+        assert attempts == 1
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_pre_submission_digest_smtp_failure_uses_bounded_retry(monkeypatch):
+    client, engine, factory = setup_client()
+    attempts = 0
+    sent: list[tuple[str, str, str]] = []
+
+    def fail_then_send(recipient, subject, body):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise EmailDeliveryError("Connection failed before DATA", outcome="not_sent")
+        sent.append((recipient, subject, body))
+
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        fail_then_send,
+    )
+    try:
+        user_id = create_user(client, factory, "digest-retry@example.com")
+        enable_digest(factory, user_id, True)
+        add_notification(
+            factory,
+            recipient_id=user_id,
+            title="Retryable alert",
+            message="A known pre-submission failure can be retried safely.",
+            created_at=datetime(2027, 1, 1, 12, 0, tzinfo=timezone.utc),
+        )
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        assert run_once(factory, now=now) == 1
+        with factory() as db:
+            delivery = db.scalar(select(NotificationDigestDelivery))
+            assert delivery is not None
+            assert delivery.status == "failed"
+            retry_at = delivery.next_attempt_at
+            assert retry_at is not None
+
+        # Advance beyond the recorded backoff rather than assuming a wall clock.
+        assert run_once(factory, now=retry_at + timedelta(seconds=1)) == 1
+        assert attempts == 2
+        assert len(sent) == 1
+        with factory() as db:
+            delivery = db.scalar(select(NotificationDigestDelivery))
+            assert delivery is not None
+            assert delivery.status == "sent"
+            assert delivery.attempt_count == 2
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_expired_digest_sending_lease_becomes_unknown_without_resending(monkeypatch):
+    client, engine, factory = setup_client()
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        "app.notification_digest_worker.send_email",
+        lambda recipient, subject, body: sent.append((recipient, subject, body)),
+    )
+    try:
+        user_id = create_user(client, factory, "digest-expired-lease@example.com")
+        enable_digest(factory, user_id, True)
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        with factory() as db:
+            db.add(
+                NotificationDigestDelivery(
+                    user_id=user_id,
+                    period_key="2027-01-01",
+                    notification_count=1,
+                    status="sending",
+                    attempt_count=1,
+                    next_attempt_at=None,
+                    lease_until=now - timedelta(minutes=1),
+                    sent_at=None,
+                    last_error_code=None,
+                    created_at=now - timedelta(minutes=10),
+                    updated_at=now - timedelta(minutes=10),
+                )
+            )
+            db.commit()
+
+        assert run_once(factory, now=now) == 1
+        with factory() as db:
+            delivery = db.scalar(select(NotificationDigestDelivery))
+            assert delivery is not None
+            assert delivery.status == "delivery_unknown"
+            assert delivery.last_error_code == "worker_lease_expired_after_claim"
+        assert sent == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
