@@ -82,6 +82,12 @@ Automated tests in `backend/tests/test_notification_digests.py` cover:
 
 `backend/tests/test_operations.py` verifies that the digest worker appears in the Redis-backed worker heartbeat registry.
 
+## Browser acceptance
+
+The Chromium UI contract suite is documented in `docs/BROWSER_ACCEPTANCE.md` and runs in CI after the production Next.js build. It verifies the Operations page, both manual review choices, the required review reason and the post-refresh confirmation using mocked API responses.
+
+It does not connect to a real SMTP server or prove the backend database/audit transaction; those are covered by backend integration tests. A live authenticated browser run against the API and a staging SMTP provider remain release acceptance items.
+
 ## Remaining operational work
 
 - Browser-driven notification preference acceptance on supported browsers.
