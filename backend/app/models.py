@@ -898,6 +898,124 @@ class AIAgentRun(Base):
 
 
 
+class NewsComment(Base):
+    __tablename__ = "news_comments"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'hidden', 'reported', 'spam')",
+            name="ck_news_comments_status",
+        ),
+        CheckConstraint("report_count >= 0", name="ck_news_comments_report_count"),
+        Index("ix_news_comments_article_status_created", "article_id", "status", "created_at"),
+        Index("ix_news_comments_author_created", "author_user_id", "created_at"),
+        Index("ix_news_comments_parent_status", "parent_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey("news_articles.id", ondelete="CASCADE"), nullable=False
+    )
+    author_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("news_comments.id", ondelete="SET NULL"), nullable=True
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    report_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    moderation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    moderated_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    moderated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class NewsCommentReport(Base):
+    __tablename__ = "news_comment_reports"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "reporter_user_id", name="uq_news_comment_reporter"),
+        CheckConstraint(
+            "reason IN ('spam', 'abuse', 'threat', 'privacy', 'misinformation', 'other')",
+            name="ck_news_comment_reports_reason",
+        ),
+        CheckConstraint(
+            "status IN ('open', 'dismissed', 'actioned')",
+            name="ck_news_comment_reports_status",
+        ),
+        Index("ix_news_comment_reports_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    comment_id: Mapped[str] = mapped_column(
+        ForeignKey("news_comments.id", ondelete="CASCADE"), nullable=False
+    )
+    reporter_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(24), nullable=False)
+    details: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="open", nullable=False)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NewsCommentAppeal(Base):
+    __tablename__ = "news_comment_appeals"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "appellant_user_id", name="uq_news_comment_appeal_user"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'rejected')",
+            name="ck_news_comment_appeals_status",
+        ),
+        Index("ix_news_comment_appeals_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    comment_id: Mapped[str] = mapped_column(
+        ForeignKey("news_comments.id", ondelete="CASCADE"), nullable=False
+    )
+    appellant_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(1200), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    reviewer_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewer_note: Mapped[str | None] = mapped_column(String(1200), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NewsCommentEvent(Base):
+    __tablename__ = "news_comment_events"
+    __table_args__ = (
+        Index("ix_news_comment_events_comment_created", "comment_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    comment_id: Mapped[str] = mapped_column(
+        ForeignKey("news_comments.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(1200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class NewsLifecycleEvent(Base):
     __tablename__ = "news_lifecycle_events"
     __table_args__ = (
