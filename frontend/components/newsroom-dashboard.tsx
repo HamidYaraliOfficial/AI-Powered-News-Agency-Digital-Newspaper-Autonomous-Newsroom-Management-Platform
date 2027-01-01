@@ -29,6 +29,7 @@ import {
   NewsTipStatusCode,
   AuditEvent,
   getAuditEvents,
+  getMyRoles,
   NewsRiskLevel,
   FactCheckDecision,
   LegalReviewDecision,
@@ -100,6 +101,7 @@ function statusLabel(status: string): string {
 
 export function NewsroomDashboard() {
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [activeRoles, setActiveRoles] = useState<string[]>([]);
   const [mine, setMine] = useState<NewsDraftItem[]>([]);
   const [pending, setPending] = useState<NewsDraftItem[]>([]);
   const [approved, setApproved] = useState<NewsDraftItem[]>([]);
@@ -202,6 +204,7 @@ export function NewsroomDashboard() {
       .then(async (currentUser) => {
         if (!active) return;
         setUser(currentUser);
+        setActiveRoles(await getMyRoles());
         await loadWorkspace(currentUser);
       })
       .catch(() => {
@@ -650,6 +653,9 @@ export function NewsroomDashboard() {
             <>
               <a className="account-security-link" href="/admin/ai">AI Model Control Center</a>
               <a className="account-security-link" href="/admin/rbac">مدیریت نقش‌ها و مجوزها (RBAC)</a>
+              {activeRoles.includes("super_admin") && (
+                <a className="account-security-link" href="/admin/staff-invitations">دعوت و عضویت کارکنان تحریریه</a>
+              )}
               <a className="account-security-link" href="/admin/categories">مدیریت دسته‌بندی‌های خبری</a>
               <a className="account-security-link" href="/admin/homepage">مدیریت صفحهٔ اصلی روزنامه</a>
             </>
