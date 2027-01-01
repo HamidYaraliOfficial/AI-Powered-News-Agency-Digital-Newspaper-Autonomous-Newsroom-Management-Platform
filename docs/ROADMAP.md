@@ -135,7 +135,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Expand to configurable organization-specific dual-control and multi-role permission policies.
 
 ### Phase 6 — Audience and reader services
-- [ ] Implement reader accounts, bookmarks and newsletter subscriptions.
+- [x] Implement reader accounts, private bookmarks and double-opt-in newsletter subscriptions with encrypted subscriber data and one-time digest tokens.
+  - [ ] Complete browser-driven reader signup/bookmark and newsletter confirmation/unsubscribe acceptance plus staging SMTP deliverability verification.
 - [x] Add public reader-submitted tips with one-time random tracking codes and digest-only tracking storage.
 - [x] Encrypt tip identity and content fields with a dedicated Fernet key; fail closed when it is missing.
 - [x] Separate public tracking responses from internal notes and private detail access.
@@ -147,7 +148,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add private in-app notifications for comment moderation decisions, report-threshold hiding, appeal outcomes and comment-only suspension/lift, with an independent per-user preference and recipient isolation.
 - [ ] Complete browser-driven moderation/appeal acceptance, abuse/brigading resistance review, notification-retention policy and email/push delivery.
 - [x] Add database-backed private in-app notifications for assignments, feedback, staff messages, breaking news and comment moderation, with independent per-user preferences, recipient isolation and read state.
-- [ ] Add internal newsroom messaging, mentions, delivery preferences and digest notifications.
+- [x] Add member-scoped internal newsroom direct/story conversations, private message notifications and per-user assignment/feedback/message alert preferences.
+  - [ ] Add message mentions, digest notifications and browser-driven acceptance for multi-member/story conversations.
 
 ### Phase 7 — AI Model Gateway and governance
 - [x] Implement encrypted provider credential storage and encrypted model registry.
