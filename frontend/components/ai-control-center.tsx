@@ -50,7 +50,7 @@ import {
   requestStopAIAgentTask,
 } from "@/lib/api";
 
-const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize"];
+const DEFAULT_TASKS = ["research", "draft", "copy_edit", "fact_check", "legal_review", "seo", "summarize", "comment_moderation"];
 
 function splitComma(input: string): string[] {
   return [...new Set(input.split(",").map((value) => value.trim()).filter(Boolean))];
@@ -225,7 +225,7 @@ export function AIControlCenter() {
       setMessage("حداقل یک وظیفه و یک نقش مجاز باید ثبت شود.");
       return;
     }
-    const allowedTasks = new Set(["draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"]);
+    const allowedTasks = new Set(["draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo", "comment_moderation"]);
     const allowedRoles = new Set(["reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"]);
     if (tasks.some((value) => !allowedTasks.has(value)) || roles.some((value) => !allowedRoles.has(value))) {
       setMessage("وظیفه یا نقش انتخاب‌شده در فهرست مجاز Agentها نیست.");
