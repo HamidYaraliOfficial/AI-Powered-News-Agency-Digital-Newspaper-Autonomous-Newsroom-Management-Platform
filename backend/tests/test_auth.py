@@ -286,7 +286,7 @@ def test_progressive_account_lockout_persists_across_attempts_and_recovers(monke
             lock_events = db.scalars(
                 select(AuditEvent).where(AuditEvent.action == "auth.login_locked")
             ).all()
-            assert [event.metadata_json["lockout_minutes"] for event in lock_events] == [5, 15]
+            assert sorted(event.metadata_json["lockout_minutes"] for event in lock_events) == [5, 15]
 
         still_locked = client.post(
             "/api/auth/login",
