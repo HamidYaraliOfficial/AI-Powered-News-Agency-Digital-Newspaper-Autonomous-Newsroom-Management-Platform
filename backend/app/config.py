@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     ai_task_lease_minutes: int = Field(default=5, ge=1, le=30)
     redis_url: str | None = None
     require_email_verification: bool = False
+    auth_login_lockout_threshold: int = Field(default=5, ge=3, le=20)
+    auth_login_failure_reset_minutes: int = Field(default=30, ge=5, le=1440)
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_username: str | None = None
