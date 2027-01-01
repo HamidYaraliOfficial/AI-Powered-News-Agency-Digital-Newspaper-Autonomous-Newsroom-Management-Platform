@@ -17,6 +17,7 @@ from app.staff_messages import router as staff_messages_router
 from app.newsletter_campaigns import router as newsletter_campaigns_router
 from app.media_rights import router as media_rights_router
 from app.news import router as news_router
+from app.comments import router as comments_router
 from app.newsletter import router as newsletter_router
 from app.notifications import router as notifications_router
 from app.saved_news import router as saved_news_router
@@ -51,6 +52,7 @@ app.include_router(ai_gateway_router)
 app.include_router(ai_tasks_router)
 app.include_router(ai_workflows_router)
 app.include_router(news_router)
+app.include_router(comments_router)
 app.include_router(reporters_router)
 app.include_router(reader_feedback_router)
 app.include_router(staff_messages_router)
