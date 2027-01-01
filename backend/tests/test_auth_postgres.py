@@ -4,13 +4,14 @@ SQLite's in-memory test database does not implement SELECT ... FOR UPDATE.
 These checks therefore run only when CI provides POSTGRES_TEST_URL.
 """
 
+import hashlib
+import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
@@ -39,7 +40,7 @@ def test_concurrent_refresh_replay_revokes_the_entire_session_family(monkeypatch
     monkeypatch.setattr(settings, "require_email_verification", False)
     monkeypatch.setattr(settings, "smtp_host", None)
 
-    engine = __import__("sqlalchemy").create_engine(
+    engine = create_engine(
         POSTGRES_TEST_URL,
         pool_size=8,
         max_overflow=4,
@@ -105,16 +106,15 @@ def test_concurrent_refresh_replay_revokes_the_entire_session_family(monkeypatch
         assert replay_response.json()["detail"] == "Refresh token reuse detected"
 
         with TestingSessionLocal() as db:
-            sessions = db.scalars(
-                select(RefreshSession).where(
-                    RefreshSession.user_id
-                    == db.scalar(
-                        select(RefreshSession.user_id).where(
-                            RefreshSession.token_hash
-                            == __import__("hashlib").sha256(original_refresh.encode("utf-8")).hexdigest()
-                        )
-                    )
+            user_id = db.scalar(
+                select(RefreshSession.user_id).where(
+                    RefreshSession.token_hash
+                    == hashlib.sha256(original_refresh.encode("utf-8")).hexdigest()
                 )
+            )
+            assert user_id is not None
+            sessions = db.scalars(
+                select(RefreshSession).where(RefreshSession.user_id == user_id)
             ).all()
             assert len(sessions) == 2
             assert all(session.revoked_at is not None for session in sessions)
