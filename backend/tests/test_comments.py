@@ -277,6 +277,15 @@ def test_unique_reports_hide_comment_and_accepted_appeal_returns_it_to_review():
         )
         assert accepted.status_code == 200, accepted.text
         assert accepted.json()["status"] == "accepted"
+        appeal_notifications = client.get("/api/notifications", headers=headers(author_token))
+        assert appeal_notifications.status_code == 200
+        assert len(appeal_notifications.json()["items"]) == 2
+        assert all(
+            item["notification_type"] == "comment_moderation_update"
+            for item in appeal_notifications.json()["items"]
+        )
+        assert any("پنهان" in item["title"] for item in appeal_notifications.json()["items"])
+        assert any("اعتراض" in item["title"] for item in appeal_notifications.json()["items"])
 
         with SessionLocal() as db:
             comment = db.get(NewsComment, comment_id)
@@ -389,6 +398,10 @@ def test_moderator_can_suspend_only_comment_posting_and_lift_the_block():
         block_id = created_block.json()["id"]
         assert created_block.json()["user_id"] == reader_id
         assert created_block.json()["lifted_at"] is None
+        suspension_notice = client.get("/api/notifications", headers=headers(reader_token))
+        assert suspension_notice.status_code == 200
+        assert len(suspension_notice.json()["items"]) == 1
+        assert "تعلیق" in suspension_notice.json()["items"][0]["title"]
 
         blocked_comment = client.post(
             "/api/news/comment-suspension-story/comments",
@@ -412,6 +425,10 @@ def test_moderator_can_suspend_only_comment_posting_and_lift_the_block():
         )
         assert lifted.status_code == 200, lifted.text
         assert lifted.json()["lifted_at"] is not None
+        restored_notices = client.get("/api/notifications", headers=headers(reader_token))
+        assert restored_notices.status_code == 200
+        assert len(restored_notices.json()["items"]) == 2
+        assert any("رفع شد" in item["title"] for item in restored_notices.json()["items"])
 
         allowed_comment = client.post(
             "/api/news/comment-suspension-story/comments",
