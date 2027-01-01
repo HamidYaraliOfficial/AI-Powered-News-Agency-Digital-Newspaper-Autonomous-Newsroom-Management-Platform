@@ -154,8 +154,18 @@ This is not a guaranteed transport-level cancellation of an already-started prov
 | GET/PATCH | /api/ai/admin/policy | Read/update global execution policy |
 | GET | /api/ai/admin/resolve-model | Dry-run task/model routing |
 | GET | /api/ai/admin/usage | Usage and budget aggregates |
-| GET | /api/ai/admin/agents | List all built-in agents |
-| PATCH | /api/ai/admin/agents/{slug} | Enable/disable an agent |
+| GET | /api/ai/admin/agents | List all registered agents, including disabled definitions (super_admin) |
+| POST | /api/ai/admin/agents | Create a custom agent; new agents default to disabled |
+| PATCH | /api/ai/admin/agents/{slug} | Update prompt, task/role scope, model assignment, budgets or enabled state |
+| DELETE | /api/ai/admin/agents/{slug} | Soft-deactivate an agent; preserve its definition and task history |
+| GET | /api/ai/agents | List enabled agents allowed for the caller's active roles |
+| POST | /api/ai/tasks | Create a queued task |
+| GET | /api/ai/tasks | List the caller's tasks (super_admin can list all) |
+| GET | /api/ai/tasks/{id} | Inspect an owned task |
+| POST | /api/ai/tasks/{id}/retry | Create a bounded retry task from a failed standalone task |
+| POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
+| POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
+| POST | /api/ai/tasks/{id}/stop | Request cooperative stop for a running task |
 | GET | /api/ai/agents | List agents available to the current role |
 | POST | /api/ai/tasks | Create a queued task |
 | GET | /api/ai/tasks | List the caller's tasks (super_admin can list all) |
@@ -166,6 +176,20 @@ This is not a guaranteed transport-level cancellation of an already-started prov
 | POST | /api/ai/tasks/{id}/stop | Request cooperative stop for a running task |
 
 The independent worker uses the same server-side execution service and does not expose a public worker-control endpoint.
+
+
+### Agent registry administration and current capability boundary
+
+The agent registry is managed from the **Autonomous Newsroom Control Center** at `/admin/ai`. The control center supports creating an agent, editing its prompt and metadata, assigning supported task types and newsroom roles, assigning an enabled compatible model, setting per-agent daily request/token and monthly budget ceilings, enabling/disabling it, and soft-deactivating it. The newsroom task surface is `/newsroom/ai`.
+
+- New custom agents are created disabled. An administrator must explicitly enable them after checking their task and role scope.
+- System prompts are encrypted with `AI_TASK_ENCRYPTION_KEY`; prompt text is never returned in the agent-definition response. Replacing a prompt increments its version. Administrative changes are audit logged.
+- Agent model assignment is checked against provider/model enablement, task compatibility, billing tier, the global paid-model policy and commercial-use permission. A queued task pins the selected model and the worker revalidates it before execution.
+- Deactivation is a soft operation: it prevents new task selection while retaining the registry row and historical task references.
+- **Tools and Internet access are not currently available to agents.** The API rejects non-empty `allowed_tools` with HTTP 422. Agents receive only supplied task material and have no browser, search, shell, filesystem, direct database or private-source access. Do not configure or advertise an Internet/tool policy as operational until a separately reviewed sandbox, egress allowlist, per-tool authorization, audit trail and kill-switch enforcement are implemented and tested.
+- This is intentionally more restrictive than a configurable tool system. It prevents the control panel from granting capabilities that the runtime does not safely enforce.
+
+The registry CRUD and encrypted-prompt lifecycle are covered by `backend/tests/test_ai_agents.py`, including custom-agent creation, disabled-by-default behavior, prompt versioning, updates and soft deactivation. Full browser acceptance and a production concurrency/security review remain separate release gates.
 
 ## Limitations and production requirements
 
