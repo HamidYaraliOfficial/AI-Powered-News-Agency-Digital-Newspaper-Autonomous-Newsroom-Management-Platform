@@ -1879,6 +1879,15 @@ export async function getStaffMessageThreads(): Promise<StaffMessageThread[]> {
   return request<StaffMessageThread[]>("/api/staff-messages/threads");
 }
 
+export async function getStaffMessageThreadMembers(
+  threadId: string,
+): Promise<StaffDirectoryCandidate[]> {
+  await refreshAccessToken();
+  return request<StaffDirectoryCandidate[]>(
+    "/api/staff-messages/threads/" + encodeURIComponent(threadId) + "/members",
+  );
+}
+
 export async function getStaffMessages(threadId: string): Promise<StaffMessageItem[]> {
   await refreshAccessToken();
   const result = await request<{ thread_id: string; items: StaffMessageItem[]; limit: number; offset: number }>(
