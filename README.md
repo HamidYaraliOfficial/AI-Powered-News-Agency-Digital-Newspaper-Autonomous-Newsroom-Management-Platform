@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 67%**
 
-`[█████████████░░░░░░░] 215/322 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 216/323 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -199,6 +199,9 @@ A newly created profile is private. Only an active account with a journalist rol
 
 
 ## Digest delivery operations
+
+- Browser acceptance: `frontend/playwright.config.cjs` and `frontend/e2e/operations-digest-review.spec.cjs` (Chromium; mocked API contract). Full scope and remaining gaps: `docs/BROWSER_ACCEPTANCE.md`.
+
 
 - Super-admin workspace: `/admin/operations`; API: `GET /api/admin/operations/notification-digests`.
 - Ambiguous outcomes can be reviewed once through `PATCH /api/admin/operations/notification-digests/{delivery_id}/review`.
