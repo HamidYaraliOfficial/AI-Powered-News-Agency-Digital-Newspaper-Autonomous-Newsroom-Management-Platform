@@ -9,6 +9,7 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - A super-admin can open the Operations page and see worker/digest status.
 - The operator can record `confirmed_sent` with a meaningful review reason; the UI retains a success confirmation after refreshing the dashboard.
 - The operator can record `confirmed_not_sent` with a meaningful review reason; the UI indicates that a bounded retry has been queued.
+- A reader can opt in and out of the daily digest from `/account/notifications`; the test verifies that in-app assignment/message preferences remain unchanged.
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
 
@@ -42,7 +43,7 @@ On failure, Playwright retains screenshots and traces under `frontend/test-resul
 ## Acceptance gaps still open
 
 - Live authenticated browser flows against a running API and PostgreSQL test database.
-- Browser coverage for notification preference changes, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
+- Live-backend authenticated browser coverage for notification preference changes, reader signup/bookmarks, newsletter confirmation/unsubscribe, comment moderation/appeals, staff messaging and @mentions.
 - Responsive layout and accessibility checks across Firefox/WebKit and mobile viewports.
 - Staging SMTP integration, deliverability, bounce/unsubscribe validation and provider event-log reconciliation.
 
