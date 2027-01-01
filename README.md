@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 67%**
 
-`[█████████████░░░░░░░] 217/323 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 218/324 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -84,6 +84,12 @@ npm run dev
 ~~~
 
 ## Current API surface
+
+### Reader journeys and audience services
+
+- Chromium browser coverage: reader registration and email-verification resend, verification-token screen, private bookmark add/remove and saved-reading-list, newsletter explicit-consent signup, one-time confirmation and unsubscribe.
+- The browser suite uses deterministic API fixtures; backend token/ownership/consent behavior remains separately verified by integration tests.
+- See `docs/BROWSER_ACCEPTANCE.md`. Live API/PostgreSQL browser runs and actual SMTP provider delivery remain release gates.
 
 ### Authentication
 
