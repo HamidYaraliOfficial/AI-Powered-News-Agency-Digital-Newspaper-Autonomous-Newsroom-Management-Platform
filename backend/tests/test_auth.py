@@ -312,3 +312,56 @@ def test_progressive_account_lockout_persists_across_attempts_and_recovers(monke
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_unknown_login_uses_dummy_argon2_verification_to_reduce_account_timing_disclosure(monkeypatch):
+    from app import auth
+
+    client, engine = build_client()
+    verified_hashes = []
+    real_verify = auth.verify_password
+    monkeypatch.setattr(auth.settings, "app_env", "test")
+
+    def capture_verify(password: str, password_hash: str) -> bool:
+        verified_hashes.append(password_hash)
+        return real_verify(password, password_hash)
+
+    monkeypatch.setattr(auth, "verify_password", capture_verify)
+    try:
+        registered = client.post(
+            "/api/auth/register",
+            json={
+                "email": "known-timing-account@example.com",
+                "password": "a-long-timing-test-password",
+            },
+        )
+        assert registered.status_code == 201, registered.text
+
+        with sessionmaker(bind=engine, autoflush=False, autocommit=False)() as db:
+            user = db.scalar(select(User).where(User.email == "known-timing-account@example.com"))
+            assert user is not None
+            expected_real_hash = user.password_hash
+
+        known = client.post(
+            "/api/auth/login",
+            json={
+                "email": "known-timing-account@example.com",
+                "password": "wrong-password",
+            },
+        )
+        unknown = client.post(
+            "/api/auth/login",
+            json={
+                "email": "missing-timing-account@example.com",
+                "password": "wrong-password",
+            },
+        )
+        assert known.status_code == unknown.status_code == 401
+        assert known.json()["detail"] == unknown.json()["detail"] == "Invalid email or password"
+        assert verified_hashes == [expected_real_hash, auth._DUMMY_PASSWORD_HASH]
+        assert auth._DUMMY_PASSWORD_HASH != expected_real_hash
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
