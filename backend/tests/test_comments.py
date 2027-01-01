@@ -12,6 +12,7 @@ from app.models import (
     Base,
     NewsArticle,
     NewsComment,
+    NewsCommentAppeal,
     NewsCommentEvent,
     NewsCommentReport,
     NewsCommentUserBlock,
@@ -279,11 +280,12 @@ def test_unique_reports_hide_comment_and_accepted_appeal_returns_it_to_review():
         assert accepted.json()["status"] == "accepted"
         appeal_notifications = client.get("/api/notifications", headers=headers(author_token))
         assert appeal_notifications.status_code == 200
-        assert len(appeal_notifications.json()["items"]) == 2
+        assert len(appeal_notifications.json()["items"]) == 3
         assert all(
             item["notification_type"] == "comment_moderation_update"
             for item in appeal_notifications.json()["items"]
         )
+        assert any("تأیید" in item["title"] for item in appeal_notifications.json()["items"])
         assert any("پنهان" in item["title"] for item in appeal_notifications.json()["items"])
         assert any("اعتراض" in item["title"] for item in appeal_notifications.json()["items"])
 
