@@ -203,7 +203,7 @@ test("authorized editor assigns a feedback case and resolves it with public/inte
       });
       return;
     }
-    if (url.pathname.startsWith("/api/reader-feedback?") && method === "GET") {
+    if (url.pathname === "/api/reader-feedback" && method === "GET") {
       await route.fulfill({ status: 200, json: { items: [current], total: 1, limit: 100, offset: 0 } });
       return;
     }
