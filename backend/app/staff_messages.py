@@ -215,6 +215,44 @@ def create_thread(
     return _thread_response(db, thread, membership)
 
 
+@router.get(
+    "/threads/{thread_id}/members",
+    response_model=list[StaffDirectoryCandidate],
+)
+def list_thread_members(
+    thread_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions(STAFF_PERMISSION)),
+) -> list[StaffDirectoryCandidate]:
+    enforce_rate_limit(
+        request,
+        f"staff-messages:members:{user.id}",
+        limit=60,
+        window_seconds=60,
+    )
+    _membership(db, thread_id, user.id)
+    members = db.scalars(
+        select(User)
+        .join(
+            StaffMessageThreadMember,
+            StaffMessageThreadMember.user_id == User.id,
+        )
+        .where(
+            StaffMessageThreadMember.thread_id == thread_id,
+            User.is_active.is_(True),
+            User.role.in_(sorted(STAFF_ROLES)),
+            User.id != user.id,
+        )
+        .order_by(User.email.asc())
+        .limit(20)
+    ).all()
+    return [
+        StaffDirectoryCandidate(id=member.id, email=member.email, role=member.role)
+        for member in members
+    ]
+
+
 @router.get("/threads/{thread_id}/messages", response_model=StaffMessageListResponse)
 def list_thread_messages(
     thread_id: str,
