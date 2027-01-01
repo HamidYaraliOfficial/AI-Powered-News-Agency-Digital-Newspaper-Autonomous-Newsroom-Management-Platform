@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 67%**
 
-`[█████████████░░░░░░░] 218/324 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 219/325 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -84,6 +84,12 @@ npm run dev
 ~~~
 
 ## Current API surface
+
+### Staff invitation browser acceptance
+
+- Chromium E2E covers super-admin invite creation/revocation, delivery-state rendering, raw-token non-disclosure and recipient password confirmation/acceptance.
+- The recipient is handed to the normal login flow after acceptance; no browser session is minted by the invite-accept endpoint.
+- API mock E2E does not replace live-backend/SMTP staging acceptance. See `docs/BROWSER_ACCEPTANCE.md`.
 
 ### Reader journeys and audience services
 
