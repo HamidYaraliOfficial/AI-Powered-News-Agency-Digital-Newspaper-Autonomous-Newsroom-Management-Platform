@@ -5,7 +5,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import Base, Permission, Role, RolePermission, StaffMessage, StaffMessageThread, User, UserNotification
+from app.models import Base, Permission, Role, RolePermission, StaffMessage, StaffMessageMention, StaffMessageThread, User, UserNotification
 
 
 def setup_client():
@@ -142,7 +142,7 @@ def test_notification_preferences_control_staff_message_alerts():
         sent = client.post(
             f"/api/staff-messages/threads/{thread_id}/messages",
             headers=sender,
-            json={"body": "A message that should not create an in-app notification."},
+            json={"body": "A message for @message-prefs-recipient@example.com that should not create an in-app notification."},
         )
         assert sent.status_code == 201, sent.text
         inbox = client.get("/api/notifications", headers=recipient)
@@ -169,6 +169,75 @@ def test_reader_cannot_open_or_enumerate_staff_conversations():
         headers = {"Authorization": "Bearer " + login.json()["access_token"]}
         denied = client.get("/api/staff-messages/threads", headers=headers)
         assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_staff_message_mentions_are_membership_scoped_and_create_private_mention_alerts():
+    client, engine, factory = setup_client()
+    try:
+        sender_id, sender = create_staff(client, factory, "mention-sender@example.com")
+        recipient_id, recipient = create_staff(client, factory, "mention-recipient@example.com")
+        outsider_id, outsider = create_staff(client, factory, "mention-outsider@example.com")
+
+        thread = client.post(
+            "/api/staff-messages/threads",
+            headers=sender,
+            json={"member_user_ids": [recipient_id], "title": "Mention permissions"},
+        )
+        assert thread.status_code == 201, thread.text
+        thread_id = thread.json()["id"]
+
+        sent = client.post(
+            f"/api/staff-messages/threads/{thread_id}/messages",
+            headers=sender,
+            json={"body": "Please review this source and reply to @mention-recipient@example.com."},
+        )
+        assert sent.status_code == 201, sent.text
+        assert sent.json()["sender_user_id"] == sender_id
+
+        recipient_inbox = client.get("/api/notifications", headers=recipient)
+        assert recipient_inbox.status_code == 200, recipient_inbox.text
+        assert len(recipient_inbox.json()["items"]) == 1
+        notification = recipient_inbox.json()["items"][0]
+        assert notification["notification_type"] == "staff_message_mention"
+        assert notification["resource_id"] == thread_id
+        assert "نام برده" in notification["title"]
+
+        outsider_inbox = client.get("/api/notifications", headers=outsider)
+        assert outsider_inbox.status_code == 200
+        assert outsider_inbox.json()["items"] == []
+
+        with factory() as db:
+            mentions = db.scalars(
+                select(StaffMessageMention).where(
+                    StaffMessageMention.message_id == sent.json()["id"]
+                )
+            ).all()
+            assert len(mentions) == 1
+            assert mentions[0].mentioned_user_id == recipient_id
+            assert mentions[0].thread_id == thread_id
+
+        # A non-member address is rejected generically. The failed message,
+        # mention and notification are all rolled back.
+        denied = client.post(
+            f"/api/staff-messages/threads/{thread_id}/messages",
+            headers=sender,
+            json={"body": "Please involve @mention-outsider@example.com in this private thread."},
+        )
+        assert denied.status_code == 422
+        assert "active member" in denied.json()["detail"]
+
+        with factory() as db:
+            assert db.scalar(select(func.count(StaffMessage.id))) == 1
+            assert db.scalar(select(func.count(StaffMessageMention.id))) == 1
+            assert db.scalar(
+                select(func.count(UserNotification.id)).where(
+                    UserNotification.recipient_user_id == outsider_id
+                )
+            ) == 0
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
