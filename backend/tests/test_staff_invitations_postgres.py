@@ -3,7 +3,7 @@
 import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,9 +47,14 @@ def test_concurrent_staff_invitation_creation_and_acceptance_is_single_use(monke
 
     app.dependency_overrides[get_db] = override_get_db
     sent_messages: list[tuple[str, str, str]] = []
+    smtp_started = Event()
+    release_smtp = Event()
 
     def fake_send_email(recipient: str, subject: str, body: str) -> None:
         sent_messages.append((recipient, subject, body))
+        smtp_started.set()
+        if not release_smtp.wait(timeout=20):
+            raise TimeoutError("test SMTP gate was not released")
 
     monkeypatch.setattr("app.staff_invitations.send_email", fake_send_email)
 
@@ -89,11 +94,9 @@ def test_concurrent_staff_invitation_creation_and_acceptance_is_single_use(monke
             db.commit()
 
         headers = {"Authorization": f"Bearer {admin_token}"}
-        barrier = Barrier(2)
         clients = [TestClient(app), TestClient(app)]
 
         def create_invite(client: TestClient):
-            barrier.wait(timeout=10)
             return client.post(
                 "/api/admin/staff-invitations",
                 headers=headers,
@@ -104,17 +107,21 @@ def test_concurrent_staff_invitation_creation_and_acceptance_is_single_use(monke
                 },
             )
 
+        # Hold the first SMTP call after the invitation is committed but before
+        # delivery certainty is recorded. A second request must not revoke it
+        # and emit a now-invalid link while submission is still in flight.
         with ThreadPoolExecutor(max_workers=2) as executor:
-            futures = [executor.submit(create_invite, client) for client in clients]
-            create_responses = [future.result(timeout=45) for future in futures]
+            first_future = executor.submit(create_invite, clients[0])
+            assert smtp_started.wait(timeout=10)
+            second_response = create_invite(clients[1])
+            release_smtp.set()
+            first_response = first_future.result(timeout=45)
 
-        create_statuses = sorted(response.status_code for response in create_responses)
-        assert create_statuses in ([201, 409], [201, 201])
-        successful_creates = [
-            response for response in create_responses if response.status_code == 201
-        ]
-        assert all(response.json()["delivery_status"] == "sent" for response in successful_creates)
-        assert len(sent_messages) == len(successful_creates)
+        create_responses = [first_response, second_response]
+        assert sorted(response.status_code for response in create_responses) == [201, 409]
+        successful_create = next(response for response in create_responses if response.status_code == 201)
+        assert successful_create.json()["delivery_status"] == "sent"
+        assert len(sent_messages) == 1
 
         token_marker = "/staff-invite?token="
         sent_tokens = []
