@@ -145,7 +145,15 @@ export function NotificationsInbox() {
                   </small>
                 </div>
                 <div className="notification-card-actions">
-                  <a href={item.action_url}>{item.resource_type === "news_assignment" ? "مشاهدهٔ وظیفه" : "مشاهده"}</a>
+                  <a href={item.action_url}>
+                    {item.resource_type === "news_assignment"
+                      ? "مشاهدهٔ وظیفه"
+                      : item.resource_type === "news_comment"
+                        ? "مشاهدهٔ دیدگاه‌های من"
+                        : item.resource_type === "news_comment_block"
+                          ? "مشاهدهٔ وضعیت حساب دیدگاه"
+                          : "مشاهده"}
+                  </a>
                   {!item.is_read && (
                     <button type="button" disabled={busy} onClick={() => void markRead(item)}>
                       خوانده شد
