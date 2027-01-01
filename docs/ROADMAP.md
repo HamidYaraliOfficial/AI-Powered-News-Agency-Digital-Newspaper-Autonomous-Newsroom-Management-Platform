@@ -80,7 +80,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add a public news detail page that reads only published content.
 - [x] Add an initial role-aware newsroom workspace for draft submission, editorial queue and publication.
 - [x] Add category API, monthly archive API and public search/archive UI.
-- [ ] Add administrator-controlled homepage layout and dedicated category landing pages.
+- [x] Add an administrator-controlled homepage composer with persisted theme, ordered sections, visibility windows, category filters, curated published-story selection and breaking priority; guard editorial edits by role and audit every saved layout.
+
 - [x] Add public full-text search over published versions with category/year/month filters and pagination.
 - [x] Add monthly/year archive facets and public category discovery.
 - [x] Add public category landing routes driven by active database categories.
