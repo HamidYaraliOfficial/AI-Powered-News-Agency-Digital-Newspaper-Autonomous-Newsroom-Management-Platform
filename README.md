@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 65%**
+**پیشرفت کل پروژه: 66%**
 
-`[█████████████░░░░░░░] 205/314 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 207/315 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -119,6 +119,7 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news/search — public-only search across the published version by text, category, author ID, tag, content type, date range/year/month, sort order and pagination; returns only public-safe metadata.
 - GET /api/news/search/suggestions — title autocomplete from published stories, with bounded typo-correction suggestions when the main search has no matches.
 - GET /api/news/tags — tags used by currently published versions only.
+- Public topic routes: `/tags` lists those tags, `/tag/{slug}` shows published-only results, and tag links appear on article/search cards; topic pages are included in sitemap.xml and allowed by robots.txt.
 - GET /api/news/search/manage — status-aware internal newsroom search (including drafts and review states), restricted to section-editor, editor-in-chief and super-admin roles. Internal UI: /admin/news-search.
 - GET /api/news/archive — published article counts grouped by year/month.
 - GET /api/account/saved-news, GET /api/account/saved-news/{slug}/status, POST/DELETE /api/account/saved-news/{slug} — private per-user reading list.
