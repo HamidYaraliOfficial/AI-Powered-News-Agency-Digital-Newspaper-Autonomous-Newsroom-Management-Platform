@@ -183,6 +183,9 @@ export function NewsComments({ slug }: { slug: string }) {
         </div>
       </form>
 
+      {signedIn && (
+        <a className="news-comments-account-link" href="/account/comments">مشاهدهٔ وضعیت و مدیریت دیدگاه‌های من</a>
+      )}
       {message && <p className="news-comment-feedback" role="status">{message}</p>}
       {error && <p className="news-comment-error" role="alert">{error}</p>}
 
