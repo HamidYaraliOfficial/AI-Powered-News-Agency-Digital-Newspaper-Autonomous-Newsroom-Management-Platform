@@ -151,7 +151,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add member-scoped internal newsroom direct/story conversations, private message notifications and per-user assignment/feedback/message alert preferences.
   - [x] Add membership-scoped `@email` mentions, durable mention records, dedicated private in-app alerts and member-only mention suggestions; reject mentions outside the current thread.
   - [x] Add opt-in daily email digests for previous-UTC-day unread alerts, with a unique user/day ledger, bounded retries for confirmed pre-submission failures and no blind retry after ambiguous SMTP outcomes.
-  - [ ] Complete browser-driven notification preference acceptance, SMTP staging deliverability and manual review runbook for delivery-unknown ledger rows.
+  - [x] Add a super-admin-only manual review path for ambiguous SMTP outcomes, with one-time audited resolution and bounded retry only after provider-confirmed non-delivery.
+  - [ ] Complete browser-driven notification preference/manual-review acceptance and staging SMTP deliverability verification against provider event logs.
 
 ### Phase 7 — AI Model Gateway and governance
 - [x] Implement encrypted provider credential storage and encrypted model registry.
