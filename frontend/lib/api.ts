@@ -338,6 +338,18 @@ export type NewsPublicItem = {
   public_notice_at?: string | null;
 };
 
+export type NewsPublicTimelineEvent = {
+  event_type: "published" | "correction_published" | "unpublished" | "retracted";
+  label: string;
+  message: string;
+  occurred_at: string;
+};
+
+export type NewsPublicTimeline = {
+  slug: string;
+  items: NewsPublicTimelineEvent[];
+};
+
 export async function getPublishedNews(limit = 6): Promise<NewsPublicItem[]> {
   const response = await fetch(API_BASE + "/api/news?limit=" + encodeURIComponent(String(limit)), {
     headers: { Accept: "application/json" },
