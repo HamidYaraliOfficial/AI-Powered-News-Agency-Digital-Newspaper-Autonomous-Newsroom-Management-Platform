@@ -1,12 +1,42 @@
 import { notFound } from "next/navigation";
-import { publicMediaUrl } from "@/lib/api";
+import { NewsPublicTimeline, publicMediaUrl } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
 import { NewsComments } from "@/components/news-comments";
-import { getServerPublicNotice, getServerPublishedArticle, getServerRelatedNews, getSiteUrl } from "@/lib/public-server";
+import { getServerPublicNotice, getServerPublicTimeline, getServerPublishedArticle, getServerRelatedNews, getSiteUrl } from "@/lib/public-server";
+
+function PublicReportingTimeline({ timeline }: { timeline: NewsPublicTimeline | null }) {
+  if (!timeline || timeline.items.length === 0) return null;
+
+  return (
+    <section className="public-reporting-timeline" aria-labelledby="public-reporting-timeline-title">
+      <header className="public-reporting-timeline-header">
+        <span className="eyebrow">شفافیت تحریریه</span>
+        <h2 id="public-reporting-timeline-title">خط زمانی عمومی خبر</h2>
+      </header>
+      <ol>
+        {timeline.items.map((item) => (
+          <li key={item.event_type + "-" + item.occurred_at}>
+            <div className="public-reporting-timeline-entry">
+              <strong>{item.label}</strong>
+              <p>{item.message}</p>
+              <time dateTime={item.occurred_at}>
+                {new Date(item.occurred_at).toLocaleString("fa-IR")}
+              </time>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 
 export async function NewsReader({ slug }: { slug: string }) {
-  const article = await getServerPublishedArticle(slug);
+  const [article, timeline] = await Promise.all([
+    getServerPublishedArticle(slug),
+    getServerPublicTimeline(slug),
+  ]);
   if (!article) {
     const notice = await getServerPublicNotice(slug);
     if (!notice) notFound();
@@ -35,6 +65,7 @@ export async function NewsReader({ slug }: { slug: string }) {
           </div>
           <p className="tip-privacy-note">برای حفاظت از یکپارچگی فرایند تحریریه، این صفحه فقط اطلاعیهٔ عمومی را نمایش می‌دهد و یادداشت‌ها و جزئیات داخلی بررسی را منتشر نمی‌کند.</p>
         </article>
+        <PublicReportingTimeline timeline={timeline} />
         <footer className="news-reader-footer">
           <span>دیدبان · روزنامهٔ دیجیتال</span>
           <a href="/">بازگشت به صفحهٔ اصلی</a>
@@ -119,6 +150,7 @@ export async function NewsReader({ slug }: { slug: string }) {
             )}
           </aside>
         )}
+        <PublicReportingTimeline timeline={timeline} />
         <p className="news-reader-summary">{article.summary}</p>
         <SaveNewsButton slug={article.slug} />
         <div className="news-reader-body">{article.body}</div>
