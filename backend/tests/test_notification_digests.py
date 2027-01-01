@@ -12,7 +12,9 @@ from app.models import (
     Base,
     NotificationDigestDelivery,
     NotificationPreference,
+    Role,
     User,
+    UserRole,
     UserNotification,
 )
 from app.notification_digest_worker import run_once
@@ -412,6 +414,80 @@ def test_daily_digest_preference_is_exposed_and_default_off():
         # The digest toggle does not disable individual in-app notifications.
         assert disabled.json()["assignment_notifications"] is True
         assert disabled.json()["message_notifications"] is True
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_digest_operations_endpoint_is_super_admin_only_and_redacts_recipient_identity():
+    client, engine, factory = setup_client()
+    try:
+        admin_id = create_user(client, factory, "digest-ops-admin@example.com")
+        reader_id = create_user(client, factory, "digest-ops-reader@example.com")
+        password = "a-very-long-daily-digest-test-password"
+        admin_login = client.post(
+            "/api/auth/login",
+            json={"email": "digest-ops-admin@example.com", "password": password},
+        )
+        reader_login = client.post(
+            "/api/auth/login",
+            json={"email": "digest-ops-reader@example.com", "password": password},
+        )
+        assert admin_login.status_code == 200
+        assert reader_login.status_code == 200
+
+        with factory() as db:
+            role = Role(
+                slug="super_admin",
+                display_name="Super Admin",
+                description="Digest operations test role",
+                is_system=True,
+                is_active=True,
+            )
+            db.add(role)
+            db.flush()
+            db.add(UserRole(user_id=admin_id, role_id=role.id))
+            db.add(
+                NotificationDigestDelivery(
+                    user_id=admin_id,
+                    period_key="2027-01-01",
+                    notification_count=4,
+                    status="delivery_unknown",
+                    attempt_count=1,
+                    next_attempt_at=None,
+                    lease_until=None,
+                    sent_at=None,
+                    last_error_code="EmailDeliveryError",
+                    created_at=datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc),
+                    updated_at=datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc),
+                )
+            )
+            db.commit()
+
+        admin_headers = {"Authorization": "Bearer " + admin_login.json()["access_token"]}
+        reader_headers = {"Authorization": "Bearer " + reader_login.json()["access_token"]}
+
+        response = client.get(
+            "/api/admin/operations/notification-digests",
+            headers=admin_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status_counts"]["delivery_unknown"] == 1
+        assert len(response.json()["delivery_unknown"]) == 1
+        row = response.json()["delivery_unknown"][0]
+        assert row["period_key"] == "2027-01-01"
+        assert row["notification_count"] == 4
+        assert row["attempt_count"] == 1
+        assert "user_id" not in row
+        assert "email" not in row
+        assert "message" not in row
+
+        denied = client.get(
+            "/api/admin/operations/notification-digests",
+            headers=reader_headers,
+        )
+        assert denied.status_code == 403
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
