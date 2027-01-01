@@ -1068,6 +1068,7 @@ class AIAgentTaskCreate(BaseModel):
         "headline_suggestions",
         "claim_extraction",
         "seo",
+        "comment_moderation",
     ]
     content: str = Field(min_length=1, max_length=30000)
     instruction: str | None = Field(default=None, max_length=2000)
@@ -1152,8 +1153,8 @@ class AIAgentDefinitionCreate(BaseModel):
     description: str = Field(min_length=10, max_length=500)
     system_prompt: str = Field(min_length=30, max_length=16000)
     supported_tasks: list[Literal[
-        "draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"
-    ]] = Field(min_length=1, max_length=6)
+        "draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo", "comment_moderation", "comment_moderation"
+    ]] = Field(min_length=1, max_length=7)
     allowed_roles: list[Literal[
         "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
     ]] = Field(min_length=1, max_length=6)
@@ -1171,7 +1172,7 @@ class AIAgentDefinitionUpdate(BaseModel):
     system_prompt: str | None = Field(default=None, min_length=30, max_length=16000)
     supported_tasks: list[Literal[
         "draft", "copy_edit", "summarize", "headline_suggestions", "claim_extraction", "seo"
-    ]] | None = Field(default=None, min_length=1, max_length=6)
+    ]] | None = Field(default=None, min_length=1, max_length=7)
     allowed_roles: list[Literal[
         "reporter", "section_editor", "editor_in_chief", "super_admin", "fact_checker", "legal_reviewer"
     ]] | None = Field(default=None, min_length=1, max_length=6)
