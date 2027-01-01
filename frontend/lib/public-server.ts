@@ -1,6 +1,7 @@
 import type {
   HomepagePublicData,
   NewsCategoryItem,
+  NewsTag,
   NewsPublicItem,
   ReporterPublicListItem,
   ReporterPublicProfile,
@@ -51,6 +52,11 @@ export async function getServerPublishedNews(maxItems = 500): Promise<NewsPublic
 
 export async function getServerNewsCategories(): Promise<NewsCategoryItem[]> {
   return publicGet<NewsCategoryItem[]>("/api/news/categories");
+}
+
+
+export async function getServerNewsTags(): Promise<NewsTag[]> {
+  return publicGet<NewsTag[]>("/api/news/tags");
 }
 
 
