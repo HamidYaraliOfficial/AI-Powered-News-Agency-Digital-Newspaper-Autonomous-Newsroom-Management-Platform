@@ -1605,6 +1605,11 @@ class StaffDirectoryCandidate(BaseModel):
     role: str
 
 
+class NotificationDigestManualReviewRequest(BaseModel):
+    resolution: Literal["confirmed_sent", "confirmed_not_sent"]
+    reason: str = Field(min_length=20, max_length=1200)
+
+
 class NotificationPreferencesResponse(BaseModel):
     assignment_notifications: bool
     feedback_notifications: bool
