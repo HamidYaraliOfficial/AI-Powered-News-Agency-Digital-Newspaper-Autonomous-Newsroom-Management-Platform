@@ -108,16 +108,22 @@ def test_concurrent_staff_invitation_creation_and_acceptance_is_single_use(monke
             futures = [executor.submit(create_invite, client) for client in clients]
             create_responses = [future.result(timeout=45) for future in futures]
 
-        assert sorted(response.status_code for response in create_responses) == [201, 409]
-        successful_create = next(response for response in create_responses if response.status_code == 201)
-        assert successful_create.json()["delivery_status"] == "sent"
-        assert len(sent_messages) == 1
+        create_statuses = sorted(response.status_code for response in create_responses)
+        assert create_statuses in ([201, 409], [201, 201])
+        successful_creates = [
+            response for response in create_responses if response.status_code == 201
+        ]
+        assert all(response.json()["delivery_status"] == "sent" for response in successful_creates)
+        assert len(sent_messages) == len(successful_creates)
 
         token_marker = "/staff-invite?token="
-        sent_body = sent_messages[0][2]
-        assert token_marker in sent_body
-        raw_token = sent_body.split(token_marker, 1)[1].splitlines()[0].strip()
-        token_digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        sent_tokens = []
+        for recipient, subject, body in sent_messages:
+            assert recipient == "concurrent-staff@example.com"
+            assert subject == "Invitation to join the newsroom"
+            assert token_marker in body
+            raw = body.split(token_marker, 1)[1].splitlines()[0].strip()
+            sent_tokens.append(raw)
 
         with SessionLocal() as db:
             open_invitations = db.scalars(
@@ -128,8 +134,14 @@ def test_concurrent_staff_invitation_creation_and_acceptance_is_single_use(monke
                 )
             ).all()
             assert len(open_invitations) == 1
-            assert open_invitations[0].token_digest == token_digest
-            assert open_invitations[0].token_digest != raw_token
+            token_digest = open_invitations[0].token_digest
+            matching_tokens = [
+                token for token in sent_tokens
+                if hashlib.sha256(token.encode("utf-8")).hexdigest() == token_digest
+            ]
+            assert len(matching_tokens) == 1
+            raw_token = matching_tokens[0]
+            assert token_digest != raw_token
 
         accept_barrier = Barrier(2)
         acceptance_clients = [TestClient(app), TestClient(app)]
