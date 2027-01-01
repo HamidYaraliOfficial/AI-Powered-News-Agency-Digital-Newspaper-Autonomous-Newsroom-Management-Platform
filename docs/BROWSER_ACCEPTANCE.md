@@ -10,6 +10,8 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - The operator can record `confirmed_sent` with a meaningful review reason; the UI retains a success confirmation after refreshing the dashboard.
 - The operator can record `confirmed_not_sent` with a meaningful review reason; the UI indicates that a bounded retry has been queued.
 - A reader can opt in and out of the daily digest from `/account/notifications`; the test verifies that in-app assignment/message preferences remain unchanged.
+- An editor-in-chief can change the homepage theme, edit a section title/visibility and save the layout from `/admin/homepage`.
+- The homepage composer rejects an invalid section key without issuing a write request, and can add/persist a new custom section.
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
 
