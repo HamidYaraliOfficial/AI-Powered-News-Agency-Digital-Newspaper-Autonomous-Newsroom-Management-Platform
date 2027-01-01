@@ -153,7 +153,7 @@ This is the live execution plan for the repository. The original, full Persian r
   - [x] Add membership-scoped `@email` mentions, durable mention records, dedicated private in-app alerts and member-only mention suggestions; reject mentions outside the current thread.
   - [x] Add opt-in daily email digests for previous-UTC-day unread alerts, with a unique user/day ledger, bounded retries for confirmed pre-submission failures and no blind retry after ambiguous SMTP outcomes.
   - [x] Add a super-admin-only manual review path for ambiguous SMTP outcomes, with one-time audited resolution and bounded retry only after provider-confirmed non-delivery.
-  - [x] Add Chromium browser UI acceptance for super-admin digest review: both manual outcomes, reason validation and post-review feedback are exercised with deterministic API mocks.
+  - [x] Add Chromium browser UI acceptance for super-admin digest review and reader daily-digest opt-in/out; verify both review outcomes, reason validation and independence from in-app alert preferences with deterministic API mocks.
   - [ ] Complete live-backend authenticated browser acceptance for notification preferences/manual review and staging SMTP deliverability verification against provider event logs.
 
 ### Phase 7 — AI Model Gateway and governance
