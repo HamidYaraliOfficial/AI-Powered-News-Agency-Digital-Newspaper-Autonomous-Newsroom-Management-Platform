@@ -341,6 +341,56 @@ def test_expired_invitation_cannot_be_accepted_and_new_invitation_supersedes_old
             json={"token": second_token, "password": "a-valid-expired-invitation-password"},
         )
         assert expired_accept.status_code == 400
+        third = client.post(
+            "/api/admin/staff-invitations",
+            headers=auth_headers(admin_token),
+            json={"email": "superseded@example.com", "role_slug": "legal_reviewer"},
+        )
+        assert third.status_code == 201, third.text
+        with SessionLocal() as db:
+            expired_previous = db.get(StaffInvitation, second.json()["id"])
+            assert expired_previous is not None
+            assert expired_previous.revoked_at is not None
+            assert "Expired" in expired_previous.revoke_reason
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_database_rejects_two_open_invitations_for_the_same_email():
+    client, engine, SessionLocal = build_client()
+    try:
+        now = utc_now()
+        with SessionLocal() as db:
+            role = db.scalar(select(Role).where(Role.slug == "reporter"))
+            assert role is not None
+            first = StaffInvitation(
+                email="unique-open-invite@example.com",
+                role_id=role.id,
+                token_digest=hashlib.sha256(b"first-open-invite").hexdigest(),
+                created_at=now,
+                expires_at=now + timedelta(days=7),
+                delivery_status="sent",
+            )
+            second = StaffInvitation(
+                email="unique-open-invite@example.com",
+                role_id=role.id,
+                token_digest=hashlib.sha256(b"second-open-invite").hexdigest(),
+                created_at=now,
+                expires_at=now + timedelta(days=7),
+                delivery_status="sent",
+            )
+            db.add(first)
+            db.commit()
+            db.add(second)
+            try:
+                db.commit()
+                raise AssertionError("database accepted two simultaneously open invitations")
+            except Exception as exc:
+                from sqlalchemy.exc import IntegrityError
+                assert isinstance(exc, IntegrityError)
+                db.rollback()
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
