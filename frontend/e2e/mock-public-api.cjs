@@ -3,6 +3,32 @@ const http = require("node:http");
 const PORT = Number(process.env.PORT || 8001);
 const slug = "e2e-media-gallery";
 
+const reporterSlug = "e2e-public-reporter";
+const reporterEmail = "private-reporter-account@example.test";
+const reporter = {
+  slug: reporterSlug,
+  display_name: "خبرنگار آزمایشی",
+  job_title: "خبرنگار فناوری",
+  expertise: ["فناوری", "امنیت شبکه"],
+  image_url: null,
+  biography: "گزارشگر حوزهٔ فناوری، امنیت شبکه و زیرساخت‌های دیجیتال.",
+  article_count: 1,
+  latest_articles: [{
+    slug: "e2e-media-gallery",
+    title: "گزارش آزمایشی چندرسانه‌ای",
+    summary: "خلاصهٔ نسخهٔ فعلی منتشرشده برای آزمون پروفایل خبرنگار.",
+    published_at: "2027-01-01T07:00:00Z",
+  }],
+};
+const reporterDirectory = [{
+  slug: reporter.slug,
+  display_name: reporter.display_name,
+  job_title: reporter.job_title,
+  expertise: reporter.expertise,
+  image_url: reporter.image_url,
+  article_count: reporter.article_count,
+}];
+
 const media = [
   {
     id: "00000000-0000-4000-8000-000000000501",
@@ -120,6 +146,14 @@ const server = http.createServer((request, response) => {
   }
   if (request.method === "GET" && url.pathname === "/api/news/" + slug) {
     sendJson(response, 200, article);
+    return;
+  }
+  if (request.method === "GET" && url.pathname === "/api/reporters") {
+    sendJson(response, 200, reporterDirectory);
+    return;
+  }
+  if (request.method === "GET" && url.pathname === "/api/reporters/" + reporterSlug) {
+    sendJson(response, 200, reporter);
     return;
   }
   if (request.method === "GET" && url.pathname === "/api/news/" + slug + "/timeline") {
