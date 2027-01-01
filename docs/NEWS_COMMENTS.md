@@ -10,7 +10,7 @@ The current implementation is deliberately conservative:
 - Replies are limited to one level and can only target an approved top-level comment on the same article.
 - Editing an approved comment returns it to `pending` so material edits cannot bypass review.
 - Reports do not automatically delete content. Three unique reporter accounts cause a temporary `reported` state that hides the comment until a moderator reviews it.
-- Moderator decisions require a reason for rejection, hiding or spam classification and are written to the comment event history and audit log.
+- Moderator decisions require a reason for rejection, hiding or spam classification and are written to the comment event history and audit log. A moderator cannot decide on their own comment or review an appeal against a decision they personally made; an appeal requires a different active moderator.
 - An accepted appeal returns the comment to `pending`; an appeal does not publish it.
 - Comment-only user suspensions block new comments without disabling the account or its ability to read the newspaper. Suspensions may be permanent or expire at a specified timezone-aware timestamp. Lifting a suspension retains its history and requires a reason.
 - The built-in `comment-moderator` Agent is available only to section editors, editors-in-chief and super administrators. It can classify supplied comment text and suggest a human review path, but its output remains a normal encrypted task requiring human review. It has no tools or direct database/moderation API access. No AI model automatically approves, rejects, hides or blocks a comment.
