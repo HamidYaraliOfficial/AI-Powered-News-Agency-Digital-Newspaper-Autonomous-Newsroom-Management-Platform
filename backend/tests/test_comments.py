@@ -511,3 +511,73 @@ def test_moderation_decisions_notify_only_the_comment_author_and_disallow_self_r
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_appeal_requires_a_moderator_other_than_the_original_decision_maker():
+    client, engine, SessionLocal = build_client()
+    try:
+        author_token, author_id = register_login(client, "appeal-separation-author@example.com")
+        original_token, original_id = register_login(client, "appeal-original-moderator@example.com")
+        independent_token, independent_id = register_login(client, "appeal-independent-moderator@example.com")
+        grant_role(SessionLocal, original_id, "section_editor")
+        grant_role(SessionLocal, independent_id, "section_editor")
+        seed_published_article(SessionLocal, author_id, "appeal-separation-story")
+
+        created = client.post(
+            "/api/news/appeal-separation-story/comments",
+            headers=headers(author_token),
+            json={"content": "This comment is rejected and then appealed for independent review."},
+        )
+        assert created.status_code == 201, created.text
+        comment_id = created.json()["id"]
+
+        rejected = client.patch(
+            f"/api/comments/manage/{comment_id}",
+            headers=headers(original_token),
+            json={
+                "status": "rejected",
+                "reason": "The original moderator determined this comment violates the discussion rules.",
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+
+        appeal = client.post(
+            f"/api/comments/{comment_id}/appeals",
+            headers=headers(author_token),
+            json={"reason": "I disagree with the rejection and request a different moderator to review the context."},
+        )
+        assert appeal.status_code == 201, appeal.text
+        appeal_id = appeal.json()["id"]
+
+        same_moderator = client.patch(
+            f"/api/comments/manage/appeals/{appeal_id}",
+            headers=headers(original_token),
+            json={
+                "status": "accepted",
+                "reviewer_note": "The original reviewer must not decide this appeal.",
+            },
+        )
+        assert same_moderator.status_code == 403
+
+        independent_review = client.patch(
+            f"/api/comments/manage/appeals/{appeal_id}",
+            headers=headers(independent_token),
+            json={
+                "status": "accepted",
+                "reviewer_note": "Independent review accepts the appeal and returns the comment to the pending queue.",
+            },
+        )
+        assert independent_review.status_code == 200, independent_review.text
+        assert independent_review.json()["status"] == "accepted"
+
+        with SessionLocal() as db:
+            comment = db.get(NewsComment, comment_id)
+            assert comment is not None
+            assert comment.status == "pending"
+            appeal_record = db.get(NewsCommentAppeal, appeal_id)
+            assert appeal_record is not None
+            assert appeal_record.reviewer_user_id == independent_id
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
