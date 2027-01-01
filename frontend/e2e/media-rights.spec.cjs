@@ -210,7 +210,7 @@ test("media manager registers provenance and licence, independent reviewer clear
   await page.getByLabel("محدودیت‌های انتشار").fill(
     "برش گمراه‌کننده و استفادهٔ تبلیغاتی مجاز نیست.",
   );
-  await expect(page.getByLabel("وب‌سایت")).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "وب‌سایت" })).toBeChecked();
   await page.getByRole("button", { name: "ثبت دارایی و ارسال برای بررسی" }).click();
 
   await expect(page.getByRole("status").filter({
@@ -280,7 +280,7 @@ test("media manager without media.review cannot clear rights", async ({ page }) 
   await page.getByLabel("نشانی مدرک اجازه / منبع").fill("https://source.example.test/cc0-evidence");
   await page.getByLabel("متن انتساب اجباری").fill("CC0; no attribution required.");
   await page.getByRole("button", { name: "ثبت دارایی و ارسال برای بررسی" }).click();
-  await expect(page.getByText("در انتظار بررسی", { exact: true })).toBeVisible();
+  await expect(page.locator(".media-rights-item .media-rights-status").filter({ hasText: "در انتظار بررسی" })).toBeVisible();
 
   await page.getByLabel("تصمیم").selectOption("cleared");
   await page.getByRole("button", { name: "ثبت تصمیم حقوق" }).click();
