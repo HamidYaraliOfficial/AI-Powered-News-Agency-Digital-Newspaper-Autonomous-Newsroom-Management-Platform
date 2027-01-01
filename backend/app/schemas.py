@@ -1446,6 +1446,18 @@ class NewsPublicNoticeResponse(BaseModel):
     notice_at: datetime
     public_version_number: int | None
 
+class NewsPublicTimelineEventResponse(BaseModel):
+    event_type: Literal["published", "correction_published", "unpublished", "retracted"]
+    label: str
+    message: str
+    occurred_at: datetime
+
+
+class NewsPublicTimelineResponse(BaseModel):
+    slug: str
+    items: list[NewsPublicTimelineEventResponse] = Field(default_factory=list)
+
+
 
 
 class NewsAssignmentCreate(BaseModel):
