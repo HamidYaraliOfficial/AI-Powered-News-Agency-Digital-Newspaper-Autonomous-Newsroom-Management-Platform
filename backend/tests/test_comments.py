@@ -328,3 +328,40 @@ def test_comment_moderation_is_permission_gated_and_private_comments_are_not_exp
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_moderator_can_open_a_reported_comment_outside_the_selected_queue():
+    client, engine, SessionLocal = build_client()
+    try:
+        author_token, author_id = register_login(client, "moderated-detail-author@example.com")
+        editor_token, editor_id = register_login(client, "moderated-detail-editor@example.com")
+        reader_token, _ = register_login(client, "moderated-detail-reader@example.com")
+        grant_role(SessionLocal, editor_id, "section_editor")
+        seed_published_article(SessionLocal, author_id, "moderated-detail-story")
+
+        created = client.post(
+            "/api/news/moderated-detail-story/comments",
+            headers=headers(author_token),
+            json={"content": "This pending comment can be opened by its moderator."},
+        )
+        assert created.status_code == 201, created.text
+        comment_id = created.json()["id"]
+
+        detail = client.get(
+            f"/api/comments/manage/{comment_id}",
+            headers=headers(editor_token),
+        )
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["id"] == comment_id
+        assert detail.json()["status"] == "pending"
+        assert detail.json()["author_email"] == "moderated-detail-author@example.com"
+
+        denied = client.get(
+            f"/api/comments/manage/{comment_id}",
+            headers=headers(reader_token),
+        )
+        assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
