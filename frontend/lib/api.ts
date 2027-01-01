@@ -1810,6 +1810,7 @@ export type NotificationPreferences = {
   feedback_notifications: boolean;
   message_notifications: boolean;
   breaking_news_notifications: boolean;
+  comment_notifications: boolean;
   updated_at: string;
 };
 
@@ -1996,7 +1997,7 @@ export type UserNotification = {
   id: string;
   actor_user_id: string | null;
   actor_email: string | null;
-  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned" | "staff_message_received";
+  notification_type: "assignment_created" | "assignment_status_changed" | "assignment_cancelled" | "feedback_assigned" | "staff_message_received" | "breaking_news_created" | "breaking_news_updated" | "comment_moderation_update";
   title: string;
   message: string;
   resource_type: string;
