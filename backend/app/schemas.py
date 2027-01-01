@@ -568,6 +568,38 @@ class AuditEventResponse(BaseModel):
 
 
 
+class AuthLockedAccountItem(BaseModel):
+    user_id: str
+    masked_email: str
+    failed_attempts: int
+    locked_until: datetime
+    last_failed_at: datetime | None
+
+
+class AuthAbuseFingerprintMetric(BaseModel):
+    fingerprint_prefix: str
+    event_count: int
+    failed_attempts: int
+    lockout_events: int
+    blocked_attempts: int
+
+
+class AuthSecurityDashboardResponse(BaseModel):
+    generated_at: datetime
+    period_start: datetime
+    period_hours: int
+    failed_logins: int
+    lockout_events: int
+    blocked_attempts: int
+    active_locked_accounts: int
+    locked_accounts: list[AuthLockedAccountItem] = Field(default_factory=list)
+    top_account_fingerprints: list[AuthAbuseFingerprintMetric] = Field(default_factory=list)
+    top_client_fingerprints: list[AuthAbuseFingerprintMetric] = Field(default_factory=list)
+    sampled_event_count: int
+    event_sample_truncated: bool
+
+
+
 class NewsSourceResponse(BaseModel):
     id: str
     version_number: int
