@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     newsletter_worker_poll_seconds: float = Field(default=15.0, ge=1.0, le=300.0)
     notification_digest_worker_poll_seconds: float = Field(default=60.0, ge=5.0, le=3600.0)
     notification_digest_hour_utc: int = Field(default=8, ge=0, le=23)
+    notification_digest_retention_days: int = Field(default=180, ge=30, le=3650)
     ai_task_lease_minutes: int = Field(default=5, ge=1, le=30)
     redis_url: str | None = None
     require_email_verification: bool = False
