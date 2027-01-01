@@ -108,8 +108,8 @@ export function MediaRightsManager() {
       setError("برای اتصال دارایی به خبر، شمارهٔ نسخهٔ معتبر نیز لازم است.");
       return;
     }
-    if (file && !["image", "illustration", "infographic", "video", "audio"].includes(String(form.get("media_type")))) {
-      setError("آپلود مستقیم برای تصویر، ویدئو یا صوت پشتیبانی می‌شود. برای سند، از منبع امن و کنترل‌شده استفاده کنید.");
+    if (file && !["image", "illustration", "infographic", "video", "audio", "document"].includes(String(form.get("media_type")))) {
+      setError("آپلود مستقیم برای تصویر، ویدئو، صوت و PDF پشتیبانی می‌شود. قالب‌های سندی دیگر باید از منبع HTTPS کنترل‌شده ثبت شوند.");
       return;
     }
     if (!permittedUses.length) {
@@ -245,8 +245,8 @@ export function MediaRightsManager() {
                 <option value="document">سند</option><option value="other">سایر</option>
               </select>
             </label>
-            <label>آپلود فایل (JPEG / PNG / WebP / MP4 / MP3 / WAV، حداکثر ۲۰ مگابایت)
-              <input name="file" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mp3,.wav,image/jpeg,image/png,image/webp,video/mp4,audio/mpeg,audio/wav" />
+            <label>آپلود فایل (JPEG / PNG / WebP / MP4 / MP3 / WAV / PDF، حداکثر ۲۰ مگابایت)
+              <input name="file" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mp3,.wav,.pdf,image/jpeg,image/png,image/webp,video/mp4,audio/mpeg,audio/wav,application/pdf" />
             </label>
             <label>یا آدرس فایل HTTPS (برای منبع/مخزن خارجی)
               <input name="storage_url" type="url" dir="ltr" placeholder="https://cdn.example.com/media.jpg" />
