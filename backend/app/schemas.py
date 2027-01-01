@@ -512,6 +512,38 @@ class NewsCommentUserBlockListResponse(BaseModel):
     items: list[NewsCommentUserBlockResponse]
 
 
+class StaffInvitationCreateRequest(BaseModel):
+    email: EmailStr
+    role_slug: Literal[
+        "reporter", "section_editor", "fact_checker", "legal_reviewer", "editor_in_chief"
+    ]
+    expires_in_days: int = Field(default=7, ge=1, le=30)
+
+
+class StaffInvitationAcceptRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class StaffInvitationRevokeRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1200)
+
+
+class StaffInvitationResponse(BaseModel):
+    id: str
+    email: EmailStr
+    role_slug: str
+    created_by_user_id: str | None
+    accepted_by_user_id: str | None
+    created_at: datetime
+    expires_at: datetime
+    accepted_at: datetime | None
+    revoked_at: datetime | None
+    revoke_reason: str | None
+    delivery_status: Literal["sending", "sent", "failed", "unknown"]
+    delivery_updated_at: datetime | None
+
+
 class HomepageSectionInput(BaseModel):
     id: str | None = None
     section_key: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
