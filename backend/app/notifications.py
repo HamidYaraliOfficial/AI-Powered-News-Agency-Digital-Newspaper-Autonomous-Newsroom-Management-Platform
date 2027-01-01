@@ -129,6 +129,7 @@ def get_notification_preferences(
         message_notifications=preferences.message_notifications,
         breaking_news_notifications=preferences.breaking_news_notifications,
         comment_notifications=preferences.comment_notifications,
+        daily_digest_notifications=preferences.daily_digest_notifications,
         updated_at=preferences.updated_at,
     )
 
@@ -159,5 +160,6 @@ def update_notification_preferences(
         message_notifications=preferences.message_notifications,
         breaking_news_notifications=preferences.breaking_news_notifications,
         comment_notifications=preferences.comment_notifications,
+        daily_digest_notifications=preferences.daily_digest_notifications,
         updated_at=preferences.updated_at,
     )
