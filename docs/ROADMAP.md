@@ -255,7 +255,7 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [x] Public archive and internal newsroom search UIs are connected to their respective APIs.
   - [ ] Complete CI verification for the final search commits and browser-level accessibility/usability acceptance.
 - [x] 36.4 Build public reporter profiles while enforcing separate private staff-data permissions; include journalist self-service, editor-controlled visibility and published-only bylines.
-- [ ] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
+- [x] 36.5 Add breaking-news priorities (normal, important, urgent, critical), public ticker, internal alerts, rapid assignment and update history.
   - [x] Keep the public ticker linked only to active, in-window items backed by published article versions; preserve normal/important/urgent/critical presentation.
   - [x] Fix the PATCH handler registration so priority/window/note updates reach the intended endpoint.
   - [x] Add append-only event records with actor, timestamp, before/after snapshots and an authorized history API/UI.
@@ -347,7 +347,9 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Keep event history private behind newsroom administrative roles and expose the last 100 events in the breaking-news manager.
 - [x] Send database-backed in-app alerts to active newsroom leadership and section editors, respecting per-user alert preferences.
 - [x] Provide a rapid assignment handoff that preselects the linked story on the existing permission-checked assignment board.
-- [ ] Confirm migration 0036 and the latest test/build/security pipeline; perform browser-level interaction/accessibility testing.
+- [x] Confirm migration 0036 and latest Backend tests, SQLite/PostgreSQL migration checks, TypeScript, Next.js build and Security/CodeQL pipeline.
+- [x] Add Chromium E2E for published-story selection, priority/time-window configuration, creation, priority update, event history, deactivation and public ticker privacy.
+- [ ] Complete live-backend authenticated browser acceptance, keyboard/screen-reader review and external email/SMS/push delivery adapters where required.
 
 ### Requirement 36.4 — reporter profiles (implementation record)
 
