@@ -13,7 +13,7 @@ The current implementation is deliberately conservative:
 - Moderator decisions require a reason for rejection, hiding or spam classification and are written to the comment event history and audit log.
 - An accepted appeal returns the comment to `pending`; an appeal does not publish it.
 - Comment-only user suspensions block new comments without disabling the account or its ability to read the newspaper. Suspensions may be permanent or expire at a specified timezone-aware timestamp. Lifting a suspension retains its history and requires a reason.
-- No AI model automatically approves, rejects, hides or blocks a comment. An AI moderation assistant remains a future supervised capability and must only make recommendations until separately reviewed.
+- The built-in `comment-moderator` Agent is available only to section editors, editors-in-chief and super administrators. It can classify supplied comment text and suggest a human review path, but its output remains a normal encrypted task requiring human review. It has no tools or direct database/moderation API access. No AI model automatically approves, rejects, hides or blocks a comment.
 
 ## Data model
 
@@ -118,4 +118,4 @@ CI runs backend integration tests, SQLite and PostgreSQL migration upgrade/downg
 - The report threshold is a temporary visibility safeguard, not a truth/abuse classifier; brigading resistance, account reputation and appeals SLAs need product-policy decisions.
 - The current system does not implement a global account ban, IP ban, automated spam classifier or automatic AI moderation.
 - User notification delivery for moderation decisions and appeal outcomes is not yet implemented.
-- AI-assisted categorization may be added later as a recommendation-only agent, with human final decision, explicit provider data policy and independent security tests.
+- The recommendation-only AI triage workflow is implemented; browser acceptance, provider data-processing review and prompt-injection red-team tests remain release gates.
