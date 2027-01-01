@@ -10,6 +10,7 @@ import {
   getStaffDirectory,
   getStaffMessageThreads,
   getStaffMessages,
+  getStaffMessageThreadMembers,
   sendStaffMessage,
 } from "@/lib/api";
 
@@ -22,6 +23,7 @@ export function StaffMessagingWorkspace() {
   const [staff, setStaff] = useState<StaffDirectoryCandidate[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<StaffMessageItem[]>([]);
+  const [threadMembers, setThreadMembers] = useState<StaffDirectoryCandidate[]>([]);
   const [memberId, setMemberId] = useState("");
   const [articleSlug, setArticleSlug] = useState("");
   const [threadTitle, setThreadTitle] = useState("");
@@ -62,12 +64,17 @@ export function StaffMessagingWorkspace() {
     async function loadMessages() {
       if (!selectedId) {
         setMessages([]);
+        setThreadMembers([]);
         return;
       }
       try {
-        const result = await getStaffMessages(selectedId);
+        const [result, members] = await Promise.all([
+          getStaffMessages(selectedId),
+          getStaffMessageThreadMembers(selectedId),
+        ]);
         if (active) {
           setMessages(result);
+          setThreadMembers(members);
           void loadThreads();
         }
       } catch (reason) {
@@ -106,6 +113,14 @@ export function StaffMessagingWorkspace() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function insertMention(candidate: StaffDirectoryCandidate) {
+    const token = "@" + candidate.email;
+    setBody((current) => {
+      if (current.toLocaleLowerCase().includes(token.toLocaleLowerCase())) return current;
+      return current.trimEnd() + (current.trim() ? " " : "") + token + " ";
+    });
   }
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
@@ -198,7 +213,23 @@ export function StaffMessagingWorkspace() {
                 <label htmlFor="staff-message-body">پیام جدید</label>
                 <textarea id="staff-message-body" value={body} onChange={(event) => setBody(event.target.value)}
                   rows={3} maxLength={5000} required placeholder="پیام خود را بنویسید..." />
-                <div><small>{body.length.toLocaleString("fa-IR")} / ۵۰۰۰</small>
+                {threadMembers.length > 0 && (
+                  <div className="staff-message-mention-choices" role="group" aria-label="اشاره به اعضای این گفتگو">
+                    <span>اشاره به عضو گفتگو:</span>
+                    {threadMembers.map((candidate) => (
+                      <button
+                        type="button"
+                        key={candidate.id}
+                        disabled={busy}
+                        onClick={() => insertMention(candidate)}
+                        title={"افزودن @" + candidate.email}
+                      >
+                        @{candidate.email}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div><small>{body.length.toLocaleString("fa-IR")} / ۵۰۰۰ · برای اعلان mention، همکار را از فهرست بالا انتخاب کنید.</small>
                   <button type="submit" className="newsroom-primary-button" disabled={busy || !body.trim()}>
                     {busy ? "در حال ارسال..." : "ارسال پیام"}
                   </button>
