@@ -10,6 +10,7 @@ The feature is a bounded, database-backed, text-only staff conversation service.
 |---|---|---|
 | GET | `/api/staff-messages/staff` | Find active eligible staff accounts for a conversation. |
 | GET | `/api/staff-messages/threads` | List only threads where the authenticated user is a member. |
+| GET | `/api/staff-messages/threads/{id}/members` | List active members of a thread for its current members only; used for safe mention suggestions. |
 | POST | `/api/staff-messages/threads` | Create a direct or story-linked thread and set its membership. |
 | GET | `/api/staff-messages/threads/{id}/messages` | Read messages, mark the user's membership as read. |
 | POST | `/api/staff-messages/threads/{id}/messages` | Send a text message to the thread. |
@@ -17,7 +18,20 @@ The feature is a bounded, database-backed, text-only staff conversation service.
 
 The browser workspace is `/newsroom/messages`. A thread's membership is checked on every operation in the backend. A non-member receives the same 404 response as an unknown thread; knowing a thread ID is not sufficient. Every participant must be active and have an eligible newsroom role. Story-linked threads do not disclose the draft body; private-story thread creation is limited to the story author or an editor with the required scope.
 
-Messages are plain text and limited to 5,000 characters. React renders the body as text, never as HTML. Notifications are persisted in the same transaction as the message. Audit events record message ID and body length, not the message body. The API rate-limits directory, thread creation, message listing, read-state changes and send operations. The underlying permission is `staff_messages.use`.
+Messages are plain text and limited to 5,000 characters. React renders the body as text, never as HTML.
+
+### In-thread mentions
+
+A sender can mention a colleague by typing `@email` using the exact email address of an active member of the current thread. The composer exposes a member-scoped suggestion list from `GET /api/staff-messages/threads/{id}/members`; the caller must already be a thread member to access it.
+
+- The backend resolves mention addresses only against active members of that same thread. An address that is not a member is rejected with HTTP 422; the message, mention rows and notifications are not committed.
+- Mention recipients are stored in `staff_message_mentions` with a unique (message, recipient) constraint. Duplicate mentions in the same message create one record and one alert.
+- A mention creates a `staff_message_mention` notification with a dedicated title and a link back to the conversation. Other participants receive the normal `staff_message_received` notification.
+- Both notification types obey the existing per-user `message_notifications` preference and per-thread mute setting. Mentioning the sender themself does not create a self-notification.
+- The append-only message audit records the message ID, body length and mention count only. It never stores mention email addresses or message contents.
+
+The syntax is deliberately limited to exact email-based mentions; it does not search for or disclose accounts outside the thread, and it does not implement external push/email notifications or digest delivery.
+ Notifications are persisted in the same transaction as the message. Audit events record message ID and body length, not the message body. The API rate-limits directory, thread creation, message listing, read-state changes and send operations. The underlying permission is `staff_messages.use`.
 
 ### Notification preferences
 
