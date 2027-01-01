@@ -13,6 +13,7 @@ import {
   getNewsCommentReports,
   getNewsCommentUserBlocks,
   blockUserFromCommenting,
+  createAIAgentTask,
   liftNewsCommentUserBlock,
   moderateNewsComment,
   refreshAccessToken,
@@ -62,6 +63,7 @@ export function CommentModerationManager() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [aiTaskId, setAiTaskId] = useState<string | null>(null);
 
   const selected = useMemo(
     () => selectedDetail ?? comments.find((item) => item.id === selectedId) ?? null,
@@ -127,6 +129,36 @@ export function CommentModerationManager() {
       setNotice("صف نظرات، گزارش‌ها و اعتراض‌ها تازه‌سازی شد.");
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "تازه‌سازی صف انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requestAiTriage() {
+    if (!selected) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setAiTaskId(null);
+    try {
+      const queued = await createAIAgentTask({
+        agent_slug: "comment-moderator",
+        task_type: "comment_moderation",
+        content: JSON.stringify({
+          article_title: selected.article_title,
+          comment_text: selected.content,
+          current_status: selected.status,
+          open_report_count: selected.report_count,
+          prior_moderation_reason: selected.moderation_reason,
+        }),
+        instruction: "Classify possible policy concerns and recommend a human review path. Return JSON only. Do not decide or execute moderation.",
+      });
+      setAiTaskId(queued.id);
+      setNotice("پیشنهاد AI در صف قرار گرفت. خروجی فقط برای کمک به ناظر است و هیچ وضعیت دیدگاهی را تغییر نمی‌دهد.");
+    } catch (reason) {
+      setError(reason instanceof ApiError
+        ? reason.message
+        : "ایجاد وظیفهٔ پیشنهاد نظارت AI انجام نشد. وضعیت Gateway و مجوز مدل را بررسی کنید.");
     } finally {
       setBusy(false);
     }
@@ -341,6 +373,20 @@ export function CommentModerationManager() {
               </div>
             </section>
           )}
+          <div className="comment-ai-triage">
+            <div>
+              <strong>پیشنهاد کمکی هوش مصنوعی</strong>
+              <small>دسته‌بندی ریسک و پیشنهاد مسیر بررسی؛ بدون تأیید، رد، پنهان‌سازی یا تعلیق خودکار.</small>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void requestAiTriage()}>
+              {busy ? "در حال ثبت..." : "درخواست پیشنهاد AI"}
+            </button>
+            {aiTaskId && (
+              <p role="status">
+                Task: <code>{aiTaskId}</code> · <a href="/newsroom/ai">مشاهدهٔ خروجی در فضای کار AI</a>
+              </p>
+            )}
+          </div>
           <div className="comment-moderation-decision">
             <label>اقدام
               <select value={decision} onChange={(event) => setDecision(event.target.value as Decision)}>
