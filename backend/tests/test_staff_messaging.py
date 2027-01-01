@@ -216,7 +216,7 @@ def test_staff_message_mentions_are_membership_scoped_and_create_private_mention
         notification = recipient_inbox.json()["items"][0]
         assert notification["notification_type"] == "staff_message_mention"
         assert notification["resource_id"] == thread_id
-        assert "نام برده" in notification["title"]
+        assert "اشاره شد" in notification["title"]
 
         outsider_inbox = client.get("/api/notifications", headers=outsider)
         assert outsider_inbox.status_code == 200
