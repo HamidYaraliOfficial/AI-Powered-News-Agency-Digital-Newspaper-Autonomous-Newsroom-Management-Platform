@@ -344,3 +344,65 @@ def test_draft_tag_and_content_type_metadata_is_copied_to_new_versions():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_related_news_ranks_shared_tags_and_excludes_private_or_superseded_content():
+    client, engine, factory = setup_client()
+    try:
+        author_id, _ = seed_news(factory)
+        with factory() as db:
+            category = db.scalar(select(NewsCategory).where(NewsCategory.slug == "advanced-technology"))
+            tag = db.scalar(select(NewsTag).where(NewsTag.slug == "sdn"))
+            assert category is not None
+            assert tag is not None
+            article = NewsArticle(
+                slug="quantum-network-related",
+                title="A second published network analysis",
+                subtitle=None,
+                summary="A related public analysis sharing the network research topic.",
+                body="A sufficiently long public article body for the related story API integration test.",
+                category_id=category.id,
+                author_user_id=author_id,
+                status="published",
+                current_version_number=1,
+                published_version_number=1,
+                published_at=datetime(2026, 6, 28, 12, 0, tzinfo=timezone.utc),
+            )
+            db.add(article)
+            db.flush()
+            version = NewsVersion(
+                article_id=article.id,
+                version_number=1,
+                title=article.title,
+                subtitle=None,
+                summary=article.summary,
+                body=article.body,
+                content_type="analysis",
+                created_by_user_id=author_id,
+                created_at=datetime(2026, 6, 28, 12, 0, tzinfo=timezone.utc),
+            )
+            version.tags = [tag]
+            db.add(version)
+            db.commit()
+
+        related = client.get("/api/news/quantum-network-analysis/related")
+        assert related.status_code == 200, related.text
+        items = related.json()
+        assert items
+        assert items[0]["slug"] == "quantum-network-related"
+        assert all(item["slug"] != "quantum-network-analysis" for item in items)
+        assert all(item["slug"] != "draft-quantum-secret" for item in items)
+        assert items[0]["tags"][0]["slug"] == "sdn"
+        assert "author_user_id" not in items[0]
+        assert "author_email" not in items[0]
+
+        limited = client.get("/api/news/quantum-network-analysis/related?limit=1")
+        assert limited.status_code == 200
+        assert len(limited.json()) == 1
+
+        draft_source = client.get("/api/news/draft-quantum-secret/related")
+        assert draft_source.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
