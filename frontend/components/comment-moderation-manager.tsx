@@ -145,6 +145,8 @@ export function CommentModerationManager() {
         agent_slug: "comment-moderator",
         task_type: "comment_moderation",
         content: JSON.stringify({
+          comment_id: selected.id,
+          article_slug: selected.article_slug,
           article_title: selected.article_title,
           comment_text: selected.content,
           current_status: selected.status,
