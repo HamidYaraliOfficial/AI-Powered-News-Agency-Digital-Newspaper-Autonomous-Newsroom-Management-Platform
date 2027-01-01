@@ -64,6 +64,33 @@ Removed assignments are soft-revoked rather than deleted. Regranting a role reac
 
 The web manager is available at \`/admin/rbac\`. A super administrator can search an account, inspect current/history assignments, select multiple roles, choose a primary role, set an optional expiry and save.
 
+
+## Staff invitations
+
+The separate invitation workflow provisions a new newsroom identity; it does not replace the RBAC manager and cannot attach privileges to an existing account.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/admin/staff-invitations` | `super_admin` | Create and email a time-limited invitation |
+| GET | `/api/admin/staff-invitations` | `super_admin` | List the latest 100 invitation records and delivery state |
+| POST | `/api/admin/staff-invitations/{id}/revoke` | `super_admin` | Revoke a pending invitation with a reason |
+| POST | `/api/auth/staff-invitations/accept` | Public, one-time token | Create a new staff account and normalized role assignment |
+
+Allowed invitation roles: `reporter`, `section_editor`, `fact_checker`, `legal_reviewer`, `editor_in_chief`. The invitation API rejects `super_admin` and `reader`; the first super administrator must still be provisioned through the trusted bootstrap command.
+
+Security properties:
+- Public registration continues to assign only `reader`.
+- Invitations to an email that already has an account return HTTP 409. Existing users must sign in and use the RBAC manager for role assignment.
+- Raw invitation tokens are sent only by email. The database stores a SHA-256 digest, never the raw token. Tokens are random, single-use, time-limited and checked under a row lock.
+- A newer invitation for the same address revokes any older active invitation.
+- Acceptance creates the invited account, sets the initial primary role and creates the normalized `user_roles` assignment in the same transaction. The invited email is marked verified because the recipient must possess the email-delivered token.
+- Acceptance does not issue a session or log the user in automatically. The new staff member signs in through the standard authentication flow.
+- SMTP delivery certainty is recorded as `sent`, `failed` or `unknown`. An ambiguous post-submission result is never automatically retried; the administrator must inspect delivery and revoke/reissue if needed.
+- Creation, supersession, delivery updates, revocation and acceptance are audit logged. Rate limits apply to issuance and public acceptance.
+
+The administrator workspace is `/admin/staff-invitations`; recipients accept invitations at `/staff-invite`. Backend authorization remains authoritative.
+
+
 ## Authorization behaviour
 
 - \`active_role_slugs\` returns active, non-expired and non-revoked role assignments, limited to active roles.
