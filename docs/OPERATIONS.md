@@ -23,6 +23,7 @@ Required production settings:
 - COOKIE_SECURE=true; HTTPS for all public traffic.
 - Exact CORS_ORIGINS, not *.
 - REDIS_URL for distributed rate limiting, worker heartbeats and production readiness.
+- AUTH_LOGIN_LOCKOUT_THRESHOLD (default 5) and AUTH_LOGIN_FAILURE_RESET_MINUTES (default 30) for persistent progressive account lockout.
 - REQUIRE_EMAIL_VERIFICATION=true, SMTP_HOST, SMTP_FROM_EMAIL, and valid SMTP credentials as needed.
 - HTTPS PUBLIC_APP_URL.
 - Separate, valid Fernet keys: TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY, AI_TASK_ENCRYPTION_KEY and NEWSLETTER_PII_ENCRYPTION_KEY.
@@ -98,6 +99,7 @@ The restore command above is destructive to objects in the target database becau
 - **Worker stale:** inspect container state/logs and Redis connectivity. An expired AI task lease is marked failed rather than blindly re-executed, avoiding duplicate provider charges. Reconcile task output/usage manually before creating a replacement task.
 - **Scheduled publication blocked:** inspect the article lifecycle timeline and version-bound approval, fact-check, legal review, publisher account and role. Re-schedule only after required gates are valid again.
 - **Credential exposure:** disable the provider, rotate its key at the provider, rotate the stored encrypted key through the admin UI, inspect audit events, and follow the provider's incident procedure.
+- **Repeated login failures/account lockout:** inspect protected audit events `auth.login_failed`, `auth.login_locked` and `auth.login_blocked_lockout`. Correlate HMAC account/client fingerprints and request IDs; audit metadata intentionally contains no raw email, password or IP address. Do not clear the user lockout fields directly in SQL as an operational shortcut. Confirm the account owner through the normal identity-recovery procedure and use a successful password reset to clear the lock and revoke existing sessions. External alert routing and a dedicated lockout-rate dashboard are not yet implemented.
 
 ## Open production acceptance
 
@@ -113,4 +115,5 @@ The repository does not yet include automated backup scheduling, WAL/PITR config
 - POST /api/newsletter/confirm activates the subscription. POST /api/newsletter/unsubscribe cancels pending or active subscriptions.
 - Subscriber email is stored only as Fernet ciphertext; lookup uses an HMAC digest with NEWSLETTER_PII_ENCRYPTION_KEY. The raw email is not returned by any public endpoint or written to audit metadata.
 - NEWSLETTER_PII_ENCRYPTION_KEY is a separate production secret. Rotating it requires re-encrypting email ciphertext and recomputing every HMAC digest as a controlled data migration; do not rotate it by replacing the environment value alone.
-- The API does not expose a subscriber list and the system does not yet send recurring newsletter campaigns. Campaign scheduling, list segmentation, suppression lists, bounce processing, complaint feedback and retention automation remain open.
+- The campaign manager supports daily digests and selected-story campaigns through a separate leased worker. SMTP failures before submission use bounded retries; ambiguous post-submission outcomes and expired worker leases move to `delivery_unknown` and require audited manager resolution before retry. The system does not claim exactly-once SMTP delivery.
+- Provider-side idempotency, external deliverability validation, bounce/complaint processing, automated suppression reconciliation, retention automation and PostgreSQL concurrency/load tests remain open.
