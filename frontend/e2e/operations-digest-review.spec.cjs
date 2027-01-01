@@ -145,15 +145,11 @@ async function installOperationsApiMocks(page, expectedResolution) {
   };
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/admin/operations");
-  await expect(page.getByRole("heading", { name: "پایش workerها و تحویل اعلان‌ها" })).toBeVisible();
-});
-
 test("super-admin confirms a digest was already accepted and does not request a retry", async ({ page }) => {
   const mock = await installOperationsApiMocks(page, "confirmed_sent");
-  await page.reload();
+  await page.goto("/admin/operations");
 
+  await expect(page.getByRole("heading", { name: "پایش workerها و تحویل اعلان‌ها" })).toBeVisible();
   await expect(page.getByText("خلاصهٔ روزانهٔ اعلان‌ها")).toBeVisible();
   await expect(page.getByText("شناسهٔ تحویل:")).toBeVisible();
 
@@ -172,8 +168,9 @@ test("super-admin confirms a digest was already accepted and does not request a 
 
 test("super-admin may queue one bounded retry only after confirming SMTP did not accept the email", async ({ page }) => {
   const mock = await installOperationsApiMocks(page, "confirmed_not_sent");
-  await page.reload();
+  await page.goto("/admin/operations");
 
+  await expect(page.getByRole("heading", { name: "پایش workerها و تحویل اعلان‌ها" })).toBeVisible();
   const note = page.getByLabel("مستندات بررسی SMTP و دلیل تصمیم را ثبت کنید");
   await note.fill("Provider event log confirms no DATA acceptance and no queued message exists.");
 
@@ -189,8 +186,9 @@ test("super-admin may queue one bounded retry only after confirming SMTP did not
 
 test("review controls remain disabled until a meaningful audit reason is supplied", async ({ page }) => {
   await installOperationsApiMocks(page, "confirmed_sent");
-  await page.reload();
+  await page.goto("/admin/operations");
 
+  await expect(page.getByRole("heading", { name: "پایش workerها و تحویل اعلان‌ها" })).toBeVisible();
   const confirmSent = page.getByRole("button", { name: "ارسال قبلی تأیید شد" });
   const confirmNotSent = page.getByRole("button", { name: "ارسال‌نشدن قطعی است؛ retry محدود" });
   await expect(confirmSent).toBeDisabled();
