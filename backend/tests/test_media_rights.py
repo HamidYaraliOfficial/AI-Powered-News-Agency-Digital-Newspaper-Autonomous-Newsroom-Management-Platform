@@ -14,7 +14,7 @@ from app.database import get_db
 from app.main import app
 from app.media_rights import (
     _allowed, _detect_upload_signature, _https, _normalize_image, _safe_original_filename,
-    _validate_clear, ensure_version_media_rights, public_media_for_version,
+    _validate_clear, _validate_pdf_container, ensure_version_media_rights, public_media_for_version,
 )
 from app.models import (
     Base, MediaAsset, NewsArticle, NewsMediaAttachment, NewsVersion, Permission,
@@ -196,6 +196,10 @@ def _media_manager_client(factory):
 def test_upload_signature_allowlist_and_safe_original_filename():
     assert _detect_upload_signature("front.png", b"\x89PNG\r\n\x1a\nrest")[0] == "image"
     assert _detect_upload_signature("movie.mp4", b"0000ftypisom")[0] == "video"
+    assert _detect_upload_signature("rights.pdf", b"%PDF-1.7\n")[0] == "document"
+    with pytest.raises(HTTPException) as bad_pdf:
+        _detect_upload_signature("rights.pdf", b"<html>not a PDF</html>")
+    assert bad_pdf.value.status_code == 415
     assert _safe_original_filename(r"../../private\report.png") == "report.png"
     with pytest.raises(HTTPException) as bad:
         _detect_upload_signature("invoice.svg", b"<svg>")
@@ -338,6 +342,87 @@ def test_upload_fails_closed_when_clamav_is_unavailable(tmp_path, monkeypatch):
             assert db.scalar(select(MediaAsset.id)) is None
         quarantine = tmp_path / "private-media" / "quarantine"
         assert not quarantine.exists() or list(quarantine.iterdir()) == []
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+
+def test_pdf_document_upload_is_scanned_quarantined_and_served_as_attachment(tmp_path, monkeypatch):
+    engine, factory = setup_database()
+    try:
+        monkeypatch.setattr(settings, "media_storage_root", str(tmp_path / "private-media"))
+        monkeypatch.setattr(settings, "media_upload_max_bytes", 1024 * 1024)
+        monkeypatch.setattr(settings, "clamd_host", "clamav.test")
+        import app.media_rights as media_rights
+        monkeypatch.setattr(media_rights, "_scan_with_clamd", lambda path: "ClamAV-test")
+
+        client, headers = _media_manager_client(factory)
+        payload = (
+            b"%PDF-1.7\n"
+            b"1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+            b"trailer\n<< /Root 1 0 R >>\n"
+            b"%%EOF\n"
+        )
+        response = client.post(
+            "/api/media-assets/upload",
+            headers=headers,
+            data={
+                "title": "Licensed research report",
+                "media_type": "document",
+                "creator_name": "Research Institute",
+                "rights_holder": "Research Institute",
+                "license_code": "direct_permission",
+                "origin_url": "https://research.example.test/report",
+                "evidence_url": "https://research.example.test/permission",
+                "permitted_uses": "web",
+            },
+            files={"file": ("research-report.pdf", payload, "application/pdf")},
+        )
+        assert response.status_code == 201, response.text
+        asset_data = response.json()
+        assert asset_data["media_type"] == "document"
+        assert asset_data["detected_mime_type"] == "application/pdf"
+        assert asset_data["scan_status"] == "clean"
+        assert asset_data["scan_engine"] == "ClamAV-test"
+        assert asset_data["storage_key"].endswith(".pdf")
+        assert asset_data["storage_url"].startswith("/api/media-assets/")
+        stored_path = tmp_path / "private-media" / "objects" / asset_data["storage_key"]
+        assert stored_path.read_bytes() == payload
+        assert stored_path.stat().st_mode & 0o777 == 0o600
+
+        # A malware-clean document is still private until its rights are cleared
+        # and it is attached to the exact published story version.
+        hidden = client.get(asset_data["storage_url"])
+        assert hidden.status_code == 404
+
+        with factory() as db:
+            article, reviewer = seed_story(db)
+            asset = db.get(MediaAsset, asset_data["id"])
+            assert asset is not None
+            asset.rights_status = "cleared"
+            asset.rights_verified_at = datetime.now(timezone.utc)
+            asset.reviewed_by_user_id = reviewer.id
+            db.add(NewsMediaAttachment(
+                asset_id=asset.id,
+                article_id=article.id,
+                version_number=1,
+                usage_context="web",
+                alt_text=None,
+                caption="Licensed supporting report",
+                display_order=0,
+                attached_by_user_id=reviewer.id,
+            ))
+            db.commit()
+
+        public_file = client.get(asset_data["storage_url"])
+        assert public_file.status_code == 200, public_file.text
+        assert public_file.headers["content-type"] == "application/pdf"
+        assert public_file.headers["content-disposition"].startswith("attachment;")
+        assert public_file.headers["x-content-type-options"] == "nosniff"
+        assert "sandbox" in public_file.headers["content-security-policy"]
+        assert public_file.content.startswith(b"%PDF-1.7")
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
