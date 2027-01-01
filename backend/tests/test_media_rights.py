@@ -208,6 +208,24 @@ def test_upload_signature_allowlist_and_safe_original_filename():
         _detect_upload_signature("front.png", b"MZ\x00\x00")
 
 
+def test_pdf_container_validation_requires_header_and_end_marker(tmp_path):
+    valid = tmp_path / "valid.pdf"
+    valid.write_bytes(b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+    _validate_pdf_container(valid)
+
+    invalid_header = tmp_path / "invalid-header.pdf"
+    invalid_header.write_bytes(b"<html>not a PDF document</html>\n%%EOF\n")
+    with pytest.raises(HTTPException) as bad_header:
+        _validate_pdf_container(invalid_header)
+    assert bad_header.value.status_code == 415
+
+    missing_eof = tmp_path / "missing-eof.pdf"
+    missing_eof.write_bytes(b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n")
+    with pytest.raises(HTTPException) as bad_trailer:
+        _validate_pdf_container(missing_eof)
+    assert bad_trailer.value.status_code == 415
+
+
 def test_image_normalization_reencodes_without_preserving_exif(tmp_path):
     source = tmp_path / "source.png"
     destination = tmp_path / "clean.webp"
