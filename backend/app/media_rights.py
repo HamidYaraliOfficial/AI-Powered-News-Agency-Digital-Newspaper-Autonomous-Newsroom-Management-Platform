@@ -282,6 +282,7 @@ MAX_IMAGE_PIXELS = 30_000_000
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXTENSIONS = {".mp4"}
 AUDIO_EXTENSIONS = {".mp3", ".wav"}
+DOCUMENT_EXTENSIONS = {".pdf"}
 
 
 def _safe_original_filename(value: str | None) -> str:
@@ -305,7 +306,25 @@ def _detect_upload_signature(filename: str, header: bytes) -> tuple[str, str, st
         return "audio", "audio/mpeg", "mp3"
     if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE" and suffix == ".wav":
         return "audio", "audio/wav", "wav"
+    if header.startswith(b"%PDF-") and suffix == ".pdf":
+        return "document", "application/pdf", "pdf"
     raise HTTPException(status_code=415, detail="File extension and binary signature are not in the supported media allow-list")
+
+
+def _validate_pdf_container(path: Path) -> None:
+    """Apply cheap structural checks before malware scanning; PDFs are never rendered inline."""
+    size = path.stat().st_size
+    if size < 16:
+        raise HTTPException(status_code=415, detail="PDF file is too small to be valid")
+    with path.open("rb") as source:
+        header = source.read(16)
+        source.seek(max(0, size - 4096))
+        trailer = source.read(4096)
+    if not re.match(rb"%PDF-(?:1\.[0-7]|2\.0)", header):
+        raise HTTPException(status_code=415, detail="PDF header is invalid")
+    if b"%%EOF" not in trailer:
+        raise HTTPException(status_code=415, detail="PDF end marker is missing")
+
 
 
 def _normalize_image(source: Path, destination: Path) -> tuple[str, str]:
@@ -401,7 +420,7 @@ def upload_media_asset(
     user: User = Depends(require_permissions(MANAGE)),
 ) -> MediaAssetAdminResponse:
     enforce_rate_limit(request, f"media-upload:{user.id}", limit=5, window_seconds=60)
-    if media_type not in {"image", "illustration", "infographic", "video", "audio"}:
+    if media_type not in {"image", "illustration", "infographic", "video", "audio", "document"}:
         raise HTTPException(status_code=422, detail="Unsupported media type for binary upload")
     if license_code not in ALLOWED_UPLOAD_LICENSES:
         raise HTTPException(status_code=422, detail="Unsupported media licence")
@@ -418,8 +437,8 @@ def upload_media_asset(
 
     safe_name = _safe_original_filename(file.filename)
     suffix = Path(safe_name).suffix.lower()
-    if suffix not in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS | AUDIO_EXTENSIONS:
-        raise HTTPException(status_code=415, detail="Only JPEG, PNG, WEBP, MP4, MP3 and WAV uploads are supported")
+    if suffix not in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | DOCUMENT_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG, WEBP, MP4, MP3, WAV and PDF uploads are supported")
 
     root = Path(settings.media_storage_root).expanduser().resolve()
     quarantine = root / "quarantine"
@@ -456,6 +475,8 @@ def upload_media_asset(
             raise HTTPException(status_code=422, detail="Selected media type does not match the uploaded file")
 
         scan_path = temporary
+        if detected_group == "document":
+            _validate_pdf_container(temporary)
         if detected_group == "image":
             detected_mime, extension = _normalize_image(temporary, normalized)
             scan_path = normalized
@@ -569,17 +590,18 @@ def serve_published_media_asset(
     )
     if attached is None:
         raise HTTPException(status_code=404, detail="Media asset not found")
-    if not re.fullmatch(r"[0-9a-f]{32}\.(?:webp|mp4|mp3|wav)", asset.storage_key):
+    if not re.fullmatch(r"[0-9a-f]{32}\.(?:webp|mp4|mp3|wav|pdf)", asset.storage_key):
         raise HTTPException(status_code=404, detail="Media asset not found")
     root = (Path(settings.media_storage_root).expanduser().resolve() / "objects").resolve()
     path = (root / asset.storage_key).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise HTTPException(status_code=404, detail="Media asset not found")
+    disposition = "attachment" if asset.detected_mime_type == "application/pdf" else "inline"
     return FileResponse(
         path,
         media_type=asset.detected_mime_type or "application/octet-stream",
         headers={
-            "Content-Disposition": f'inline; filename="{asset.id}.{Path(asset.storage_key).suffix.lstrip(".")}"',
+            "Content-Disposition": f'{disposition}; filename="{asset.id}.{Path(asset.storage_key).suffix.lstrip(".")}"',
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "Cache-Control": "no-store",
