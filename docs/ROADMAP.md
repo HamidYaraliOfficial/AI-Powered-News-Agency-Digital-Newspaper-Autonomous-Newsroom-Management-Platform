@@ -137,7 +137,8 @@ This is the live execution plan for the repository. The original, full Persian r
 
 ### Phase 6 — Audience and reader services
 - [x] Implement reader accounts, private bookmarks and double-opt-in newsletter subscriptions with encrypted subscriber data and one-time digest tokens.
-  - [ ] Complete browser-driven reader signup/bookmark and newsletter confirmation/unsubscribe acceptance plus staging SMTP deliverability verification.
+  - [x] Add Chromium browser E2E for reader registration, resend/verification UI, published-story bookmark add/remove/private reading-list and newsletter signup/consent/confirm/unsubscribe using deterministic API fixtures.
+  - [ ] Complete live-backend authenticated browser acceptance for reader signup/bookmark and staging SMTP delivery/confirmation/unsubscribe with provider event-log evidence.
 - [x] Add public reader-submitted tips with one-time random tracking codes and digest-only tracking storage.
 - [x] Encrypt tip identity and content fields with a dedicated Fernet key; fail closed when it is missing.
 - [x] Separate public tracking responses from internal notes and private detail access.
