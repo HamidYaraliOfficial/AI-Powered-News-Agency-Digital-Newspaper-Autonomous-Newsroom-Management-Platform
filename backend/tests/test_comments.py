@@ -13,6 +13,7 @@ from app.models import (
     NewsComment,
     NewsCommentEvent,
     NewsCommentReport,
+    NewsCommentUserBlock,
     NewsVersion,
     Permission,
     Role,
@@ -361,6 +362,68 @@ def test_moderator_can_open_a_reported_comment_outside_the_selected_queue():
             headers=headers(reader_token),
         )
         assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_moderator_can_suspend_only_comment_posting_and_lift_the_block():
+    client, engine, SessionLocal = build_client()
+    try:
+        reader_token, reader_id = register_login(client, "comment-suspension-reader@example.com")
+        moderator_token, moderator_id = register_login(client, "comment-suspension-moderator@example.com")
+        grant_role(SessionLocal, moderator_id, "section_editor")
+        seed_published_article(SessionLocal, reader_id, "comment-suspension-story")
+
+        created_block = client.post(
+            f"/api/comments/manage/users/{reader_id}/blocks",
+            headers=headers(moderator_token),
+            json={
+                "reason": "Repeated abusive comments after prior moderation warnings.",
+                "expires_at": "2030-01-01T12:00:00+00:00",
+            },
+        )
+        assert created_block.status_code == 201, created_block.text
+        block_id = created_block.json()["id"]
+        assert created_block.json()["user_id"] == reader_id
+        assert created_block.json()["lifted_at"] is None
+
+        blocked_comment = client.post(
+            "/api/news/comment-suspension-story/comments",
+            headers=headers(reader_token),
+            json={"content": "This post must be refused while the comment-only block is active."},
+        )
+        assert blocked_comment.status_code == 403
+        assert "Repeated abusive comments" in blocked_comment.json()["detail"]
+
+        listed = client.get(
+            f"/api/comments/manage/users/{reader_id}/blocks",
+            headers=headers(moderator_token),
+        )
+        assert listed.status_code == 200
+        assert [item["id"] for item in listed.json()["items"]] == [block_id]
+
+        lifted = client.post(
+            f"/api/comments/manage/blocks/{block_id}/lift",
+            headers=headers(moderator_token),
+            json={"reason": "The appeal was accepted and the temporary comment restriction is lifted."},
+        )
+        assert lifted.status_code == 200, lifted.text
+        assert lifted.json()["lifted_at"] is not None
+
+        allowed_comment = client.post(
+            "/api/news/comment-suspension-story/comments",
+            headers=headers(reader_token),
+            json={"content": "Comment access works again after the suspension was lifted."},
+        )
+        assert allowed_comment.status_code == 201, allowed_comment.text
+
+        with SessionLocal() as db:
+            block = db.get(NewsCommentUserBlock, block_id)
+            assert block is not None
+            assert block.lifted_by_user_id == moderator_id
+            assert block.lift_reason is not None
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
