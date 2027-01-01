@@ -2894,6 +2894,12 @@ export async function getMyNewsComments(
   );
 }
 
+export async function getManagedNewsComment(commentId: string): Promise<NewsCommentAdmin> {
+  return request<NewsCommentAdmin>(
+    "/api/comments/manage/" + encodeURIComponent(commentId),
+  );
+}
+
 export async function getManagedNewsComments(
   statusFilter = "pending",
   page = 1,
