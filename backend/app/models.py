@@ -1470,6 +1470,15 @@ class NotificationDigestDelivery(Base):
             name="ck_notification_digest_delivery_status",
         ),
         CheckConstraint("notification_count >= 0", name="ck_notification_digest_count"),
+        CheckConstraint(
+            "manual_resolution IS NULL OR manual_resolution IN ('confirmed_sent', 'confirmed_not_sent')",
+            name="ck_notification_digest_manual_resolution",
+        ),
+        CheckConstraint(
+            "(manual_resolution IS NULL AND reviewed_at IS NULL AND review_note IS NULL) OR "
+            "(manual_resolution IS NOT NULL AND reviewed_at IS NOT NULL AND review_note IS NOT NULL)",
+            name="ck_notification_digest_review_complete",
+        ),
         Index("ix_notification_digest_delivery_due", "status", "next_attempt_at", "lease_until"),
     )
 
@@ -1483,6 +1492,12 @@ class NotificationDigestDelivery(Base):
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    manual_resolution: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(String(1200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
