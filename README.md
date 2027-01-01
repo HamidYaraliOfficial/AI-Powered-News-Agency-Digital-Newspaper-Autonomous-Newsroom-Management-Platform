@@ -191,6 +191,7 @@ A newly created profile is private. Only an active account with a journalist rol
 - Moderator desk: `/admin/comments`; queue/detail, report and appeal APIs are under `/api/comments/manage`.
 - Comment-only account suspension: `POST /api/comments/manage/users/{user_id}/blocks`; lift with `POST /api/comments/manage/blocks/{block_id}/lift`. This does not disable the user's general account or reading access.
 - New comments and edited approved comments require human moderation. No AI agent is allowed to auto-approve, reject, hide or suspend a reader.
+- The `comment-moderator` Agent can prepare a risk/category recommendation for authorized moderators; it has no moderation or suspension API access and every result requires independent human review.
 - Permissions: `comments.create`, `comments.report`, `comments.appeal`, `comments.moderate`. Backend permissions are authoritative.
 - See [docs/NEWS_COMMENTS.md](docs/NEWS_COMMENTS.md) for states, data model, API contracts, rate limits and known limitations.
 
