@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { NewsPublicTimeline, publicMediaUrl } from "@/lib/api";
+import { publicMediaUrl, type NewsPublicTimeline } from "@/lib/api";
 import { PrintButton } from "@/components/print-button";
 import { SaveNewsButton } from "@/components/save-news-button";
 import { NewsComments } from "@/components/news-comments";
