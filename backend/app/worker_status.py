@@ -9,13 +9,13 @@ from redis.exceptions import RedisError
 from app.rate_limit import get_redis_client
 
 
-WorkerName = Literal["ai-worker", "news-publisher"]
+WorkerName = Literal["ai-worker", "news-publisher", "notification-digest-worker"]
 WorkerState = Literal["starting", "idle", "busy", "error"]
 
 
 HEARTBEAT_TTL_SECONDS = 90
 STALE_AFTER_SECONDS = 75
-WORKERS: tuple[WorkerName, ...] = ("ai-worker", "news-publisher")
+WORKERS: tuple[WorkerName, ...] = ("ai-worker", "news-publisher", "notification-digest-worker")
 
 
 def set_worker_heartbeat(worker: WorkerName, state: WorkerState) -> bool:
