@@ -78,7 +78,7 @@ def _login_lockout_duration_minutes(failed_attempts: int) -> int | None:
     threshold = settings.auth_login_lockout_threshold
     if failed_attempts < threshold:
         return None
-    tier = min((failed_attempts - 1) // threshold, len(LOGIN_LOCKOUT_DURATION_MINUTES) - 1)
+    tier = min(failed_attempts // threshold - 1, len(LOGIN_LOCKOUT_DURATION_MINUTES) - 1)
     return LOGIN_LOCKOUT_DURATION_MINUTES[tier]
 
 
