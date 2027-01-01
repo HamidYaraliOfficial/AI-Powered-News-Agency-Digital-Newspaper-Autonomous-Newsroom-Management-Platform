@@ -29,6 +29,7 @@ const TASK_LABELS: Record<string, string> = {
   headline_suggestions: "پیشنهاد تیتر",
   claim_extraction: "استخراج ادعا برای بررسی انسانی",
   seo: "فرادادهٔ SEO",
+  comment_moderation: "پیشنهاد نظارت بر دیدگاه (نیازمند تصمیم انسانی)",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -46,6 +47,7 @@ const AGENT_TASKS: Record<string, AIAgentTaskCreatePayload["task_type"][]> = {
   "headline-editor": ["headline_suggestions"],
   "claim-extractor": ["claim_extraction"],
   "seo-assistant": ["seo"],
+  "comment-moderator": ["comment_moderation"],
 };
 
 export function AIAgentWorkspace() {
