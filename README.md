@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 66%**
 
-`[█████████████░░░░░░░] 211/318 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 212/319 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -197,6 +197,15 @@ A newly created profile is private. Only an active account with a journalist rol
 - A tracking code is shown only once and stored as a SHA-256 digest. The case title, description, optional contact email and internal notes use a dedicated Fernet key. Public tracking exposes only status, public messages and resolution. A separate `feedback.manage` permission gates the inbox.
 - Configure `FEEDBACK_PII_ENCRYPTION_KEY` with its own Fernet key; do not reuse the newsletter, tip, MFA or AI keys.
 
+
+## Internal newsroom messaging
+
+- Workspace: `/newsroom/messages`; direct and story-linked conversations are membership-scoped in the backend.
+- `GET /api/staff-messages/threads/{id}/members` returns active members only to another member of that thread; it powers the mention picker.
+- Type `@email` to mention a colleague. Only active members of the current thread may be mentioned; an out-of-thread address is rejected with HTTP 422 and no message, mention or alert is committed.
+- Mention records are stored in `staff_message_mentions`; mentioned members receive a dedicated `staff_message_mention` inbox alert, subject to their existing `message_notifications` preference and per-thread mute setting. Other members receive the normal message alert.
+- Message audit records contain body length and mention count only, not message content or mention addresses. The feature does not send email/push notifications or digest alerts.
+- See `docs/NEWSROOM_MESSAGING_NEWSLETTER.md` for conversation membership, rate limits and data boundaries.
 
 ## Reader comments, reports and appeals
 
