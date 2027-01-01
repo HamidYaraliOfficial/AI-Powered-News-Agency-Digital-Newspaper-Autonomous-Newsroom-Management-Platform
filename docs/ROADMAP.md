@@ -89,7 +89,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Add private per-user saved-story bookmarks and reading-list UI with ownership isolation.
 - [x] Add public correction and withdrawal/retraction notices without exposing internal editorial/legal notes.
 - [x] Add a public tag directory and SEO-friendly tag landing pages based only on tags attached to current published versions; expose tag links in article/search results and sitemap.
-- [ ] Add related stories and a public reporting timeline.
+- [x] Add deterministic related-story recommendations using current published-version tags, category and content type; expose only public-safe metadata on news pages.
+- [ ] Add a public reporting timeline.
 - [ ] Add long-form storytelling, media player, galleries, podcast and video surfaces.
 - [x] Add dynamic article metadata, canonical URLs and NewsArticle structured data.
 - [x] Add sitemap.xml, robots.txt and RSS 2.0 for published stories.
