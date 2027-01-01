@@ -69,6 +69,18 @@ The tag directory is built from `GET /api/news/tags`. The API joins tags to arti
 
 The directory does not currently expose hit counts or a popularity ranking; tags are listed alphabetically by the API.
 
+## Related published stories
+
+`GET /api/news/{slug}/related?limit=6` returns up to 12 related stories for a currently public article. The endpoint:
+- Resolves the source article and its exact `published_version_number`; a draft, withdrawn or non-public source returns 404.
+- Considers only public article states with a non-null current published-version pointer and publication timestamp.
+- Joins each candidate to its exact current published version; superseded draft/review versions are never candidates.
+- Uses shared tags as the strongest signal, followed by shared category and content type. The ranking is deterministic and uses publication date and article ID as tie-breakers.
+- Excludes the source article and returns only public-safe search metadata (title, subtitle, summary, category, content type, current public tags, publication date and version number). Author email, staff IDs, sources and editorial notes are not returned.
+- Is independent of AI providers and uses a bounded candidate set so reader pages remain available when AI is offline.
+
+The news reader server-renders the related section only when the endpoint returns results. The cards link to published news pages and their public tag topics.
+
 ## UI behaviour
 
 The search/browser component loads active categories, archive buckets, tags and the public reporter directory, then fetches paginated published results from the public API. Readers choose a journalist by display name/job title; the client submits only the public profile slug and never asks for an internal employee UUID. Private or inactive profiles cannot be used as author filters. The category name is resolved from the active category list using category_id. Month filtering remains disabled until a year is selected because the API requires the pair.
@@ -79,7 +91,7 @@ Search and archive are public and do not require a login. Administrative and dra
 
 - Search uses case-insensitive SQL substring matching rather than a dedicated full-text index. Bounded typo suggestions are available for zero-result queries using a small vocabulary from recent published titles; they are suggestions only and never run an implicit corrected search. Language-aware stemming, transliteration, synonym expansion and multilingual morphology are not included.
 - The RSS feed currently exposes the latest 100 published items. Sitemap reads compact public metadata in batches of 1,000.
-- Related stories, view counts, personalized feeds, subscriptions and paywalls are not implemented. Private bookmarks, moderated reader comments, reader notifications and the public tag directory are implemented.
+- View counts, personalized feeds, subscriptions and paywalls are not implemented. Related stories, private bookmarks, moderated reader comments, reader notifications and the public tag directory are implemented.
 - Advanced podcast/video playback, multilingual alternate links, social share images, popularity metrics and accessible long-form reading acceptance remain open. Canonical URLs, Open Graph metadata, NewsArticle JSON-LD, sitemap.xml, robots.txt and RSS 2.0 are implemented.
 - Archive buckets are based on published_at in the database timezone (UTC); localized presentation is handled by the browser.
 
