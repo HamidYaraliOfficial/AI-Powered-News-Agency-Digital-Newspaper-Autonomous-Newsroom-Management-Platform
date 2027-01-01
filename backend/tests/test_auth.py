@@ -257,12 +257,22 @@ def test_progressive_account_lockout_persists_across_attempts_and_recovers(monke
             assert lock_events[0].metadata_json["lockout_minutes"] == 5
             assert email not in str(lock_events[0].metadata_json)
 
+        from app import auth
+        real_verify_password = auth.verify_password
+        lockout_verification_hashes = []
+
+        def capture_locked_verification(raw_password: str, stored_hash: str) -> bool:
+            lockout_verification_hashes.append(stored_hash)
+            return real_verify_password(raw_password, stored_hash)
+
+        monkeypatch.setattr(auth, "verify_password", capture_locked_verification)
         blocked_correct_password = client.post(
             "/api/auth/login",
             json={"email": email, "password": password},
         )
         assert blocked_correct_password.status_code == 401
         assert blocked_correct_password.json()["detail"] == "Invalid email or password"
+        assert lockout_verification_hashes == [auth._DUMMY_PASSWORD_HASH]
 
         # Once the first lock expires, repeated failures advance to the next tier.
         clock["value"] = now + timedelta(minutes=6)
