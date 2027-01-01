@@ -495,7 +495,7 @@ def test_digest_operations_endpoint_is_super_admin_only_and_redacts_recipient_id
         engine.dispose()
 
 
-def test_manual_digest_review_is_super_admin_only_audited_and_one_time():
+def test_manual_digest_review_is_super_admin_only_audited_and_one_time(monkeypatch):
     client, engine, factory = setup_client()
     try:
         admin_id = create_user(client, factory, "digest-review-admin@example.com")
@@ -513,6 +513,19 @@ def test_manual_digest_review_is_super_admin_only_audited_and_one_time():
         assert reader_login.status_code == 200
         admin_headers = {"Authorization": "Bearer " + admin_login.json()["access_token"]}
         reader_headers = {"Authorization": "Bearer " + reader_login.json()["access_token"]}
+        enable_digest(factory, admin_id, True)
+        sent_messages: list[tuple[str, str, str]] = []
+        monkeypatch.setattr(
+            "app.notification_digest_worker.send_email",
+            lambda recipient, subject, body: sent_messages.append((recipient, subject, body)),
+        )
+        add_notification(
+            factory,
+            recipient_id=admin_id,
+            title="Reviewed retry alert",
+            message="This notification should be delivered after a manually verified non-delivery.",
+            created_at=datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc),
+        )
 
         now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
         with factory() as db:
@@ -598,6 +611,14 @@ def test_manual_digest_review_is_super_admin_only_audited_and_one_time():
         assert not_sent_response.json()["manual_resolution"] == "confirmed_not_sent"
         assert not_sent_response.json()["next_attempt_at"] is not None
         assert not_sent_response.json()["sent_at"] is None
+        retry_at = datetime.fromisoformat(not_sent_response.json()["next_attempt_at"])
+        assert run_once(factory, now=retry_at + timedelta(seconds=1)) >= 1
+        assert len(sent_messages) == 1
+        with factory() as db:
+            retried = db.get(NotificationDigestDelivery, not_sent_id)
+            assert retried is not None
+            assert retried.status == "sent"
+            assert retried.attempt_count == 3
 
         replay = client.patch(
             f"/api/admin/operations/notification-digests/{not_sent_id}/review",
