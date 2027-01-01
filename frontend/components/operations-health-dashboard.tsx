@@ -48,6 +48,7 @@ export function OperationsHealthDashboard() {
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [reviewSummary, setReviewSummary] = useState("");
 
   const digestStatusCards = useMemo(() => {
     if (!digests) return [];
@@ -137,6 +138,11 @@ export function OperationsHealthDashboard() {
             : "ارسال‌نشدن تأیید شد؛ retry محدود در صف قرار گرفت.",
       }));
       setReviewNotes((current) => ({ ...current, [deliveryId]: "" }));
+      setReviewSummary(
+        result.status === "sent"
+          ? "تحویل با بررسی انسانی به‌عنوان ارسال‌شده نهایی شد."
+          : "عدم ارسال تأیید شد و یک تلاش محدود در صف worker قرار گرفت.",
+      );
       setRefreshing(true);
       setRefreshKey((current) => current + 1);
     } catch (reason) {
@@ -239,6 +245,9 @@ export function OperationsHealthDashboard() {
               <h3>تحویل‌های با نتیجهٔ نامشخص</h3>
               <p>این موارد خودکار resend نمی‌شوند؛ پیش از هر اقدام، گزارش SMTP و mail provider را بررسی کنید.</p>
             </div>
+            {reviewSummary && (
+              <p className="operations-review-summary" role="status">{reviewSummary}</p>
+            )}
             {digests.delivery_unknown.length === 0 ? (
               <p className="performance-empty">تحویل نامشخصی ثبت نشده است.</p>
             ) : (
