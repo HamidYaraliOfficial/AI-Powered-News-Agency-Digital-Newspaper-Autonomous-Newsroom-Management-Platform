@@ -3,7 +3,7 @@
 
 **پیشرفت کل پروژه: 66%**
 
-`[█████████████░░░░░░░] 208/316 معیار پذیرش نقشهٔ راه`
+`[█████████████░░░░░░░] 209/316 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -116,6 +116,7 @@ The access JWT is returned in the response body and should be held in applicatio
 - GET /api/news — published stories only.
 - GET /api/news/{slug} — published article detail with a public correction banner when applicable.
 - GET /api/news/{slug}/related — bounded, deterministic published-only related stories ranked by shared tags, category and content type; returns public-safe metadata only.
+- GET /api/news/{slug}/timeline — public lifecycle milestones for publication, correction, withdrawal and retraction; fixed public copy only, no internal notes or actor identities.
 - GET /api/news/public-notice/{slug} — safe public correction/withdrawal/retraction notice; internal notes are not disclosed.
 - GET /api/news/search — public-only search across the published version by text, category, author ID, tag, content type, date range/year/month, sort order and pagination; returns only public-safe metadata.
 - GET /api/news/search/suggestions — title autocomplete from published stories, with bounded typo-correction suggestions when the main search has no matches.
