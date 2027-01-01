@@ -18,7 +18,7 @@ from app.models import (
     UserRole,
     UserNotification,
 )
-from app.notification_digest_worker import run_once
+from app.notification_digest_worker import purge_expired_terminal_deliveries, run_once
 
 
 def setup_client():
@@ -680,6 +680,174 @@ def test_manual_digest_review_is_super_admin_only_audited_and_one_time(monkeypat
             assert all("reason_length" in item.metadata_json for item in audit_rows)
             assert all("review_note" not in item.metadata_json for item in audit_rows)
             assert all("SMTP provider log confirms" not in str(item.metadata_json) for item in audit_rows)
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_digest_retention_deletes_only_old_terminal_rows_and_preserves_audit_history():
+    client, engine, factory = setup_client()
+    try:
+        owner_id = create_user(client, factory, "digest-retention-owner@example.com")
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        old = now - timedelta(days=181)
+        recent = now - timedelta(days=30)
+        future_retry = now + timedelta(days=1)
+
+        with factory() as db:
+            terminal_sent = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-01",
+                notification_count=4,
+                status="sent",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=old,
+                last_error_code=None,
+                created_at=old,
+                updated_at=old,
+            )
+            terminal_cancelled = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-02",
+                notification_count=0,
+                status="cancelled",
+                attempt_count=0,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="recipient_opted_out_or_ineligible",
+                created_at=old,
+                updated_at=old,
+            )
+            retry_due_later = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-03",
+                notification_count=2,
+                status="failed",
+                attempt_count=2,
+                next_attempt_at=future_retry,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="smtp_not_sent",
+                created_at=old,
+                updated_at=old,
+            )
+            ambiguous = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-04",
+                notification_count=1,
+                status="delivery_unknown",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="smtp_unknown",
+                created_at=old,
+                updated_at=old,
+            )
+            in_flight = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-05",
+                notification_count=1,
+                status="sending",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=now + timedelta(minutes=2),
+                sent_at=None,
+                last_error_code=None,
+                created_at=old,
+                updated_at=old,
+            )
+            pending = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-06-06",
+                notification_count=1,
+                status="pending",
+                attempt_count=0,
+                next_attempt_at=now,
+                lease_until=None,
+                sent_at=None,
+                last_error_code=None,
+                created_at=old,
+                updated_at=old,
+            )
+            recent_sent = NotificationDigestDelivery(
+                user_id=owner_id,
+                period_key="2026-12-01",
+                notification_count=1,
+                status="sent",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=recent,
+                last_error_code=None,
+                created_at=recent,
+                updated_at=recent,
+            )
+            db.add_all([
+                terminal_sent,
+                terminal_cancelled,
+                retry_due_later,
+                ambiguous,
+                in_flight,
+                pending,
+                recent_sent,
+            ])
+            db.flush()
+            db.add(
+                AuditEvent(
+                    actor_user_id=owner_id,
+                    actor_type="user",
+                    action="notification_digest.delivery_unknown_reviewed",
+                    resource_type="notification_digest_delivery",
+                    resource_id=terminal_sent.id,
+                    outcome="success",
+                    metadata_json={"resolution": "confirmed_sent"},
+                    request_id=None,
+                    created_at=old,
+                )
+            )
+            ids = {
+                "sent": terminal_sent.id,
+                "cancelled": terminal_cancelled.id,
+                "future_retry": retry_due_later.id,
+                "unknown": ambiguous.id,
+                "sending": in_flight.id,
+                "pending": pending.id,
+                "recent": recent_sent.id,
+            }
+            db.commit()
+
+        deleted = purge_expired_terminal_deliveries(
+            factory,
+            now=now,
+            retention_days=180,
+            batch_size=20,
+        )
+        assert deleted == 2
+
+        with factory() as db:
+            remaining = {
+                row.id: row
+                for row in db.scalars(select(NotificationDigestDelivery)).all()
+            }
+            assert ids["sent"] not in remaining
+            assert ids["cancelled"] not in remaining
+            assert ids["future_retry"] in remaining
+            assert ids["unknown"] in remaining
+            assert ids["sending"] in remaining
+            assert ids["pending"] in remaining
+            assert ids["recent"] in remaining
+            audit = db.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.resource_id == ids["sent"],
+                    AuditEvent.action == "notification_digest.delivery_unknown_reviewed",
+                )
+            )
+            assert audit is not None
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
