@@ -330,6 +330,7 @@ export type NewsPublicItem = {
   category_id: string | null;
   published_at: string;
   reporter: ReporterPublicSummary | null;
+  tags?: NewsTag[];
   media_assets: PublishedMediaAsset[];
   version_number: number;
   public_notice_type?: string | null;
