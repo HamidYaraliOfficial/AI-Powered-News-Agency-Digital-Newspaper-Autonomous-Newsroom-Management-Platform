@@ -1096,3 +1096,61 @@ a { color: inherit; text-decoration: none; }
     grid-template-columns: 1fr;
   }
 }
+
+
+.admin-quick-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.auth-security-dashboard {
+  max-width: 1240px;
+}
+.auth-security-dashboard .performance-header {
+  align-items: end;
+}
+.auth-security-dashboard .performance-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+.auth-security-dashboard .performance-kpi-value {
+  font-variant-numeric: tabular-nums;
+}
+.auth-security-fingerprint-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.auth-security-fingerprint-grid .newsroom-panel {
+  min-width: 0;
+  margin-top: 0;
+}
+.auth-security-table {
+  min-width: 760px;
+}
+.auth-security-dashboard code {
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+.auth-security-dashboard .performance-definition-note {
+  overflow-wrap: anywhere;
+}
+.auth-security-dashboard .performance-definition-note p {
+  margin: 8px 0;
+}
+@media (max-width: 760px) {
+  .auth-security-fingerprint-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-quick-links {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .auth-security-dashboard .performance-header {
+    align-items: stretch;
+  }
+  .auth-security-dashboard .performance-header-actions {
+    width: 100%;
+  }
+}
