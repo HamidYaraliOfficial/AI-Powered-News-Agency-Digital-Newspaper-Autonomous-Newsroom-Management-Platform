@@ -1384,3 +1384,37 @@ a { color: inherit; text-decoration: none; }
   .comment-moderation-actions { display: grid; grid-template-columns: 1fr; }
   .comment-moderation-actions button { width: 100%; }
 }
+
+
+/* Reader comment ownership, edit and appeal page */
+.news-comments-account-link {
+  justify-self: start;
+  color: var(--accent);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.my-news-comments { display: grid; gap: 18px; }
+.my-comments-total { color: var(--muted); font-size: 10px; }
+.my-comments-list { display: grid; gap: 12px; }
+.my-comment-card {
+  display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); background: #fff;
+}
+.my-comment-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.my-comment-header > div { display: grid; gap: 5px; }
+.my-comment-header a { color: var(--ink); font: 500 15px var(--font-serif); text-decoration: none; }
+.my-comment-header small, .my-comment-report-count { color: var(--muted); font-size: 9px; }
+.my-comment-content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.9; }
+.my-comment-reason { padding: 9px 11px; border-inline-start: 2px solid #b98a42; background: #faf8f3; font-size: 10px; line-height: 1.8; }
+.my-comment-action-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); background: #faf8f3; }
+.my-comment-action-form label { display: grid; gap: 6px; font-size: 10px; }
+.my-comment-action-form textarea { width: 100%; padding: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; resize: vertical; }
+.my-comment-action-form > small { color: var(--muted); font-size: 9px; }
+.my-comments-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 12px; font-size: 10px; }
+.my-comments-pagination button { padding: 7px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
+.my-comments-pagination button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .my-comment-header { flex-direction: column; }
+  .my-comment-header .comment-moderation-status { align-self: flex-start; }
+  .my-comments-pagination { justify-content: space-between; }
+}
