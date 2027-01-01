@@ -117,8 +117,10 @@ The refresh cookie is configured with `HttpOnly`, the configured `SameSite` poli
 - Email verification uses a 24-hour token. Resending invalidates prior unconsumed tokens for the same user and purpose.
 - Password-reset tokens expire after 30 minutes and are consumed once. The password-reset request is designed to avoid account-existence disclosure.
 - Login throttling includes an IP limit and an account-identity fingerprint combined with the client fingerprint; the login identity key is therefore not a global per-account lockout.
-- Production thresholds in the current login handler are 20 requests per IP and 5 requests per account/IP identity per 15 minutes. MFA login permits 10 requests per 15 minutes per client. Registration permits 10 attempts per hour per client.
-- Redis is mandatory in Production. If Redis is unavailable, rate-limited endpoints fail closed with `503`; local in-process counters are only a non-production fallback.
+- Production request throttling permits 20 login requests per IP and 5 requests per HMAC account/IP identity per 15 minutes. MFA login permits 10 requests per 15 minutes per client. Registration permits 10 attempts per hour per client.
+- Separately, each active account has a database-persisted progressive lockout counter. Five consecutive password failures trigger a 5-minute lock; each additional block of five failures escalates to 15 and then 60 minutes. The failure counter resets after a successful password login or a 30-minute quiet period. Attempts against an already locked account do not extend the active lock.
+- Lockout, failed-login and blocked-login audit events store HMAC fingerprints for account and client correlation; raw email addresses, passwords and raw IP addresses are not included. Locked, unknown, inactive and invalid-password attempts return the same generic `401` response to avoid account enumeration.
+- Redis is mandatory in Production for distributed request throttling. If Redis is unavailable, rate-limited endpoints fail closed with `503`; local in-process counters are only a non-production fallback. The account lock state itself is persisted in PostgreSQL and is independent of Redis.
 
 ## 9. Production configuration
 
@@ -139,7 +141,7 @@ Never use the development values in `.env.example` for Production. Do not put se
 The current authentication foundation is substantial, but the following items remain open in the implementation ledger:
 
 - formal staff invitation and identity-lifecycle workflows;
-- account lockout, broader abuse detection and bot controls;
+- broader abuse detection, bot controls and alert routing for repeated lockouts;
 - complete fine-grained permission migration and object/section-level access tests for every domain endpoint;
 - complete security-sensitive audit coverage;
 - managed secret storage, encryption/signing key rotation and recovery procedures;
