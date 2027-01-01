@@ -6,6 +6,7 @@ import {
   NewsCommentAdmin,
   NewsCommentAppeal,
   NewsCommentReportAdmin,
+  getManagedNewsComment,
   getManagedNewsComments,
   getNewsCommentAppeals,
   getNewsCommentReports,
@@ -45,6 +46,7 @@ export function CommentModerationManager() {
   const [reports, setReports] = useState<NewsCommentReportAdmin[]>([]);
   const [appeals, setAppeals] = useState<NewsCommentAppeal[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<NewsCommentAdmin | null>(null);
   const [decision, setDecision] = useState<Decision>("approved");
   const [reason, setReason] = useState("");
   const [appealNote, setAppealNote] = useState("");
@@ -54,8 +56,8 @@ export function CommentModerationManager() {
   const [notice, setNotice] = useState("");
 
   const selected = useMemo(
-    () => comments.find((item) => item.id === selectedId) ?? null,
-    [comments, selectedId],
+    () => selectedDetail ?? comments.find((item) => item.id === selectedId) ?? null,
+    [comments, selectedId, selectedDetail],
   );
 
   async function load() {
@@ -120,6 +122,7 @@ export function CommentModerationManager() {
       setReason("");
       setNotice("تصمیم نظارتی ذخیره شد؛ گزارش‌های باز مرتبط نیز با همین تصمیم رسیدگی شدند.");
       await load();
+      setSelectedDetail(null);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "ثبت تصمیم نظارتی انجام نشد.");
     } finally {
@@ -187,7 +190,7 @@ export function CommentModerationManager() {
                 type="button"
                 key={comment.id}
                 className={"comment-moderation-row" + (comment.id === selectedId ? " selected" : "")}
-                onClick={() => { setSelectedId(comment.id); setReason(""); setError(""); }}
+                onClick={() => { setSelectedDetail(null); setSelectedId(comment.id); setReason(""); setError(""); }}
               >
                 <span className="comment-moderation-row-main">
                   <strong>{comment.article_title}</strong>
@@ -253,12 +256,21 @@ export function CommentModerationManager() {
                   <p>{report.details ?? "بدون شرح تکمیلی"}</p>
                   <small>{REASON_LABELS[report.reason]} · {report.reporter_email ?? "کاربر غیرفعال"} · {formatDate(report.created_at)}</small>
                 </div>
-                <button type="button" onClick={() => {
-                  setQueueStatus("reported");
-                  setSelectedId(report.comment_id);
-                  setDecision("hidden");
-                  setReason("گزارش کاربر نیازمند بررسی و رسیدگی ناظر است.");
-                }}>بررسی دیدگاه گزارش‌شده</button>
+                <button type="button" disabled={busy} onClick={async () => {
+                  setBusy(true);
+                  setError("");
+                  try {
+                    const detail = await getManagedNewsComment(report.comment_id);
+                    setSelectedDetail(detail);
+                    setSelectedId(detail.id);
+                    setDecision(detail.status === "approved" ? "hidden" : "approved");
+                    setReason(detail.status === "approved" ? "گزارش کاربر برای بررسی به ناظر ارجاع شده است." : "");
+                  } catch (reason) {
+                    setError(reason instanceof ApiError ? reason.message : "دریافت جزئیات دیدگاه ممکن نشد.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}>بازکردن همان دیدگاه برای بررسی</button>
               </article>
             ))}
           </div>
