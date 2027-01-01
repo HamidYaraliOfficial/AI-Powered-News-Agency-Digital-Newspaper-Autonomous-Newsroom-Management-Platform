@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import (
+from app.models import UserNotification, (
     Base,
     NewsArticle,
     NewsComment,
@@ -424,6 +424,71 @@ def test_moderator_can_suspend_only_comment_posting_and_lift_the_block():
             assert block is not None
             assert block.lifted_by_user_id == moderator_id
             assert block.lift_reason is not None
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_moderation_decisions_notify_only_the_comment_author_and_disallow_self_review():
+    client, engine, SessionLocal = build_client()
+    try:
+        author_token, author_id = register_login(client, "comment-notification-author@example.com")
+        moderator_token, moderator_id = register_login(client, "comment-notification-moderator@example.com")
+        other_token, other_id = register_login(client, "comment-notification-other@example.com")
+        grant_role(SessionLocal, moderator_id, "section_editor")
+        seed_published_article(SessionLocal, author_id, "comment-notification-story")
+
+        created = client.post(
+            "/api/news/comment-notification-story/comments",
+            headers=headers(author_token),
+            json={"content": "Please review this comment and notify me about the result."},
+        )
+        assert created.status_code == 201, created.text
+        comment_id = created.json()["id"]
+
+        approved = client.patch(
+            f"/api/comments/manage/{comment_id}",
+            headers=headers(moderator_token),
+            json={"status": "approved"},
+        )
+        assert approved.status_code == 200, approved.text
+
+        author_inbox = client.get("/api/notifications", headers=headers(author_token))
+        assert author_inbox.status_code == 200, author_inbox.text
+        assert len(author_inbox.json()["items"]) == 1
+        notification = author_inbox.json()["items"][0]
+        assert notification["notification_type"] == "comment_moderation_update"
+        assert notification["resource_type"] == "news_comment"
+        assert notification["resource_id"] == comment_id
+        assert notification["action_url"] == "/account/comments"
+        assert "تأیید" in notification["title"]
+
+        other_inbox = client.get("/api/notifications", headers=headers(other_token))
+        assert other_inbox.status_code == 200
+        assert other_inbox.json()["items"] == []
+
+        # A moderator who authored a comment must not decide on their own content.
+        own_comment = client.post(
+            "/api/news/comment-notification-story/comments",
+            headers=headers(moderator_token),
+            json={"content": "This comment belongs to the moderator and needs independent review."},
+        )
+        assert own_comment.status_code == 201, own_comment.text
+        own_decision = client.patch(
+            f"/api/comments/manage/{own_comment.json()['id']}",
+            headers=headers(moderator_token),
+            json={"status": "approved"},
+        )
+        assert own_decision.status_code == 403
+
+        with SessionLocal() as db:
+            moderator_notifications = db.scalars(
+                select(UserNotification).where(
+                    UserNotification.recipient_user_id == moderator_id
+                )
+            ).all()
+            assert moderator_notifications == []
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
