@@ -7,7 +7,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models import UserNotification, (
+from app.models import (
+    UserNotification,
     Base,
     NewsArticle,
     NewsComment,
