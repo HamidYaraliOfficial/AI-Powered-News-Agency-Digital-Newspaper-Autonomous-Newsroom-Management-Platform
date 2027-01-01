@@ -99,6 +99,18 @@ npm run dev
 
 The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. Email verification and one-time password-reset flows use expiring, digest-only tokens delivered through SMTP. Users can inspect and revoke their own sessions. Optional TOTP MFA stores the authenticator secret encrypted, issues one-time recovery codes as digests, requires a short-lived single-use login challenge, and rejects replayed TOTP counters. Account pages are available at /account/security and /account/mfa. See docs/AUTHENTICATION.md.
 
+
+### Staff identity invitations
+
+- Super-admin issuance/list/revoke: `POST/GET /api/admin/staff-invitations`, `POST /api/admin/staff-invitations/{id}/revoke`.
+- Public one-time acceptance: `POST /api/auth/staff-invitations/accept`; browser page: `/staff-invite?token=...`.
+- Admin UI: `/admin/staff-invitations`.
+- Allowed roles: reporter, section editor, fact checker, legal reviewer and editor-in-chief. Invitations cannot grant `super_admin`.
+- Public registration remains reader-only. Invitations to existing accounts are rejected; existing users receive roles through RBAC after signing in.
+- Invitation tokens are random and single-use; only SHA-256 digests are stored. Acceptance creates the account and normalized role assignment but does not create an authenticated session.
+- SMTP delivery is recorded as sent/failed/unknown. An ambiguous delivery is not automatically retried, preventing duplicate emails.
+- See `docs/AUTHENTICATION.md` and `docs/RBAC.md` for lifecycle and threat-boundary details.
+
 ### News and editorial workflow
 
 - GET /api/news — published stories only.
