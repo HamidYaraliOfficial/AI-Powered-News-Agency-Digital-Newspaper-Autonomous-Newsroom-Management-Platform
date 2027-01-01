@@ -15,6 +15,10 @@ The current suite covers the super-admin Operations page and the daily-digest ma
 - Both review controls remain disabled until a non-whitespace reason of at least 20 characters is entered.
 - Browser tests intercept the API with deterministic fixtures. They validate browser rendering, accessible labels, disabled states and request payloads, not the live backend's database transaction or real SMTP provider.
 
+## Homepage composer coverage
+
+The suite verifies that the editor-in-chief workflow can change the global theme, edit a section title, hide a section from public display, submit the layout and observe the saved confirmation. It also checks client-side rejection of an invalid section key before any PUT request and creation/persistence of a custom section. These tests use a deterministic API contract fixture and do not replace backend permission/audit integration tests or public rendering acceptance against PostgreSQL.
+
 ## Run locally
 
 From the repository root:
