@@ -1,4 +1,5 @@
 from datetime import datetime
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,6 +12,7 @@ from app.dependencies import require_permissions
 from app.models import (
     NewsArticle,
     StaffMessage,
+    StaffMessageMention,
     StaffMessageThread,
     StaffMessageThreadMember,
     User,
@@ -269,22 +271,76 @@ def send_thread_message(
     )
     db.add(item)
     thread.updated_at = now
+    db.flush()
     member_rows = db.scalars(
         select(StaffMessageThreadMember).where(StaffMessageThreadMember.thread_id == thread.id)
     ).all()
+    member_user_ids = [member.user_id for member in member_rows]
+    member_users = db.scalars(
+        select(User).where(
+            User.id.in_(member_user_ids),
+            User.is_active.is_(True),
+        )
+    ).all() if member_user_ids else []
+    email_to_user_id = {
+        member_user.email.strip().casefold(): member_user.id
+        for member_user in member_users
+    }
+
+    requested_mentions = {
+        address.strip().casefold()
+        for address in re.findall(
+            r"(?<![\\w@])@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})",
+            body,
+        )
+    }
+    unknown_mentions = requested_mentions.difference(email_to_user_id)
+    if unknown_mentions:
+        raise HTTPException(
+            status_code=422,
+            detail="Every @mention must reference an active member of this conversation.",
+        )
+
+    mentioned_user_ids = {
+        email_to_user_id[address]
+        for address in requested_mentions
+        if email_to_user_id[address] != user.id
+    }
+    for mentioned_user_id in sorted(mentioned_user_ids):
+        db.add(
+            StaffMessageMention(
+                message_id=item.id,
+                thread_id=thread.id,
+                mentioned_user_id=mentioned_user_id,
+                created_at=now,
+            )
+        )
+
+    conversation_url = "/newsroom/messages?thread=" + quote(thread.id, safe="")
     for member in member_rows:
         if member.user_id == user.id or member.muted:
             continue
+        is_mentioned = member.user_id in mentioned_user_ids
         add_user_notification(
             db,
             recipient_user_id=member.user_id,
             actor_user_id=user.id,
-            notification_type="staff_message_received",
-            title="پیام جدید در گفت‌وگوی تحریریه",
-            message=body[:240],
+            notification_type=(
+                "staff_message_mention" if is_mentioned else "staff_message_received"
+            ),
+            title=(
+                "در پیام تحریریه به شما اشاره شد"
+                if is_mentioned
+                else "پیام جدید در گفت‌وگوی تحریریه"
+            ),
+            message=(
+                "شما در گفت‌وگوی «" + thread.title + "» نام برده شده‌اید."
+                if is_mentioned
+                else body[:240]
+            ),
             resource_type="staff_message_thread",
             resource_id=thread.id,
-            action_url="/newsroom/messages?thread=" + quote(thread.id, safe=""),
+            action_url=conversation_url,
         )
     add_audit_event(
         db,
@@ -292,7 +348,11 @@ def send_thread_message(
         resource_type="staff_message_thread",
         resource_id=thread.id,
         actor_user_id=user.id,
-        metadata={"message_id": item.id, "body_length": len(body)},
+        metadata={
+            "message_id": item.id,
+            "body_length": len(body),
+            "mention_count": len(mentioned_user_ids),
+        },
         request_id=getattr(request.state, "request_id", None),
     )
     db.commit()
