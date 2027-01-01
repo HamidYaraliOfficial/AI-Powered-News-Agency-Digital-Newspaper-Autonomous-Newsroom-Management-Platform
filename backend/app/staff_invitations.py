@@ -148,6 +148,16 @@ def create_staff_invitation(
         )
         .with_for_update()
     ).all()
+    if any(
+        previous.delivery_status == "sending"
+        and (_as_utc(previous.expires_at) or now) > now
+        for previous in previous_invitations
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An invitation email for this address is still being submitted. Check its delivery state before issuing a replacement.",
+        )
+
     for previous in previous_invitations:
         previous_expiry = _as_utc(previous.expires_at)
         previous.revoked_at = now
