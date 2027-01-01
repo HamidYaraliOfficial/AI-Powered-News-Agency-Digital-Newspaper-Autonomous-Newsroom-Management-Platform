@@ -97,6 +97,15 @@ export async function NewsReader({ slug }: { slug: string }) {
             </a>
           ) : <span className="news-reader-byline">تحریریهٔ دیدبان</span>}
         </div>
+        {article.tags && article.tags.length > 0 && (
+          <nav className="news-reader-tags" aria-label="برچسب‌های خبر">
+            {article.tags.map((tag) => (
+              <a key={tag.id} href={"/tag/" + encodeURIComponent(tag.slug)}>
+                #{tag.name}
+              </a>
+            ))}
+          </nav>
+        )}
         {article.public_notice && (
           <aside className="public-correction-notice" aria-label="اطلاعیه اصلاح خبر">
             <strong>اطلاعیهٔ اصلاحیه</strong>
