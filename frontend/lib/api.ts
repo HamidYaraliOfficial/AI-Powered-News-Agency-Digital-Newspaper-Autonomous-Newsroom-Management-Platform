@@ -3014,3 +3014,61 @@ export async function liftNewsCommentUserBlock(
     },
   );
 }
+
+
+export type StaffInvitationDto = {
+  id: string;
+  email: string;
+  role_slug: "reporter" | "section_editor" | "fact_checker" | "legal_reviewer" | "editor_in_chief";
+  created_by_user_id: string | null;
+  accepted_by_user_id: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+  delivery_status: "sending" | "sent" | "failed" | "unknown";
+  delivery_updated_at: string | null;
+};
+
+export type StaffInvitationCreatePayload = {
+  email: string;
+  role_slug: StaffInvitationDto["role_slug"];
+  expires_in_days?: number;
+};
+
+export async function getStaffInvitations(): Promise<StaffInvitationDto[]> {
+  return request<StaffInvitationDto[]>("/api/admin/staff-invitations");
+}
+
+export async function createStaffInvitation(
+  payload: StaffInvitationCreatePayload,
+): Promise<StaffInvitationDto> {
+  return request<StaffInvitationDto>("/api/admin/staff-invitations", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function revokeStaffInvitation(
+  invitationId: string,
+  reason: string,
+): Promise<StaffInvitationDto> {
+  return request<StaffInvitationDto>(
+    "/api/admin/staff-invitations/" + encodeURIComponent(invitationId) + "/revoke",
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    },
+  );
+}
+
+export async function acceptStaffInvitation(
+  token: string,
+  password: string,
+): Promise<ApiUser> {
+  return request<ApiUser>("/api/auth/staff-invitations/accept", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
