@@ -328,7 +328,7 @@ def send_thread_message(
     requested_mentions = {
         address.strip().casefold()
         for address in re.findall(
-            r"(?<![\\w@])@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})",
+            r"(?<![\w@])@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
             body,
         )
     }
