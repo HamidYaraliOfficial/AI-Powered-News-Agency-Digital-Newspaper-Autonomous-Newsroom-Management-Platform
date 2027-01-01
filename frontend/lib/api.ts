@@ -676,6 +676,46 @@ export async function getAuthSecurityDashboard(
   );
 }
 
+export type WorkerHeartbeatItem = {
+  worker: string;
+  status: "starting" | "idle" | "busy" | "error" | "stale" | "unknown" | "unavailable";
+  last_seen_at: string | null;
+  age_seconds: number | null;
+};
+
+export type WorkerHeartbeatResponse = {
+  redis_available: boolean;
+  checked_at: string;
+  workers: WorkerHeartbeatItem[];
+};
+
+export type NotificationDigestOperationsResponse = {
+  status_counts: Record<
+    "pending" | "sending" | "sent" | "failed" | "delivery_unknown" | "cancelled",
+    number
+  >;
+  delivery_unknown: Array<{
+    id: string;
+    period_key: string;
+    notification_count: number;
+    attempt_count: number;
+    created_at: string;
+    last_error_code: string | null;
+  }>;
+};
+
+export async function getWorkerHeartbeats(): Promise<WorkerHeartbeatResponse> {
+  await refreshAccessToken();
+  return request<WorkerHeartbeatResponse>("/api/admin/operations/workers");
+}
+
+export async function getNotificationDigestOperations(): Promise<NotificationDigestOperationsResponse> {
+  await refreshAccessToken();
+  return request<NotificationDigestOperationsResponse>(
+    "/api/admin/operations/notification-digests",
+  );
+}
+
 export type AuthSession = {
   id: string;
   created_at: string;
