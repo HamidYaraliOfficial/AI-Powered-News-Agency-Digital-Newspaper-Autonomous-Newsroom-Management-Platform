@@ -24,6 +24,7 @@ def add_user_notification(
         "staff_message_received": "message_notifications",
         "breaking_news_created": "breaking_news_notifications",
         "breaking_news_updated": "breaking_news_notifications",
+        "comment_moderation_update": "comment_notifications",
     }.get(notification_type)
     if preferences is not None and preference_field is not None and not getattr(preferences, preference_field):
         return
