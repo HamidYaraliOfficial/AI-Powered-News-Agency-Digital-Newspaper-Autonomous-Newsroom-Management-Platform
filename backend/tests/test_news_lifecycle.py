@@ -305,6 +305,18 @@ def test_correction_keeps_old_public_version_until_new_version_passes_all_gates(
         assert "نسخهٔ تأییدشده" in notice.json()["message"]
         assert "inaccurate fictional number" not in notice.text
 
+        public_timeline = client.get("/api/news/correction-lifecycle-test/timeline")
+        assert public_timeline.status_code == 200, public_timeline.text
+        assert [item["event_type"] for item in public_timeline.json()["items"]] == [
+            "published", "correction_published"
+        ]
+        assert all(
+            "actor_user_id" not in item and "note" not in item and "details_json" not in item
+            for item in public_timeline.json()["items"]
+        )
+        assert "inaccurate fictional number" not in public_timeline.text
+        assert "independently approved" not in public_timeline.text
+
         with factory() as db:
             events = db.scalars(
                 select(NewsLifecycleEvent)
@@ -339,6 +351,13 @@ def test_unpublish_and_retract_remove_public_visibility_and_keep_audit_history()
         assert unpublished.json()["status"] == "unpublished"
         assert client.get("/api/news/retract-lifecycle-test").status_code == 404
 
+        withdrawal_timeline = client.get("/api/news/retract-lifecycle-test/timeline")
+        assert withdrawal_timeline.status_code == 200, withdrawal_timeline.text
+        assert [item["event_type"] for item in withdrawal_timeline.json()["items"]] == [
+            "published", "unpublished"
+        ]
+        assert "temporary distribution issue" not in withdrawal_timeline.text
+
         retracted = client.post(
             f"/api/news/{article_id}/retract",
             headers=publisher,
@@ -353,6 +372,12 @@ def test_unpublish_and_retract_remove_public_visibility_and_keep_audit_history()
         assert "ابطال شده" not in public_notice.json()["message"] or "پس گرفته" in public_notice.json()["message"]
         assert "material reporting failure" not in public_notice.text
         assert client.get("/api/news/retract-lifecycle-test").status_code == 404
+        retraction_timeline = client.get("/api/news/retract-lifecycle-test/timeline")
+        assert retraction_timeline.status_code == 200, retraction_timeline.text
+        assert [item["event_type"] for item in retraction_timeline.json()["items"]] == [
+            "published", "unpublished", "retracted"
+        ]
+        assert "material reporting failure" not in retraction_timeline.text
         assert client.get("/api/news").json() == []
         assert client.get("/api/news/retract-lifecycle-test").status_code == 404
 
