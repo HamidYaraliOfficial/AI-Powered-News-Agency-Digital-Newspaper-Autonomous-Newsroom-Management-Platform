@@ -9,6 +9,7 @@ from app.database import get_db
 from app.email_service import EmailDeliveryError
 from app.main import app
 from app.models import (
+    AuditEvent,
     Base,
     NotificationDigestDelivery,
     NotificationPreference,
@@ -488,6 +489,176 @@ def test_digest_operations_endpoint_is_super_admin_only_and_redacts_recipient_id
             headers=reader_headers,
         )
         assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_manual_digest_review_is_super_admin_only_audited_and_one_time():
+    client, engine, factory = setup_client()
+    try:
+        admin_id = create_user(client, factory, "digest-review-admin@example.com")
+        reader_id = create_user(client, factory, "digest-review-reader@example.com")
+        password = "a-very-long-daily-digest-test-password"
+        admin_login = client.post(
+            "/api/auth/login",
+            json={"email": "digest-review-admin@example.com", "password": password},
+        )
+        reader_login = client.post(
+            "/api/auth/login",
+            json={"email": "digest-review-reader@example.com", "password": password},
+        )
+        assert admin_login.status_code == 200
+        assert reader_login.status_code == 200
+        admin_headers = {"Authorization": "Bearer " + admin_login.json()["access_token"]}
+        reader_headers = {"Authorization": "Bearer " + reader_login.json()["access_token"]}
+
+        now = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
+        with factory() as db:
+            role = Role(
+                slug="super_admin",
+                display_name="Super Admin",
+                description="Digest manual review test role",
+                is_system=True,
+                is_active=True,
+            )
+            db.add(role)
+            db.flush()
+            db.add(UserRole(user_id=admin_id, role_id=role.id))
+            confirmed_sent = NotificationDigestDelivery(
+                user_id=admin_id,
+                period_key="2027-01-01",
+                notification_count=3,
+                status="delivery_unknown",
+                attempt_count=1,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="smtp_timeout_after_data",
+                created_at=now,
+                updated_at=now,
+            )
+            confirmed_not_sent = NotificationDigestDelivery(
+                user_id=admin_id,
+                period_key="2026-12-31",
+                notification_count=2,
+                status="delivery_unknown",
+                attempt_count=2,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="worker_lease_expired_after_claim",
+                created_at=now - timedelta(days=1),
+                updated_at=now - timedelta(days=1),
+            )
+            exhausted = NotificationDigestDelivery(
+                user_id=admin_id,
+                period_key="2026-12-30",
+                notification_count=1,
+                status="delivery_unknown",
+                attempt_count=5,
+                next_attempt_at=None,
+                lease_until=None,
+                sent_at=None,
+                last_error_code="smtp_timeout_after_data",
+                created_at=now - timedelta(days=2),
+                updated_at=now - timedelta(days=2),
+            )
+            db.add_all([confirmed_sent, confirmed_not_sent, exhausted])
+            db.commit()
+            sent_id = confirmed_sent.id
+            not_sent_id = confirmed_not_sent.id
+            exhausted_id = exhausted.id
+
+        sent_response = client.patch(
+            f"/api/admin/operations/notification-digests/{sent_id}/review",
+            headers=admin_headers,
+            json={
+                "resolution": "confirmed_sent",
+                "reason": "SMTP provider log confirms the message was accepted with a final queue identifier.",
+            },
+        )
+        assert sent_response.status_code == 200, sent_response.text
+        assert sent_response.json()["status"] == "sent"
+        assert sent_response.json()["manual_resolution"] == "confirmed_sent"
+        assert sent_response.json()["sent_at"] is not None
+        assert sent_response.json()["next_attempt_at"] is None
+
+        not_sent_response = client.patch(
+            f"/api/admin/operations/notification-digests/{not_sent_id}/review",
+            headers=admin_headers,
+            json={
+                "resolution": "confirmed_not_sent",
+                "reason": "Provider log confirms no DATA acceptance and no queued message exists for this delivery.",
+            },
+        )
+        assert not_sent_response.status_code == 200, not_sent_response.text
+        assert not_sent_response.json()["status"] == "failed"
+        assert not_sent_response.json()["manual_resolution"] == "confirmed_not_sent"
+        assert not_sent_response.json()["next_attempt_at"] is not None
+        assert not_sent_response.json()["sent_at"] is None
+
+        replay = client.patch(
+            f"/api/admin/operations/notification-digests/{not_sent_id}/review",
+            headers=admin_headers,
+            json={
+                "resolution": "confirmed_not_sent",
+                "reason": "A repeated review must never schedule a second retry for the same delivery.",
+            },
+        )
+        assert replay.status_code == 409
+
+        exhausted_response = client.patch(
+            f"/api/admin/operations/notification-digests/{exhausted_id}/review",
+            headers=admin_headers,
+            json={
+                "resolution": "confirmed_not_sent",
+                "reason": "Provider log confirms the message was not accepted but the retry budget has expired.",
+            },
+        )
+        assert exhausted_response.status_code == 409
+
+        denied = client.patch(
+            f"/api/admin/operations/notification-digests/{exhausted_id}/review",
+            headers=reader_headers,
+            json={
+                "resolution": "confirmed_sent",
+                "reason": "A reader must not be able to resolve operational delivery uncertainty.",
+            },
+        )
+        assert denied.status_code == 403
+
+        whitespace_reason = client.patch(
+            f"/api/admin/operations/notification-digests/{exhausted_id}/review",
+            headers=admin_headers,
+            json={"resolution": "confirmed_sent", "reason": " " * 24},
+        )
+        assert whitespace_reason.status_code == 422
+
+        with factory() as db:
+            sent_row = db.get(NotificationDigestDelivery, sent_id)
+            not_sent_row = db.get(NotificationDigestDelivery, not_sent_id)
+            exhausted_row = db.get(NotificationDigestDelivery, exhausted_id)
+            assert sent_row is not None
+            assert not_sent_row is not None
+            assert exhausted_row is not None
+            assert sent_row.reviewed_by_user_id == admin_id
+            assert not_sent_row.reviewed_by_user_id == admin_id
+            assert sent_row.review_note is not None
+            assert "SMTP provider log confirms" in sent_row.review_note
+            assert exhausted_row.status == "delivery_unknown"
+
+            audit_rows = db.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.action == "notification_digest.delivery_unknown_reviewed"
+                )
+            ).all()
+            assert len(audit_rows) == 2
+            assert all(item.actor_user_id == admin_id for item in audit_rows)
+            assert all("reason_length" in item.metadata_json for item in audit_rows)
+            assert all("review_note" not in item.metadata_json for item in audit_rows)
+            assert all("SMTP provider log confirms" not in str(item.metadata_json) for item in audit_rows)
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
