@@ -2,6 +2,7 @@ import type {
   HomepagePublicData,
   NewsCategoryItem,
   NewsTag,
+  NewsSearchItem,
   NewsPublicItem,
   ReporterPublicListItem,
   ReporterPublicProfile,
@@ -27,6 +28,21 @@ async function publicGet<T>(path: string): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+export async function getServerRelatedNews(
+  slug: string,
+  limit = 6,
+): Promise<NewsSearchItem[]> {
+  const boundedLimit = Math.max(1, Math.min(12, Math.trunc(limit)));
+  try {
+    return await publicGet<NewsSearchItem[]>(
+      "/api/news/" + encodeURIComponent(slug) + "/related?limit=" + boundedLimit,
+    );
+  } catch {
+    return [];
+  }
+}
+
 
 export async function getServerPublishedArticle(slug: string): Promise<NewsPublicItem | null> {
   try {
