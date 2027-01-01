@@ -32,6 +32,7 @@ export function NotificationPreferencesPanel() {
         message_notifications: preferences.message_notifications,
         breaking_news_notifications: preferences.breaking_news_notifications,
         comment_notifications: preferences.comment_notifications,
+        daily_digest_notifications: preferences.daily_digest_notifications,
       });
       setPreferences(result);
       setMessage("ترجیحات اعلان ذخیره شد.");
@@ -63,6 +64,9 @@ export function NotificationPreferencesPanel() {
             <label><input type="checkbox" checked={preferences.comment_notifications}
               onChange={(event) => setPreferences({ ...preferences, comment_notifications: event.target.checked })} />
               اعلان تصمیم‌های نظارتی دربارهٔ دیدگاه‌های من و محدودیت ثبت دیدگاه</label>
+            <label><input type="checkbox" checked={preferences.daily_digest_notifications}
+              onChange={(event) => setPreferences({ ...preferences, daily_digest_notifications: event.target.checked })} />
+              دریافت خلاصهٔ روزانهٔ اعلان‌های خوانده‌نشده از طریق ایمیل (ارسال روزانه ساعت ۰۸:۰۰ UTC)</label>
           </div>
           <button type="button" className="newsroom-primary-button" disabled={busy} onClick={() => void save()}>
             {busy ? "در حال ذخیره..." : "ذخیرهٔ ترجیحات"}
