@@ -149,7 +149,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [ ] Complete browser-driven moderation/appeal acceptance, abuse/brigading resistance review, notification-retention policy and email/push delivery.
 - [x] Add database-backed private in-app notifications for assignments, feedback, staff messages, breaking news and comment moderation, with independent per-user preferences, recipient isolation and read state.
 - [x] Add member-scoped internal newsroom direct/story conversations, private message notifications and per-user assignment/feedback/message alert preferences.
-  - [ ] Add message mentions, digest notifications and browser-driven acceptance for multi-member/story conversations.
+  - [x] Add membership-scoped `@email` mentions, durable mention records, dedicated private in-app alerts and member-only mention suggestions; reject mentions outside the current thread.
+  - [ ] Add digest notifications and browser-driven acceptance for multi-member/story conversations.
 
 ### Phase 7 — AI Model Gateway and governance
 - [x] Implement encrypted provider credential storage and encrypted model registry.
