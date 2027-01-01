@@ -45,7 +45,8 @@ This is the live execution plan for the repository. The original, full Persian r
 - [x] Run migration upgrade/downgrade checks and API tests in GitHub Actions.
 - [x] Implement expiring one-time email-verification tokens and SMTP delivery.
 - [x] Implement secure staff invitations with single-use digest-only tokens, role allowlists, expiry, revocation, SMTP delivery certainty, invitation acceptance, admin controls and race-safe single-active-invitation enforcement.
-  - [ ] Complete browser-driven invitation acceptance and production/staging SMTP delivery verification.
+  - [x] Add Chromium E2E for super-admin staff-invitation creation/revocation, token non-disclosure in the admin UI, recipient password-mismatch validation and invitation acceptance hand-off to normal login.
+  - [ ] Complete live-backend authenticated browser acceptance for invitation issuance/acceptance and production/staging SMTP delivery verification from a received email link.
 - [x] Implement generic password-reset request responses and one-time reset tokens.
 - [x] Revoke all active sessions after a password reset.
 - [x] Add per-IP and per-account login rate limiting in Production.
