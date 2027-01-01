@@ -166,14 +166,7 @@ This is not a guaranteed transport-level cancellation of an already-started prov
 | POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
 | POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
 | POST | /api/ai/tasks/{id}/stop | Request cooperative stop for a running task |
-| GET | /api/ai/agents | List agents available to the current role |
-| POST | /api/ai/tasks | Create a queued task |
-| GET | /api/ai/tasks | List the caller's tasks (super_admin can list all) |
-| GET | /api/ai/tasks/{id} | Inspect an owned task |
-| POST | /api/ai/tasks/{id}/retry | Create a bounded retry task from a failed standalone task |
-| POST | /api/ai/tasks/{id}/execute | Explicitly execute a queued task |
-| POST | /api/ai/tasks/{id}/cancel | Cancel a queued task |
-| POST | /api/ai/tasks/{id}/stop | Request cooperative stop for a running task |
+
 
 The independent worker uses the same server-side execution service and does not expose a public worker-control endpoint.
 
