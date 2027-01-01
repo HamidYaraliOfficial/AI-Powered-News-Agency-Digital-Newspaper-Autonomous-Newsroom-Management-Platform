@@ -1,9 +1,9 @@
 <!-- PROJECT-PROGRESS:START -->
 <div align="center">
 
-**پیشرفت کل پروژه: 68%**
+**پیشرفت کل پروژه: 69%**
 
-`[██████████████░░░░░░] 223/327 معیار پذیرش نقشهٔ راه`
+`[██████████████░░░░░░] 226/329 معیار پذیرش نقشهٔ راه`
 
 </div>
 
@@ -97,6 +97,13 @@ npm run dev
 - Backend integration tests cover encryption, token-digest storage, rate limits, permission checks, allowed status transitions and response data minimization.
 - Live PostgreSQL browser acceptance, manual accessibility review and production encryption-key recovery remain open.
 - See `docs/READER_FEEDBACK.md` and `docs/BROWSER_ACCEPTANCE.md`.
+
+### Breaking-news desk
+
+- Four priority levels, scheduling windows, published-only selection, private event history and rapid assignment are covered by Backend integration tests and Chromium E2E.
+- The public homepage ticker exposes only the published article headline, priority and timing; internal notes and event history remain private.
+- External email/SMS/push delivery is not configured by this implementation; provider adapters and operational delivery acceptance remain separate.
+- See `docs/BREAKING_NEWS.md` and `docs/BROWSER_ACCEPTANCE.md`.
 
 ### Public reporter identity and bylines
 
