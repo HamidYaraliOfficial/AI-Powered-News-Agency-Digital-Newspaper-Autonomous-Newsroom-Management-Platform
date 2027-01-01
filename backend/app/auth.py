@@ -65,6 +65,22 @@ from app.security import (
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 _session_bearer = HTTPBearer(auto_error=True)
 
+LOGIN_LOCKOUT_DURATION_MINUTES = (5, 15, 60)
+
+
+def _as_utc(value):
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _login_lockout_duration_minutes(failed_attempts: int) -> int | None:
+    threshold = settings.auth_login_lockout_threshold
+    if failed_attempts < threshold:
+        return None
+    tier = min((failed_attempts - 1) // threshold, len(LOGIN_LOCKOUT_DURATION_MINUTES) - 1)
+    return LOGIN_LOCKOUT_DURATION_MINUTES[tier]
+
 
 def _cookie_options(path: str) -> dict:
     options = {
@@ -298,18 +314,76 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
         limit=login_identity_limit,
         window_seconds=900,
     )
-    user = db.scalar(select(User).where(User.email == normalized_email))
-    if user is None or not verify_password(payload.password, user.password_hash) or not user.is_active:
+    # Lock the account row so failed-attempt counters remain consistent across
+    # multiple API workers. The response is intentionally identical for locked,
+    # unknown, inactive and incorrect-password accounts.
+    user = db.scalar(
+        select(User)
+        .where(User.email == normalized_email)
+        .with_for_update()
+    )
+    now = utc_now()
+    locked_until = _as_utc(user.login_locked_until) if user is not None else None
+    if user is not None and user.is_active and locked_until is not None and locked_until > now:
         add_audit_event(
             db,
-            action="auth.login_failed",
+            action="auth.login_blocked_lockout",
             resource_type="user",
-            outcome="failure",
-            metadata={"reason": "invalid_credentials"},
+            resource_id=user.id,
+            outcome="denied",
+            metadata={
+                "reason": "account_temporarily_locked",
+                "account_fingerprint": identity_fingerprint,
+                "remaining_seconds": max(1, int((locked_until - now).total_seconds())),
+            },
             request_id=getattr(request.state, "request_id", None),
         )
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+    password_valid = user is not None and verify_password(payload.password, user.password_hash)
+    if user is None or not user.is_active or not password_valid:
+        failed_attempts = None
+        lockout_minutes = None
+        action = "auth.login_failed"
+        if user is not None and user.is_active:
+            last_failed_at = _as_utc(user.login_last_failed_at)
+            if (
+                last_failed_at is not None
+                and now - last_failed_at >= timedelta(minutes=settings.auth_login_failure_reset_minutes)
+            ):
+                user.login_failed_attempts = 0
+
+            user.login_failed_attempts += 1
+            user.login_last_failed_at = now
+            failed_attempts = user.login_failed_attempts
+            lockout_minutes = _login_lockout_duration_minutes(failed_attempts)
+            if lockout_minutes is not None:
+                user.login_locked_until = now + timedelta(minutes=lockout_minutes)
+                action = "auth.login_locked"
+
+        add_audit_event(
+            db,
+            action=action,
+            resource_type="user",
+            resource_id=user.id if user is not None else None,
+            outcome="failure",
+            metadata={
+                "reason": "invalid_credentials",
+                "account_fingerprint": identity_fingerprint,
+                "failed_attempt_count": failed_attempts,
+                "lockout_minutes": lockout_minutes,
+            },
+            request_id=getattr(request.state, "request_id", None),
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+    # A successful password check resets the progressive lockout state before
+    # email verification or MFA continuation.
+    user.login_failed_attempts = 0
+    user.login_locked_until = None
+    user.login_last_failed_at = None
 
     if settings.require_email_verification and not user.email_verified:
         add_audit_event(
