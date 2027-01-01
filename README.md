@@ -193,6 +193,7 @@ A newly created profile is private. Only an active account with a journalist rol
 - New comments and edited approved comments require human moderation. No AI agent is allowed to auto-approve, reject, hide or suspend a reader.
 - The `comment-moderator` Agent can prepare a risk/category recommendation for authorized moderators; it has no moderation or suspension API access and every result requires independent human review.
 - Permissions: `comments.create`, `comments.report`, `comments.appeal`, `comments.moderate`. Backend permissions are authoritative.
+- Private in-app `comment_moderation_update` notifications are created for report-threshold hiding, moderation decisions, appeal outcomes and comment-only suspension/lift. Readers can independently disable these in `/account/notifications`; the preference does not affect other notification categories.
 - See [docs/NEWS_COMMENTS.md](docs/NEWS_COMMENTS.md) for states, data model, API contracts, rate limits and known limitations.
 
 
