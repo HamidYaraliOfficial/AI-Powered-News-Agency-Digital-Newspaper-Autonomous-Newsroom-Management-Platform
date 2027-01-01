@@ -95,6 +95,7 @@ npm run dev
 - GET /api/auth/sessions, DELETE /api/auth/sessions/{id}, POST /api/auth/sessions/revoke-all
 - POST /api/auth/mfa/setup, POST /api/auth/mfa/enable, GET /api/auth/mfa/status
 - POST /api/auth/mfa/recovery-codes and POST /api/auth/mfa/disable
+- GET /api/audit/auth-security — super-admin dashboard for lockouts, failed logins and HMAC-only abuse fingerprints (`/admin/security`).
 
 The access JWT is returned in the response body and should be held in application memory by the browser client. The opaque refresh token is only set as an HttpOnly cookie. Refresh sessions are stored as SHA-256 token digests and rotated on use. Email verification and one-time password-reset flows use expiring, digest-only tokens delivered through SMTP. Users can inspect and revoke their own sessions. Optional TOTP MFA stores the authenticator secret encrypted, issues one-time recovery codes as digests, requires a short-lived single-use login challenge, and rejects replayed TOTP counters. Account pages are available at /account/security and /account/mfa. See docs/AUTHENTICATION.md.
 
@@ -141,7 +142,7 @@ Fact-check and legal-review records are bound to an exact article version. A rec
 - Production requires REDIS_URL for distributed limits on public tip submission and tracking. If Redis is unavailable in production, those endpoints fail closed.
 - Keep TIP_PII_ENCRYPTION_KEY, MFA_ENCRYPTION_KEY, AI_PROVIDER_ENCRYPTION_KEY, AI_TASK_ENCRYPTION_KEY, NEWSLETTER_PII_ENCRYPTION_KEY and FEEDBACK_PII_ENCRYPTION_KEY separate and outside GitHub. They respectively encrypt confidential tip fields, authenticator secrets, provider credentials, AI prompts/task inputs/outputs and newsletter subscriber emails, and reader correction/complaint content plus contact details. Losing a key without a recovery/rotation plan makes its protected data unreadable.
 - Set APP_ENV=production, a unique high-entropy JWT_SECRET_KEY, COOKIE_SECURE=true, HTTPS, REDIS_URL, SMTP_HOST, SMTP_FROM_EMAIL, REQUIRE_EMAIL_VERIFICATION=true, the six independent Fernet keys, and an HTTPS PUBLIC_APP_URL before deployment.
-- MFA, email verification, password reset, distributed rate limiting, initial audit events, session controls and the first normalized multi-role RBAC manager are implemented. The PostgreSQL migration chain and queue `SKIP LOCKED` concurrency path are included in CI. Endpoint-by-endpoint permission migration, object-level/organization scopes, broad audit coverage, formal account lockout, key rotation and production operational hardening remain open.
+- MFA, email verification, password reset, distributed rate limiting, persistent progressive account lockout, HMAC-correlated abuse audit, the super-admin `/admin/security` monitoring dashboard, session controls and normalized multi-role RBAC are implemented. Endpoint-by-endpoint permission migration, object-level/organization scopes, broad audit coverage, external abuse alerts, key rotation and production operational hardening remain open.
 - A source URL being recorded does not prove that its content is accurate. Fact-check and legal-review workflows record human evidence and decisions; they do not automatically authenticate sources, verify pages or provide legal advice.
 - AI Gateway and provider adapters are available at /admin/ai; the supervised agent task workspace is /newsroom/ai; normalized role administration is /admin/rbac. AI is off by default, unknown-license models are blocked and no agent can publish. See docs/AI_GATEWAY_AND_AGENTS.md and docs/RBAC.md.
 - AI output must remain distinguishable from verified reporting. No AI agent may fabricate sources, quotes or evidence, and editorial publication gates remain enforced by the workflow layer.
@@ -188,7 +189,7 @@ A newly created profile is private. Only an active account with a journalist rol
 - API: `GET/POST /api/media-assets`, `POST /api/media-assets/{id}/attachments`, `PATCH /api/media-assets/{id}`, `POST /api/media-assets/{id}/review`, `DELETE /api/media-assets/{id}`.
 - Separate `media.manage` and `media.review` permissions; metadata edits invalidate previous clearance.
 - Publication is blocked unless every attached asset has active, current rights for its exact usage context. Public news responses expose only approved web assets and basic attribution.
-- Binary upload, malware scanning, content hashing and production object-storage integration remain operational follow-ups.
+- Binary upload, ClamAV scanning, SHA-256 content hashing and publication-gated content delivery are implemented; production S3-compatible object storage, server-side encryption, backup/retention and load testing remain deployment work.
 
 
 
@@ -218,11 +219,11 @@ Binary upload accepts JPEG/PNG/WebP/MP4/MP3/WAV/PDF through private quarantine, 
 ## Secure binary media upload
 
 - Direct upload: `POST /api/media-assets/upload` (requires `media.manage`).
-- Supported files: JPEG, PNG, WebP, MP4, MP3 and WAV; default per-file limit: 20 MiB.
+- Supported files: JPEG, PNG, WebP, MP4, MP3, WAV and PDF; default per-file limit: 20 MiB. PDFs require a valid header and EOF marker and are served only as downloads, never inline.
 - Uploads are stored outside the web root, assigned random object keys, hashed with SHA-256 and scanned using ClamAV. Scanner failure blocks upload.
 - Public file delivery: `GET /api/media-assets/{id}/content`; it returns data only for a clean, active asset with cleared, current rights and an attachment to the article's current published version.
 - Docker Compose starts ClamAV on the private service network. Configure `CLAMD_HOST`, `MEDIA_STORAGE_ROOT`, `MEDIA_UPLOAD_MAX_BYTES` and `CLAMD_TIMEOUT_SECONDS` through the deployment environment.
-- Direct PDF, SVG, office-document and archive uploads are intentionally unsupported until a separate CDR/security review exists. External URLs are never fetched server-side.
+- SVG, Office/Word documents and archives remain outside the upload allow-list until a separate CDR/security review exists. External URLs are never fetched server-side.
 - See [docs/MEDIA_UPLOAD_SECURITY.md](docs/MEDIA_UPLOAD_SECURITY.md) and [docs/SECURITY_BASELINE.md](docs/SECURITY_BASELINE.md).
 
 
