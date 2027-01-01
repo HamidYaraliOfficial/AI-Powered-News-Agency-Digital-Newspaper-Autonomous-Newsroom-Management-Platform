@@ -69,8 +69,11 @@ The first built-in definitions are:
 - \`headline-editor\`: non-sensational headline options.
 - \`claim-extractor\`: extract checkable claims; never decide truth.
 - \`seo-assistant\`: metadata based only on supplied article content.
+- `comment-moderator`: supervised comment triage; categorizes possible concerns and suggests a human review path, but never makes or executes moderation decisions. It is visible only to section editors, editors-in-chief and super administrators.
 
 Instructions are encrypted at rest and have a prompt version. Agents are role-scoped and task-scoped. The initial \`allowed_tools\` arrays are empty.
+
+The `comment-moderator` is a standalone task type (`comment_moderation`), not a node type in multi-agent DAG workflows. It receives only the explicitly submitted comment and limited case context. Its output remains a normal encrypted AI task requiring a human review record. It has no direct route to comment moderation APIs, user suspension endpoints or the comment database. A moderator must independently inspect the original comment and reports before changing any status.
 
 Source material and user instructions are treated as untrusted data. Prompt instructions tell agents to ignore commands embedded in source text, avoid fabricated sources/quotes/dates/numbers and mark uncertain claims for human verification. These controls reduce prompt-injection risk but do not prove that model output is reliable; human reviewers remain mandatory.
 
