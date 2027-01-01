@@ -95,6 +95,11 @@ def review_notification_digest_delivery(
 
     now = utc_now()
     reason = payload.reason.strip()
+    if len(reason) < 20:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A non-whitespace review reason of at least 20 characters is required.",
+        )
     if payload.resolution == "confirmed_not_sent":
         if delivery.attempt_count >= 5:
             raise HTTPException(
