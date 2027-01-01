@@ -149,6 +149,39 @@ class UserRole(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class StaffInvitation(Base):
+    __tablename__ = "staff_invitations"
+    __table_args__ = (
+        UniqueConstraint("token_digest", name="uq_staff_invitations_token_digest"),
+        CheckConstraint(
+            "delivery_status IN ('sending', 'sent', 'failed', 'unknown')",
+            name="ck_staff_invitations_delivery_status",
+        ),
+        Index("ix_staff_invitations_email_created", "email", "created_at"),
+        Index("ix_staff_invitations_pending_expiry", "accepted_at", "revoked_at", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    email: Mapped[str] = mapped_column(String(320), index=True, nullable=False)
+    role_id: Mapped[str] = mapped_column(ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False)
+    token_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accepted_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(String(1200), nullable=True)
+    delivery_status: Mapped[str] = mapped_column(String(12), default="sending", nullable=False)
+    delivery_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    role: Mapped["Role"] = relationship()
+
+
 class RefreshSession(Base):
     __tablename__ = "refresh_sessions"
     __table_args__ = (
