@@ -200,7 +200,7 @@ A newly created profile is private. Only an active account with a journalist rol
 
 ## Digest delivery operations
 
-- Browser acceptance: `frontend/playwright.config.cjs` and `frontend/e2e/operations-digest-review.spec.cjs` (Chromium; mocked API contract). Full scope and remaining gaps: `docs/BROWSER_ACCEPTANCE.md`.
+- Browser acceptance: `frontend/playwright.config.cjs` and `frontend/e2e/` (Chromium; mocked API contract for Operations digest review and reader digest preferences). Full scope and remaining gaps: `docs/BROWSER_ACCEPTANCE.md`.
 
 
 - Super-admin workspace: `/admin/operations`; API: `GET /api/admin/operations/notification-digests`.
