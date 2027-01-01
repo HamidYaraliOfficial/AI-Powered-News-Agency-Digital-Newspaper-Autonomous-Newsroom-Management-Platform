@@ -96,3 +96,12 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+      - name: Install Playwright browser test runner
+        working-directory: frontend
+        run: npm install --no-save --package-lock=false @playwright/test@1.66.1
+      - name: Install Chromium for browser acceptance
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance tests
+        working-directory: frontend
+        run: npx playwright test
