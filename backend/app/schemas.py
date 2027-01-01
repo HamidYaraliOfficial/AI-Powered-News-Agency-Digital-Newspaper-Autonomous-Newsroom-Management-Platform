@@ -430,6 +430,7 @@ class NewsCommentAdminResponse(BaseModel):
     id: str
     article_slug: str
     article_title: str
+    author_user_id: str | None
     author_email: EmailStr | None
     parent_id: str | None
     content: str
