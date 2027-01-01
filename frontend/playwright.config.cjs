@@ -21,10 +21,22 @@ module.exports = defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "npm run start -- --hostname 127.0.0.1",
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: "node e2e/mock-public-api.cjs",
+      url: "http://127.0.0.1:8001/health",
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+    {
+      command: "npm run start -- --hostname 127.0.0.1",
+      url: "http://localhost:3000",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        INTERNAL_API_BASE_URL: "http://127.0.0.1:8001",
+      },
+    },
+  ],
 });
