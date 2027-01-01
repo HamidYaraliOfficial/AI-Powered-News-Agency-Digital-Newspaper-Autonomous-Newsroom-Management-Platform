@@ -30,6 +30,23 @@ A known pre-submission failure uses exponential backoff (60 seconds, 120 seconds
 
 The ledger contains user ID, UTC day, item count, status, attempt count, lease/retry timestamps and a bounded error code. It does not store notification message bodies or recipient email addresses.
 
+## Manual review for ambiguous SMTP outcomes
+
+An operator can review a `delivery_unknown` row from the super-admin Operations page at `/admin/operations`. The backend endpoint is:
+
+`PATCH /api/admin/operations/notification-digests/{delivery_id}/review`
+
+The action is restricted to `super_admin`, locks the delivery row, accepts one resolution exactly once, and requires a non-whitespace reason of at least 20 characters.
+
+Two resolutions are supported:
+
+- `confirmed_sent`: use only after the SMTP provider's message/event log confirms acceptance. The ledger becomes `sent`; no resend is scheduled.
+- `confirmed_not_sent`: use only after provider evidence confirms the message was not accepted/queued. The ledger becomes `failed` with an immediate retry timestamp. The existing worker performs one retry under its normal bounded attempt budget; the retry is rejected when five attempts have already been consumed.
+
+Every decision records the reviewer user ID, review time, resolution and operator reason in the restricted delivery ledger. An append-oriented audit event records the actor, delivery ID, period, attempt count, resolution and reason length; the note itself, email address and notification body are not copied into audit metadata. The public API never exposes review notes or reviewer identity.
+
+Do not paste raw SMTP transcripts, recipient addresses, message bodies or other personal data into the review note. Record a concise, sanitized reference to the provider-side evidence. The UI intentionally offers no bulk action and does not permit a second review of the same ledger row.
+
 ## Worker and deployment
 
 - Module: `python -m app.notification_digest_worker`
@@ -57,6 +74,6 @@ Automated tests in `backend/tests/test_notification_digests.py` cover:
 
 - Browser-driven notification preference acceptance on supported browsers.
 - Staging SMTP integration, deliverability and bounce monitoring.
-- Operator runbook for manual investigation of `delivery_unknown` ledger rows. The worker deliberately does not provide an unsafe resend operation.
+- Browser-driven end-to-end acceptance of the super-admin manual review workflow and verification against real provider message/event logs in staging.
 - Retention and deletion policy for delivery ledger records.
 - User-facing timezone selection; the current digest calendar and send hour are UTC.
