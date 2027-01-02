@@ -278,7 +278,9 @@ These requirements were appended to MASTER_PROMPT_FA.md on 2026-12-31. They exte
   - [ ] Run browser-level responsive/accessibility acceptance and deliverability tests against a staging SMTP provider.
   - [ ] Add provider-side idempotency keys or a durable transactional email outbox for stronger duplicate prevention after ambiguous SMTP timeouts.
 - [x] 36.7 Add reader correction/complaint intake with tracking code, assigned owner, status, event history and resolution; encrypt private data and expose only a minimized public tracking history.
-- [ ] 36.8 Add media/content rights metadata: creator/owner, origin, licence, permitted uses, publication restrictions and attribution.
+- [x] 36.8 Implement the media/content rights registry: creator/owner, origin/evidence, licence, permitted usage scopes, publication restrictions, attribution, expiry and independent rights review; enforce clearance at publication and public-delivery boundaries.
+  - [ ] Complete live-backend rights workflow and legal-document review; verify PDF/quarantine workflow and production-like malware scanner/object-storage load.
+  - [ ] Add production S3-compatible storage, server-side encryption, lifecycle/retention policies, backup/restore and malware-signature freshness monitoring.
 - [ ] 36.9 Add persisted newsroom performance metrics for human teams and separate agent metrics; measure production volume, workflow quality, delays, revisions and handling time.
 
 ### Section 37 — Autonomous Newsroom Control Center
