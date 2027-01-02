@@ -169,13 +169,18 @@ export function MediaRightsManager() {
           required_attribution: common.required_attribution || null,
         });
       }
+      // Apply the canonical mutation response immediately. A follow-up list
+      // request must not be required for the newly-created asset to appear.
+      setAssets((current) => [
+        result,
+        ...current.filter((asset) => asset.id !== result.id),
+      ]);
+      setSelectedId(result.id);
       setNotice(file
         ? "فایل با موفقیت اسکن شد و در قرنطینهٔ خصوصی به‌صورت امن ذخیره شد؛ برای انتشار هنوز تأیید مستقل حقوق لازم است."
         : "دارایی ثبت شد و تا زمان بررسی مستقل حقوق در وضعیت «در انتظار» باقی می‌ماند.");
-      setSelectedId(result.id);
       setPermittedUses(["web"]);
       event.currentTarget.reset();
-      await load();
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "ثبت دارایی رسانه‌ای انجام نشد.");
     } finally {
@@ -189,12 +194,13 @@ export function MediaRightsManager() {
     setError("");
     setNotice("");
     try {
-      await reviewMediaAsset(selected.id, {
+      const updated = await reviewMediaAsset(selected.id, {
         decision,
         note: reviewNote.trim() || null,
       });
+      setAssets((current) => current.map((asset) => asset.id === updated.id ? updated : asset));
+      setSelectedId(updated.id);
       setReviewNote("");
-      await load();
       setNotice("تصمیم حقوقی ثبت شد و در تاریخچهٔ ممیزی دارایی قرار گرفت.");
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "ثبت تصمیم حقوقی انجام نشد.");
@@ -209,8 +215,9 @@ export function MediaRightsManager() {
     setError("");
     setNotice("");
     try {
-      await deactivateMediaAsset(selected.id);
-      await load();
+      const updated = await deactivateMediaAsset(selected.id);
+      setAssets((current) => current.map((asset) => asset.id === updated.id ? updated : asset));
+      setSelectedId(updated.id);
       setNotice("دارایی غیرفعال شد و دیگر در خروجی عمومی نمایش داده نمی‌شود.");
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "غیرفعال‌سازی دارایی انجام نشد.");
