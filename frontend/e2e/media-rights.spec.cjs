@@ -217,7 +217,7 @@ test("media manager registers provenance and licence, independent reviewer clear
     hasText: "دارایی ثبت شد و تا زمان بررسی مستقل حقوق در وضعیت «در انتظار» باقی می‌ماند.",
   })).toBeVisible();
   await expect(page.getByRole("heading", { name: "تصویر معماری مجاز" })).toBeVisible();
-  await expect(page.getByText("در انتظار بررسی", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".media-rights-item .media-rights-status").filter({ hasText: "در انتظار بررسی" })).toBeVisible();
 
   expect(writes[0]).toMatchObject({
     action: "create",
