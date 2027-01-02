@@ -248,9 +248,11 @@ A newly created profile is private. Only an active account with a journalist rol
 - Opt-in only: `daily_digest_notifications` defaults to disabled and is managed at `/account/notifications`.
 - The worker sends a digest of unread in-app notifications from the previous UTC calendar day after `NOTIFICATION_DIGEST_HOUR_UTC` (default 08:00 UTC).
 - Worker service: `notification-digest-worker`; module: `python -m app.notification_digest_worker`.
-- Migration: `0046_notification_digest`; unique user/day delivery ledger, five-minute leases, bounded retries for confirmed pre-submission failures and `delivery_unknown` quarantine for ambiguous SMTP outcomes or expired leases.
+- Migrations: `0046_notification_digest` and `0047_digest_review`; unique user/day delivery ledger, five-minute leases, bounded retries for confirmed pre-submission failures and `delivery_unknown` quarantine for ambiguous SMTP outcomes or expired leases.
 - Only active users with verified email and explicit opt-in are eligible. Opt-out is checked again immediately before SMTP.
-- See `docs/NOTIFICATION_DIGEST.md` for schedule, SMTP certainty, idempotency, ledger states and release acceptance.
+- Super-admin manual resolution: `PATCH /api/admin/operations/notification-digests/{delivery_id}/review`; requires a 20-character audit reason, permits one review only, confirms prior delivery or queues a bounded retry only after provider-confirmed non-delivery. The `/admin/operations` page exposes no blind resend.
+- Chromium acceptance covers both manual-review outcomes and reason validation; live authenticated browser and staging SMTP/provider-event-log verification remain release gates.
+- See `docs/NOTIFICATION_DIGEST.md` for schedule, SMTP certainty, retention, manual review, idempotency, ledger states and release acceptance.
 
 ## Internal newsroom messaging
 
