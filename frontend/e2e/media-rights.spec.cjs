@@ -246,7 +246,7 @@ test("media manager registers provenance and licence, independent reviewer clear
   await expect(page.getByRole("status").filter({
     hasText: "تصمیم حقوقی ثبت شد و در تاریخچهٔ ممیزی دارایی قرار گرفت.",
   })).toBeVisible();
-  await expect(page.getByText("تأییدشده", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".media-rights-item .media-rights-status").filter({ hasText: "تأییدشده" })).toBeVisible();
   await expect(page.getByText("تاریخچهٔ حقوق و تغییرات")).toBeVisible();
   expect(writes[1]).toEqual({
     action: "review",
