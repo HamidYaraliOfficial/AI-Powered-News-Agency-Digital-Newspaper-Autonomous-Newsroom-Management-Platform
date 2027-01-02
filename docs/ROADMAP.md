@@ -374,7 +374,9 @@ This is still not the complete requested newsroom. Full RBAC, staff invitations,
 - [x] Block publishing when any attached asset is inactive, pending, expired or not permitted for its usage context.
 - [x] Expose only cleared, active, unexpired web assets with a minimal public attribution DTO.
 - [x] Add test coverage for pending/cleared, expiry, usage scope, non-commercial licence, attribution, evidence and HTTPS enforcement.
-- [ ] Verify the full browser workflow and review actual rights documentation with legal staff.
+- [x] Add Chromium E2E for the rights manager: register provenance/licence, submit an independent clearance decision, enforce missing-review permission denial and deactivate an asset; latest CI #1011 passed.
+- [ ] Complete live-backend authenticated browser acceptance, manual keyboard/screen-reader review and independent legal review of actual rights documents.
+- [ ] Verify PDF upload/quarantine and safe attachment delivery through the browser; complete upload load testing against production-like ClamAV/object storage.
 - [x] Implement private binary upload for JPEG/PNG/WebP/MP4/MP3/WAV/PDF, bounded streaming, extension/signature validation, PDF header/EOF sanity checks, safe image re-encoding, SHA-256, ClamAV fail-closed scanning and publication-gated content delivery; PDFs are served as attachments, never inline.
 - [ ] Verify the PDF upload and safe attachment workflow through the browser and complete upload load testing against production-like ClamAV/object storage.
 - [ ] Integrate production S3-compatible object storage, server-side encryption, lifecycle/retention policies, backup/restore, malware-signature freshness monitoring and upload load testing.
